@@ -13,7 +13,7 @@ Save web pages to Hold My Mail and return to them, optionally with a note, tags 
 Permission justifications
 activeTab: Read the URL and title when the user opens the popup and capture the visible tab when they place a marking.
 scripting: Start and remove the page picker and recover its draft for preview and saving.
-storage: Keep credentials, cached saved URLs and markings, and short-lived pending sign-in details.
+storage: Keep credentials, cached saved URLs, and short-lived pending sign-in details.
 tabs: Observe tab URLs for saved-page badges and recognize the callback in the sign-in tab.
 HTTP and HTTPS content script: Restore markings and scroll to the saved spot when a user follows a marked link.
 api.holdmymail.app: Authenticate account requests, retrieve saved links and submit links and optional screenshots.

@@ -872,7 +872,7 @@
     cursor: zoom-in;
     border: 1px solid var(--border-hairline);
     border-radius: 10px;
-    background: var(--surface-subtle);
+    background: var(--digest-background);
     padding: 0;
     overflow: hidden;
   }
@@ -959,7 +959,7 @@
 
   .pricing-pill {
     border-radius: 999px;
-    background: var(--surface-subtle);
+    background: var(--digest-background);
     padding: 0.2rem 0.65rem;
     color: var(--ink-muted);
     font-weight: 600;
@@ -1030,7 +1030,7 @@
 
   .pricing-btn-secondary:hover {
     border-color: var(--ink);
-    background: var(--surface-subtle);
+    background: var(--digest-background);
   }
 
   /* Bottom CTA Section */
@@ -1232,7 +1232,7 @@
     scroll-snap-type: x mandatory;
     overscroll-behavior-x: contain;
     scrollbar-width: none;
-    background: var(--surface-subtle);
+    background: var(--digest-background);
   }
 
   .lightbox-slide {

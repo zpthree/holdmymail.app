@@ -20,7 +20,7 @@ The popup asks the service worker to open the Hold My Mail callback in a new tab
 
 ## Saving links
 
-Open the popup to edit the URL, title, tags and description. The visibility control sets whether the link appears in the public feed. Adding a marking captures the entire visible tab and previews the screenshot before upload. Save Link submits the form to the Hold My Mail API. A content script restores saved markings when the page is revisited.
+Open the popup to edit the URL, title, tags and description. The visibility control sets whether the link appears in the public feed. Adding a marking captures the entire visible tab and previews the screenshot before upload. Save Link submits the form to the Hold My Mail API. Opening a saved marked link scrolls to its marking. Visiting the page directly leaves the marking hidden.
 
 ## Development
 

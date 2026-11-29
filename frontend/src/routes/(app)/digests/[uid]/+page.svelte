@@ -205,7 +205,7 @@
   .items {
     margin: 0 auto;
     border-radius: var(--br-xl);
-    background: light-dark(var(--warm-gray), var(--surface-subtle));
+    background: var(--digest-background);
     padding: 2rem clamp(2rem, 10vw, 6rem);
     color: var(--ink);
     overflow-wrap: anywhere;

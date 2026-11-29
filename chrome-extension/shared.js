@@ -92,10 +92,6 @@ function getSavedUrlsCache() {
   });
 }
 
-function isPinnedUrl(url) {
-  return isCheckableUrl(url) && new URL(url).hash.includes("|hml-pin=");
-}
-
 function setSavedUrlsCache(urls, syncedAt = Date.now()) {
   const normalized = [
     ...new Set(
@@ -106,7 +102,7 @@ function setSavedUrlsCache(urls, syncedAt = Date.now()) {
   ];
   return new Promise((resolve) => {
     chrome.storage.local.set(
-      { savedUrls: normalized, savedPins: (urls || []).filter(isPinnedUrl), savedUrlsSyncedAt: syncedAt },
+      { savedUrls: normalized, savedUrlsSyncedAt: syncedAt },
       () => resolve(normalized),
     );
   });
@@ -116,10 +112,6 @@ async function addSavedUrlToCache(url) {
   const normalized = normalizeUrl(url);
   if (!normalized) return;
   const cache = await getSavedUrlsCache();
-  if (isPinnedUrl(url)) {
-    const { savedPins = [] } = await chrome.storage.local.get("savedPins");
-    if (!savedPins.includes(url)) await chrome.storage.local.set({savedPins: [...savedPins, url]});
-  }
   if (!cache.urls.includes(normalized)) {
     const updated = [normalized, ...cache.urls];
     await new Promise((resolve) => {
@@ -132,10 +124,6 @@ async function removeSavedUrlFromCache(url) {
   const normalized = normalizeUrl(url);
   if (!normalized) return;
   const cache = await getSavedUrlsCache();
-  if (isPinnedUrl(url)) {
-    const { savedPins = [] } = await chrome.storage.local.get("savedPins");
-    await chrome.storage.local.set({savedPins: savedPins.filter(pin => pin !== url)});
-  }
   const updated = cache.urls.filter((u) => u !== normalized);
   if (updated.length !== cache.urls.length) {
     await new Promise((resolve) => {
