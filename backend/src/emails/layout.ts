@@ -11,7 +11,7 @@ export function emailButton(label: string, url: string): string {
   return `<a href="${escapeHtml(url)}" style="display:inline-block;background-color:#141414;color:#fff;text-decoration:none;border-radius:6px;padding:11px 18px;font-size:15px;font-weight:600;">${escapeHtml(label)}</a>`;
 }
 
-export function emailLayout(title: string, rows: string, width: number, framed = true): string {
+export function emailLayout(title: string, rows: string, width: number, framed = true, footer = ""): string {
   const background = framed ? "#f7f7f7" : "#ffffff";
   const frame = framed ? "border:1px solid #e5e5e5;border-radius:10px;" : "";
   return `<!doctype html>
@@ -26,6 +26,7 @@ export function emailLayout(title: string, rows: string, width: number, framed =
   <table width="${width}" cellpadding="0" cellspacing="0" role="presentation" bgcolor="#ffffff" style="width:100%;max-width:${width}px;${frame}text-align:left;">
     ${rows}
   </table>
+  ${footer}
 </td></tr></table>
 </body></html>`;
 }

@@ -8,7 +8,11 @@ import { deliverDueEmails } from "../jobs/deliverDueEmails";
 import { serializeSubscription } from "../billing/subscription";
 import {
   cancelUserSubscriptionIfActive,
+  createCheckoutSession,
+  getStripePriceId,
+  isStripeConfigured,
   syncCustomerEmail,
+  syncCheckoutSession,
 } from "../billing/stripe";
 
 type Env = {
@@ -57,10 +61,17 @@ async function sendVerificationEmail(email: string, token: string) {
 
 // POST /auth/register
 authRoutes.post("/register", async (c) => {
-  const { email, password, username } = await c.req.json();
+  const { email, password, username, interval } = await c.req.json();
 
   if (!email || !password || !username) {
     return c.json({ error: "Email, password, and username required" }, 400);
+  }
+
+  if (interval !== undefined && (
+    (interval !== "month" && interval !== "year") ||
+    !isStripeConfigured() || !getStripePriceId(interval)
+  )) {
+    return c.json({ error: "Choose an available subscription plan" }, 400);
   }
 
   try {
@@ -81,6 +92,17 @@ authRoutes.post("/register", async (c) => {
 
     await sendVerificationEmail(email, verificationToken);
 
+    if (interval && !isAdmin(username, email)) {
+      try {
+        const account = await users.getById(user.id);
+        if (!account) throw new Error("New account could not be loaded");
+        const checkout = await createCheckoutSession(account, interval, "signup");
+        return c.json({ ...user, checkoutUrl: checkout.url }, 201);
+      } catch (err) {
+        console.error("[billing] Signup checkout failed", err);
+        return c.json({ ...user, checkoutUnavailable: true }, 201);
+      }
+    }
     return c.json(user, 201);
   } catch (e: any) {
     if (
@@ -116,6 +138,15 @@ authRoutes.post("/login", async (c) => {
       },
       403,
     );
+  }
+
+  // Checkout can finish just before the first login, ahead of its webhook.
+  if (user.stripeCustomerId && !user.stripeSubscriptionId) {
+    try {
+      await syncCheckoutSession(user);
+    } catch (err) {
+      console.error("[billing] Could not refresh subscription at login", err);
+    }
   }
 
   const token = crypto.randomUUID();

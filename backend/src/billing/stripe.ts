@@ -312,6 +312,7 @@ export async function syncCustomerSubscriptions(
 export async function createCheckoutSession(
   user: Serialized<UserDoc>,
   interval: BillingInterval,
+  flow: "signup" | "billing" = "billing",
 ): Promise<{ url: string }> {
   const priceId = getStripePriceId(interval);
   if (!priceId) {
@@ -365,8 +366,12 @@ export async function createCheckoutSession(
       },
       ...(applyTrial ? { trial_period_days: trialDays } : {}),
     },
-    success_url: `${frontendUrl}/billing?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${frontendUrl}/billing?checkout=canceled`,
+    success_url: flow === "signup"
+      ? `${frontendUrl}/auth/register?checkout=complete`
+      : `${frontendUrl}/billing?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: flow === "signup"
+      ? `${frontendUrl}/auth/register?checkout=canceled`
+      : `${frontendUrl}/billing?checkout=canceled`,
   });
 
   if (!session.url) {
