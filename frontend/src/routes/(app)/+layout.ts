@@ -7,26 +7,14 @@ async function sha256(message: string): Promise<string> {
   return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function getGravatarUrl(
-  email: string,
-  fetchFn: typeof fetch,
-): Promise<string | null> {
-  const hash = await sha256(email.trim().toLowerCase());
-  const url = `https://www.gravatar.com/avatar/${hash}?d=404&s=80`;
-
-  try {
-    const res = await fetchFn(url, { method: "HEAD" });
-    return res.ok ? url : null;
-  } catch {
-    return null;
-  }
-}
-
-export const load: LayoutLoad = async ({ parent, fetch }) => {
+// No existence check here: child loads await parent(), so a network round trip
+// to Gravatar would delay every page. `d=404` + the <img> onerror fallback in
+// Header handles users without an avatar.
+export const load: LayoutLoad = async ({ parent }) => {
   const { user } = await parent();
   const email = user?.email;
   if (!email) return { gravatarUrl: null };
 
-  const gravatarUrl = await getGravatarUrl(email, fetch);
-  return { gravatarUrl };
+  const hash = await sha256(email.trim().toLowerCase());
+  return { gravatarUrl: `https://www.gravatar.com/avatar/${hash}?d=404&s=80` };
 };

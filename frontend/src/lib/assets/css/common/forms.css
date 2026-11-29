@@ -1,3 +1,11 @@
-input {
-  background-color: var(--bg-color-2);
+input,
+select,
+textarea {
+  background-color: var(--surface);
+  color: var(--ink);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #999999;
 }

@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { emails } from "../db";
 import { authMiddleware } from "../middleware/auth";
+import { subscriptionMiddleware } from "../middleware/subscription";
 import { sanitizeEmailHtml } from "../emails/sanitizeEmailHtml";
 
 type Env = {
@@ -12,6 +13,7 @@ type Env = {
 export const emailRoutes = new Hono<Env>();
 
 emailRoutes.use("*", authMiddleware);
+emailRoutes.use("*", subscriptionMiddleware);
 
 emailRoutes.post("/", async (c) => {
   const userId = c.get("userId");
@@ -97,6 +99,14 @@ emailRoutes.get("/:id", async (c) => {
     return c.json({ error: "Email not found" }, 404);
   }
 
+  const etag = `W/"${email._id}-${email.read ? 1 : 0}-${email.delivered ? 1 : 0}-${email.scheduledFor ?? 0}"`;
+  c.header("ETag", etag);
+  c.header("Cache-Control", "private, no-cache");
+
+  if (c.req.header("If-None-Match") === etag) {
+    return c.body(null, 304);
+  }
+
   return c.json(email);
 });
 
@@ -104,14 +114,11 @@ emailRoutes.patch("/:id/read", async (c) => {
   const userId = c.get("userId");
   const id = c.req.param("id");
 
-  const email = await emails.getById(id);
-
-  if (!email || email.userId !== userId) {
+  if (!(await emails.markRead(id, userId))) {
     return c.json({ error: "Email not found" }, 404);
   }
 
-  const updated = await emails.markRead(id);
-  return c.json(updated);
+  return c.json({ _id: id, read: true });
 });
 
 emailRoutes.delete("/bulk", async (c) => {
@@ -122,14 +129,7 @@ emailRoutes.delete("/bulk", async (c) => {
     return c.json({ error: "ids array is required" }, 400);
   }
 
-  let deleted = 0;
-  for (const id of ids) {
-    const email = await emails.getById(id);
-    if (email && email.userId === userId) {
-      await emails.remove(id);
-      deleted++;
-    }
-  }
+  const deleted = await emails.removeMany(ids, userId);
 
   return c.json({ deleted });
 });

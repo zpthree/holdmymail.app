@@ -1,8 +1,22 @@
+export type SubscriptionStatus =
+  | "none"
+  | "trialing"
+  | "active"
+  | "past_due"
+  | "canceled"
+  | "unpaid"
+  | "incomplete"
+  | "incomplete_expired"
+  | "paused";
+
+export type BillingInterval = "month" | "year";
+
 export interface UserDoc {
   email: string;
   passwordHash: string;
   username: string;
   emailVerified?: boolean;
+  theme?: "system" | "light" | "dark";
   deliveryEmail?: string;
   digestFrequency?: string;
   digestDay?: string;
@@ -10,7 +24,23 @@ export interface UserDoc {
   timezone?: string;
   linksPublic?: boolean;
   newLinksPublic?: boolean;
+  followedFeeds?: { userId: string; followedAt: number }[];
+  stripeCustomerId?: string;
+  stripeSubscriptionId?: string;
+  stripePriceId?: string;
+  subscriptionStatus?: SubscriptionStatus;
+  subscriptionInterval?: BillingInterval;
+  subscriptionCurrentPeriodEnd?: number;
+  subscriptionTrialEnd?: number;
+  subscriptionCancelAtPeriodEnd?: boolean;
+  hasHadTrial?: boolean;
   _creationTime: number;
+}
+
+export interface StripeWebhookEventDoc {
+  eventId: string;
+  type: string;
+  processedAt: number;
 }
 
 export interface TokenDoc {

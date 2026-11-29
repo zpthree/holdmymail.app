@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { digests } from "../db";
 import { authMiddleware } from "../middleware/auth";
+import { subscriptionMiddleware } from "../middleware/subscription";
 
 type Env = {
   Variables: {
@@ -11,6 +12,7 @@ type Env = {
 export const digestRoutes = new Hono<Env>();
 
 digestRoutes.use("*", authMiddleware);
+digestRoutes.use("*", subscriptionMiddleware);
 
 digestRoutes.get("/", async (c) => {
   const userId = c.get("userId");
@@ -38,6 +40,17 @@ digestRoutes.get("/:id", async (c) => {
 
   if (!digest || digest.userId !== userId) {
     return c.json({ error: "Digest not found" }, 404);
+  }
+
+  const etag = `W/"${digest._id}-${digest.htmlBody?.length ?? 0}"`;
+  c.header("ETag", etag);
+  c.header(
+    "Cache-Control",
+    digest.htmlBody ? "private, max-age=3600" : "private, no-cache",
+  );
+
+  if (c.req.header("If-None-Match") === etag) {
+    return c.body(null, 304);
   }
 
   return c.json(digest);

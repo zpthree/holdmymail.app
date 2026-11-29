@@ -5,69 +5,75 @@
 
   let { isMobileMenuOpen = $bindable(false) } = $props();
   const isAdmin = $derived(Boolean($auth.user?.isAdmin));
+  const hasAccess = $derived(Boolean($auth.user?.subscription?.hasAccess));
 
   $effect(() => {
     if ($navigating) isMobileMenuOpen = false;
   });
 </script>
 
-<Modal bind:isOpen={isMobileMenuOpen} transition={{ y: 50, duration: 120 }}>
+<Modal bind:isOpen={isMobileMenuOpen} transition={{ y: 40, duration: 150 }}>
   <div
     id="mobile-nav-wrapper"
     class:homepage-mobile-nav={$page.url.pathname === "/"}
   >
+    <div class="mobile-nav-header">
+      <span class="mobile-nav-title">Navigation</span>
+      <button
+        type="button"
+        class="close-btn"
+        onclick={() => (isMobileMenuOpen = false)}
+        aria-label="Close mobile menu"
+      >
+        Close
+      </button>
+    </div>
+
     <nav aria-label="Mobile navigation">
       <ul>
-        <!-- <li class="mb-6">
-          <a
-            class:border-primary={$page.url.pathname === "/inbox"}
-            href="/inbox">Inbox</a
-          >
-        </li> -->
-        <li class="mb-6">
-          <a
-            class:border-primary={$page.url.pathname === "/digests"}
-            href="/digests">Digests</a
-          >
-        </li>
-        <li class="mb-6">
-          <a
-            class:border-primary={$page.url.pathname === "/sources"}
-            href="/sources">Sources</a
-          >
-        </li>
-        <li class="mb-6">
-          <a
-            class:border-primary={$page.url.pathname === "/links"}
-            href="/links">Links</a
-          >
-        </li>
-        {#if isAdmin}
-          <li class="mb-6">
+        {#if hasAccess}
+          <li>
             <a
-              class:border-primary={$page.url.pathname === "/admin"}
-              href="/admin">Admin</a
+              class:active={$page.url.pathname.startsWith("/digests")}
+              href="/digests">Digests</a
+            >
+          </li>
+          <li>
+            <a
+              class:active={$page.url.pathname.startsWith("/sources")}
+              href="/sources">Sources</a
+            >
+          </li>
+          <li>
+            <a
+              class:active={$page.url.pathname.startsWith("/links")}
+              href="/links">Links</a
+            >
+          </li>
+          <li>
+            <a
+              class:active={$page.url.pathname.startsWith("/inbox")}
+              href="/inbox">Inbox</a
+            >
+          </li>
+          {#if isAdmin}
+            <li>
+              <a
+                class:active={$page.url.pathname.startsWith("/admin")}
+                href="/admin">Admin</a
+              >
+            </li>
+          {/if}
+        {:else}
+          <li>
+            <a
+              class:active={$page.url.pathname.startsWith("/billing")}
+              href="/billing">Subscription</a
             >
           </li>
         {/if}
       </ul>
     </nav>
-    <button onclick={() => (isMobileMenuOpen = false)}>
-      <span class="hidden-visually">Mobile Menu</span>
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        fill="none"
-        viewBox="0 0 24 24"
-        stroke-width="1.5"
-        stroke="currentColor"
-      >
-        <path
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          d="M6 18 18 6M6 6l12 12"
-        />
-      </svg>
-    </button>
   </div>
 </Modal>
 
@@ -75,56 +81,70 @@
   #mobile-nav-wrapper {
     position: relative;
     z-index: 10;
-    background-color: var(--bg-color);
-    padding-top: 2.5rem;
+    background-color: var(--surface);
     width: 100vw;
     height: 100dvh;
   }
 
-  nav {
-    border-radius: 0.375rem;
+  .mobile-nav-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border-hairline);
+    padding: 0.9rem 1.25rem;
+  }
+
+  .mobile-nav-title {
+    color: var(--ink-subtle);
+    font-weight: 600;
+    font-size: var(--fs-sm);
+  }
+
+  .close-btn {
+    cursor: pointer;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--br-sm);
+    background: var(--surface);
+    padding: 0.4rem 0.85rem;
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 0.85rem;
+
+    &:hover {
+      border-color: var(--ink);
+      background: var(--surface-subtle);
+    }
   }
 
   ul {
-    margin-top: 0;
-    padding: 1.5rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 1.25rem;
     width: 100%;
     list-style: none;
   }
 
-  li {
-    margin-bottom: 1rem;
-  }
-
   a {
     display: block;
-    color: var(--text-color);
+    transition:
+      background-color 150ms ease,
+      color 150ms ease;
+    border-radius: var(--br-sm);
+    padding: 0.75rem 1rem;
+    color: var(--ink);
     font-weight: 600;
-    font-size: var(--fs-xl);
-    text-align: center;
+    font-size: 1.15rem;
     text-decoration: none;
-  }
 
-  button {
-    display: flex;
-    position: fixed;
-    top: 1rem;
-    right: 1rem;
-    justify-content: center;
-    align-items: center;
-    transition: background-color 0.2s;
-    cursor: pointer;
-    border: none;
-    border-radius: var(--br-circle);
-    background-color: var(--accent);
-    padding: 0.5rem;
-    width: 2.5rem;
-    height: 2.5rem;
-  }
+    &:hover {
+      background-color: var(--surface-subtle);
+    }
 
-  svg {
-    width: 1.5rem;
-    height: 1.5rem;
-    color: var(--white);
+    &.active {
+      background-color: oklch(from var(--accent) l c h / 0.08);
+      color: var(--accent);
+    }
   }
 </style>

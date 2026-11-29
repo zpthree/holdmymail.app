@@ -1,437 +1,1279 @@
 <script lang="ts">
-  import { preloadData, pushState, goto } from "$app/navigation";
-  import type { Email } from "$lib/api";
-  import Modal from "$lib/components/Modal.svelte";
-  import InboxDeclutteringPreview from "./inbox/decluttering-your-inbox/+page.svelte";
-  import InboxHoldMyLinkPreview from "./inbox/hold-my-link/+page.svelte";
-  import InboxScreenshotsFromTheAppPreview from "./inbox/screenshots-from-the-app/+page.svelte";
+  import { goto } from "$app/navigation";
+  import Logo from "$lib/components/Logo.svelte";
   import SEO from "$lib/components/SEO.svelte";
+  import { computeYearlySavingsPercent, formatPrice } from "$lib/billing";
 
-  let uid_open = $state(false);
-  let staticPreviewOpen = $state(false);
-  type InboxPreviewData = { email: Email | null; from?: string };
-  let previewPath = $state<string | null>(null);
+  let { data } = $props();
 
-  function isInboxPreviewData(value: unknown): value is InboxPreviewData {
-    return (
-      typeof value === "object" &&
-      value !== null &&
-      "email" in (value as Record<string, unknown>)
-    );
+  let username = $state("");
+  let ctaUsername = $state("");
+  const plans = $derived(data.plans);
+  const yearlySavings = $derived(
+    computeYearlySavingsPercent(plans.plans.monthly, plans.plans.yearly),
+  );
+
+  interface ScreenshotItem {
+    title: string;
+    caption: string;
+    src: string;
+    alt: string;
   }
 
-  async function openPreviewEmail(event: MouseEvent, href: string) {
-    event.preventDefault();
-    previewPath = href;
-    if (
-      href === "/inbox/decluttering-your-inbox" ||
-      href === "/inbox/hold-my-link" ||
-      href === "/inbox/screenshots-from-the-app"
-    ) {
-      pushState(href, {});
-      staticPreviewOpen = true;
-      uid_open = true;
-      return;
-    }
+  const screenshots: ScreenshotItem[] = [
+    {
+      title: "Digest Archive",
+      caption:
+        "Every delivered digest organized chronologically by month, ready whenever you want to revisit an issue.",
+      src: "/screenshots/digest-archive.webp",
+      alt: "Hold My Mail digest archive listing",
+    },
+    {
+      title: "Focused Digest View",
+      caption:
+        "Read all of your held newsletters and saved links together in one calm, distraction-free issue.",
+      src: "/screenshots/digest-reader.webp",
+      alt: "Hold My Mail single digest view",
+    },
+    {
+      title: "Saved Links Library",
+      caption:
+        "A clean reading list for articles you save from around the web, enriched with previews and tags.",
+      src: "/screenshots/saved-links.webp",
+      alt: "Hold My Mail saved links listing",
+    },
+    {
+      title: "Single Link View",
+      caption:
+        "Open, organize, or tag individual saved links—automatically included in your next digest.",
+      src: "/screenshots/link-detail.webp",
+      alt: "Hold My Mail single link detail view",
+    },
+    {
+      title: "Per-Sender Controls",
+      caption:
+        "Group sources by tag, assign colors, and customize delivery schedules for each newsletter individually.",
+      src: "/screenshots/sender-history.webp",
+      alt: "Hold My Mail sender source settings and history",
+    },
+    {
+      title: "Hold My Link Extension",
+      caption:
+        "Clip any webpage straight from Chrome in one click so it lands right alongside your newsletters.",
+      src: "/screenshots/chrome-extension.webp",
+      alt: "Hold My Link Chrome extension popup",
+    },
+  ];
 
-    const result = await preloadData(href);
-    if (
-      result.type === "loaded" &&
-      result.status === 200 &&
-      isInboxPreviewData(result.data)
-    ) {
-      pushState(href, { selected: result.data });
-      uid_open = true;
-    } else {
-      goto(href);
+  let preview: HTMLDialogElement;
+  let track: HTMLDivElement;
+  let activeIndex = $state(0);
+  const activeScreenshot = $derived(screenshots[activeIndex]);
+
+  function openPreview(index: number) {
+    preview.showModal();
+    activeIndex = index;
+    track.scrollLeft = index * track.clientWidth;
+  }
+
+  function moveSlide(direction: number) {
+    const next = (activeIndex + direction + screenshots.length) % screenshots.length;
+    track.scrollLeft = next * track.clientWidth;
+    activeIndex = next;
+  }
+
+  function handleSignupSubmit(event: SubmitEvent, rawUsername: string) {
+    event.preventDefault();
+    const cleaned = rawUsername.trim().replace(/@.*$/, "").replace(/\s+/g, "");
+    const target = cleaned
+      ? `/auth/register?username=${encodeURIComponent(cleaned)}`
+      : "/auth/register";
+    goto(target);
+  }
+
+  function handleWindowKeydown(event: KeyboardEvent) {
+    if (!preview?.open) return;
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      moveSlide(event.key === "ArrowLeft" ? -1 : 1);
     }
   }
 </script>
 
-<Modal
-  bind:isOpen={uid_open}
-  close={() => {
-    staticPreviewOpen = false;
-    history.back();
-  }}
->
-  {#if staticPreviewOpen}
-    {#if previewPath === "/inbox/decluttering-your-inbox"}
-      <div class="shallow">
-        <InboxDeclutteringPreview shallow={true} />
+<svelte:window onkeydown={handleWindowKeydown} />
+
+<dialog bind:this={preview} class="lightbox" aria-label="Screenshot gallery">
+  <button type="button" class="lightbox-backdrop" tabindex="-1"
+    aria-label="Close screenshot preview" onclick={() => preview.close()}></button>
+  <div class="lightbox-dialog">
+    <div class="lightbox-bar">
+      <div aria-live="polite" aria-atomic="true">
+        <p class="lightbox-title">{activeScreenshot.title}</p>
+        <p class="lightbox-caption">{activeScreenshot.caption}</p>
       </div>
-    {:else if previewPath === "/inbox/hold-my-link"}
-      <div class="shallow">
-        <InboxHoldMyLinkPreview shallow={true} />
-      </div>
-    {:else if previewPath === "/inbox/screenshots-from-the-app"}
-      <div class="shallow">
-        <InboxScreenshotsFromTheAppPreview shallow={true} />
-      </div>
-    {/if}
-  {/if}
-</Modal>
+      <button type="button" class="lightbox-close" onclick={() => preview.close()}>Close</button>
+    </div>
+    <div class="lightbox-media" bind:this={track}
+      onscroll={() => {
+        if (track.clientWidth) activeIndex = Math.round(track.scrollLeft / track.clientWidth);
+      }}>
+      {#each screenshots as shot, index}
+        <div class="lightbox-slide" aria-hidden={index !== activeIndex}>
+          <img src={shot.src} alt={shot.alt} loading="lazy" />
+        </div>
+      {/each}
+    </div>
+    <div class="lightbox-controls">
+      <button type="button" aria-label="Previous screenshot" onclick={() => moveSlide(-1)}>←</button>
+      <span>{activeIndex + 1} / {screenshots.length}</span>
+      <button type="button" aria-label="Next screenshot" onclick={() => moveSlide(1)}>→</button>
+    </div>
+  </div>
+</dialog>
 
 <SEO
   path="/"
   data={{
-    meta_title: "Hold My Mail",
+    meta_title: "Scheduled Email Digests for Newsletters and Links",
     meta_description:
-      "Get one clean digest for newsletters and other non-urgent email",
+      "Give newsletters a dedicated email address, save articles as you browse, and get them together in one email digest on the day and time you choose.",
   }}
 />
 
-<div class="home">
-  <div class="hero">
-    <h1 style="font-size: var(--fs-xxl);">Your mail, on your schedule.</h1>
-    <p>
-      Take control of your inbox by scheduling your newsletters and other
-      non-urgent emails to arrive when you're ready to read them.
-    </p>
-    <a href="/auth/register" class="btn-get-started btn btn-accent"
-      >Get started for free</a
-    >
-    <ul>
-      <li>
-        <a href="/privacy">Privacy Policy</a>
-      </li>
-      <li>
-        <a href="/terms-and-conditions">Terms and Conditions</a>
-      </li>
-    </ul>
-  </div>
+<svelte:head>
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "Hold My Mail",
+      "url": "https://holdmymail.app/"
+    }
+  </script>
+</svelte:head>
 
-  <section class="preview" aria-label="Digest preview">
-    <article>
-      <div
-        id="digest-container"
-        style="margin: 0; padding: 0; background-color: #fefcf9; font-family: 'Rubik', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;"
-      >
-        <table
-          id="digest-table"
-          width="100%"
-          cellpadding="0"
-          cellspacing="0"
-          role="presentation"
-          style="padding: 32px 0;"
-        >
-          <tbody>
-            <tr>
-              <td align="center">
-                <table
-                  width="600"
-                  cellpadding="0"
-                  cellspacing="0"
-                  role="presentation"
-                  style="max-width: 600px; width: 100%;"
-                >
-                  <tbody>
-                    <tr>
-                      <td align="center" style="padding: 0 24px 32px;">
-                        <img
-                          src="https://meedyuh.zachpatrick.com/hold-my-mail-logo.png"
-                          alt="Hold My Mail"
-                          width="180"
-                          style="display: block; width: 150px; height: auto;"
-                        />
-                      </td>
-                    </tr>
-
-                    <tr>
-                      <td style="padding: 0 24px 8px;">
-                        <h1
-                          style="margin: 0; font-size: 28px; font-weight: 700; color: #000;"
-                        >
-                          Your Daily Hold My Mail Digest
-                        </h1>
-                      </td>
-                    </tr>
-
-                    <tr>
-                      <td style="padding: 0 24px 18px;">
-                        <p
-                          class="label"
-                          style="margin: 0; font-size: 14px; color: #888;"
-                        >
-                          Friday, February 20, 2026 &middot; 3 emails &middot; 2
-                          links
-                        </p>
-                      </td>
-                    </tr>
-
-                    <tr>
-                      <td style="padding: 0 24px;">
-                        <div
-                          style="border-top: 2px solid #000; margin-bottom: 18px;"
-                        ></div>
-                      </td>
-                    </tr>
-
-                    <tr>
-                      <td style="padding: 0 24px;">
-                        <table
-                          width="100%"
-                          cellpadding="0"
-                          cellspacing="0"
-                          role="presentation"
-                        >
-                          <tbody>
-                            <tr>
-                              <td style="padding: 0 0 16px 0;">
-                                <table
-                                  cellpadding="0"
-                                  cellspacing="0"
-                                  role="presentation"
-                                >
-                                  <tbody>
-                                    <tr>
-                                      <td
-                                        class="tag"
-                                        style="background-color:#000;border-radius:4px;padding:3px 8px;display:flex;justify-content:center;align-items:center;text-align:center;"
-                                      >
-                                        <span
-                                          style="font-size: 10px; font-weight: 600; color: #fff; text-transform: uppercase; letter-spacing: 0.5px;"
-                                        >
-                                          Get Started
-                                        </span>
-                                      </td>
-                                    </tr>
-                                  </tbody>
-                                </table>
-                              </td>
-                            </tr>
-                            <tr
-                              ><td style="padding: 0 0 24px 0;"
-                                ><p
-                                  class="label"
-                                  style="margin: 0 0 2px 0; font-size: 13px; font-weight: 500; color: #444;"
-                                >
-                                  Hold My Mail
-                                </p>
-                                <a
-                                  href="/inbox/decluttering-your-inbox"
-                                  onclick={(event) =>
-                                    openPreviewEmail(
-                                      event,
-                                      "/inbox/decluttering-your-inbox",
-                                    )}
-                                  style="display: block; margin: 0 0 4px 0; font-size: 18px; font-weight: 600; color: #000; line-height: 1.3; text-decoration: none;"
-                                  >Decluttering your inbox</a
-                                >
-                                <p
-                                  class="label"
-                                  style="margin: 0; font-size: 12px; color: #888;"
-                                >
-                                  Feb 20, 2026, 9:14 AM
-                                </p></td
-                              ></tr
-                            >
-
-                            <tr
-                              ><td style="padding: 0 0 24px 0;"
-                                ><p
-                                  class="label"
-                                  style="margin: 0 0 2px 0; font-size: 13px; font-weight: 500; color: #444;"
-                                >
-                                  Hold My Mail
-                                </p>
-                                <a
-                                  href="/inbox/hold-my-link"
-                                  onclick={(event) =>
-                                    openPreviewEmail(
-                                      event,
-                                      "/inbox/hold-my-link",
-                                    )}
-                                  style="display: block; margin: 0 0 4px 0; font-size: 18px; font-weight: 600; color: #000; line-height: 1.3; text-decoration: none;"
-                                  >Save links to your account, and read them
-                                  later</a
-                                >
-                                <p
-                                  class="label"
-                                  style="margin: 0; font-size: 12px; color: #888;"
-                                >
-                                  Feb 20, 2026, 8:42 AM
-                                </p></td
-                              ></tr
-                            >
-                            <tr
-                              ><td style="padding: 0 0 24px 0;"
-                                ><p
-                                  class="label"
-                                  style="margin: 0 0 2px 0; font-size: 13px; font-weight: 500; color: #444;"
-                                >
-                                  Hold My Mail
-                                </p>
-                                <a
-                                  href="/inbox/screenshots-from-the-app"
-                                  onclick={(event) =>
-                                    openPreviewEmail(
-                                      event,
-                                      "/inbox/screenshots-from-the-app",
-                                    )}
-                                  style="display: block; margin: 0 0 4px 0; font-size: 18px; font-weight: 600; color: #000; line-height: 1.3; text-decoration: none;"
-                                  >Screenshots from the app</a
-                                >
-                                <p
-                                  class="label"
-                                  style="margin: 0; font-size: 12px; color: #888;"
-                                >
-                                  Feb 20, 2026, 8:42 AM
-                                </p></td
-                              ></tr
-                            >
-                          </tbody>
-                        </table>
-                      </td>
-                    </tr>
-
-                    <tr>
-                      <td style="padding: 0 24px;">
-                        <div
-                          style="border-top: 2px solid #000; margin-bottom: 18px;"
-                        ></div>
-                      </td>
-                    </tr>
-
-                    <tr>
-                      <td style="padding: 0 24px 8px;">
-                        <h2
-                          style="margin: 0; font-size: 22px; font-weight: 700; color: #000;"
-                        >
-                          Saved Links
-                        </h2>
-                      </td>
-                    </tr>
-
-                    <tr>
-                      <td style="padding: 0 24px 18px;">
-                        <p
-                          class="label"
-                          style="margin: 0; font-size: 14px; color: #888;"
-                        >
-                          2 links since your last digest
-                        </p>
-                      </td>
-                    </tr>
-
-                    <tr>
-                      <td style="padding: 0 24px 8px;"
-                        ><a
-                          href="https://zachpatrick.com/blog/tips-for-maintaining-inbox-zero"
-                          target="_blank"
-                          style="display: block; margin: 0 0 4px 0; font-size: 16px; font-weight: 600; color: #000; line-height: 1.3; text-decoration: none;"
-                          >Tips for Maintaining Inbox Zero</a
-                        >
-                        <p
-                          class="label"
-                          style="margin: 0 0 2px 0; font-size: 12px; color: #666;"
-                        >
-                          zachpatrick.com
-                        </p></td
-                      >
-                    </tr>
-                    <tr>
-                      <td style="padding: 0 24px 18px;"
-                        ><a
-                          href="https://x.com/holdmymail"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style="display: block; margin: 0 0 4px 0; font-size: 16px; font-weight: 600; color: #000; line-height: 1.3; text-decoration: none;"
-                          >Follow Hold My Mail on X</a
-                        >
-                        <p
-                          class="label"
-                          style="margin: 0 0 2px 0; font-size: 12px; color: #666;"
-                        >
-                          X.com/holdmymail
-                        </p></td
-                      >
-                    </tr>
-                  </tbody>
-                </table>
-              </td>
-            </tr>
-            <!-- CTA -->
-            <tr>
-              <td style="padding: 8px 24px 24px; text-align: center;">
-                <a
-                  class="btn btn-accent"
-                  href="/auth/register"
-                  style="width: 100%;max-width: 200px;margin: 0 auto;"
-                >
-                  Get started for free
-                </a>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+<div class="home-page">
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <a class="brand" href="/" aria-label="Hold My Mail home">
+        <Logo />
+      </a>
+      <div class="masthead-links">
+        <a href="#how-it-works">How it works</a>
+        <a href="#screenshots">Screenshots</a>
+        {#if plans.configured}
+          <a href="#pricing">Pricing</a>
+        {/if}
+        <a href="/auth/login">Sign in</a>
+        <a href="/auth/register" class="masthead-cta">Get started</a>
       </div>
-    </article>
+    </div>
+  </header>
+
+  <section class="hero-section">
+    <svg class="hero-pattern" aria-hidden="true" focusable="false">
+      <defs>
+        <g id="hero-envelope" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+          <rect x="-18" y="-12" width="36" height="24" rx="3" />
+          <path d="m-17 -10 15 11q2 1.5 4 0l15 -11" />
+        </g>
+        <pattern id="hero-tile" patternUnits="userSpaceOnUse" width="162" height="130">
+          <use href="#hero-envelope" transform="translate(36 32) rotate(-10)" />
+          <use href="#hero-envelope" transform="translate(117 97) rotate(7)" />
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#hero-tile)" />
+    </svg>
+    <div class="shell hero-inner">
+      <h1 class="hero-title">Your mail, on your schedule.</h1>
+
+      <div class="hero-bottom">
+        <div class="hero-copy">
+          <p class="hero-lead">
+            One clean digest for newsletters and non-urgent email.
+          </p>
+          <p>
+            Send subscriptions, promotions, and saved articles to a dedicated
+            Hold My Mail address. Everything waits quietly out of your inbox
+            until the day and time you choose to read.
+          </p>
+        </div>
+
+        <form
+          id="signup"
+          method="GET"
+          action="/auth/register"
+          class="hero-signup"
+          onsubmit={(event) => handleSignupSubmit(event, username)}
+        >
+          <label for="home-username" class="signup-label"
+            >Create your Hold My Mail address</label
+          >
+          <div class="signup-bar">
+            <input
+              id="home-username"
+              type="text"
+              name="username"
+              bind:value={username}
+              placeholder="yourname"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+              required
+            />
+            <span class="signup-domain" aria-hidden="true"
+              >@inbox.holdmymail.app</span
+            >
+            <button type="submit" class="signup-submit">Claim</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <section
+    id="how-it-works"
+    class="info-banner"
+    aria-labelledby="how-it-works-heading"
+  >
+    <div class="shell">
+      <h2 id="how-it-works-heading">How it works</h2>
+
+      <div class="banner-pillars">
+        <div class="pillar">
+          <span class="pillar-num">01</span>
+          <h3>Create your Hold My Mail address</h3>
+          <p>
+            Claim your personal <code>@inbox.holdmymail.app</code> address and choose
+            the inbox where you want your digests delivered.
+          </p>
+        </div>
+
+        <div class="pillar">
+          <span class="pillar-num">02</span>
+          <h3>Subscribe and save links</h3>
+          <p>
+            Sign up for newsletters with your Hold My Mail address, and save
+            articles from around the web with the
+            <a
+              href="https://chromewebstore.google.com/detail/hold-my-link/afnocnphhpklmalefkmocoofjpkmfdca?authuser=0&hl=en"
+              target="_blank"
+              rel="noopener noreferrer">Hold My Link Chrome extension</a
+            >.
+          </p>
+        </div>
+
+        <div class="pillar">
+          <span class="pillar-num">03</span>
+          <h3>Read on your schedule</h3>
+          <p>
+            Everything stays out of your way until digest time—delivered daily,
+            weekly, or monthly, with per-sender overrides whenever you want
+            them.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section
+    id="screenshots"
+    class="screenshots-section"
+    aria-labelledby="screenshots-heading"
+  >
+    <div class="shell">
+      <div class="section-header">
+        <h2 id="screenshots-heading">
+          A quieter place for everything worth reading.
+        </h2>
+        <p class="section-lead">
+          Browse past digests, manage every newsletter source, and keep a clean
+          library of saved links. Click any screenshot to take a closer look.
+        </p>
+      </div>
+
+      <div class="screenshots-grid">
+        {#each screenshots as shot, index}
+          <figure class="screenshot-card">
+            <button
+              type="button"
+              class="screenshot-trigger"
+              onclick={() => openPreview(index)}
+              aria-label={`View full-size screenshot: ${shot.title}`}
+            >
+              <img src={shot.src} alt={shot.alt} loading="lazy" />
+            </button>
+            <figcaption>
+              <h3>{shot.title}</h3>
+              <p>{shot.caption}</p>
+            </figcaption>
+          </figure>
+        {/each}
+      </div>
+    </div>
+  </section>
+
+  {#if plans.configured}
+    <section
+      id="pricing"
+      class="pricing-section"
+      aria-labelledby="pricing-heading"
+    >
+      <div class="shell">
+        <div class="section-header">
+          <h2 id="pricing-heading">Simple, honest pricing.</h2>
+          <p class="section-lead">
+            {#if plans.trialDays > 0}
+              Every plan starts with a {plans.trialDays}-day free trial and
+              includes your personal Hold My Mail address, digests, per-sender
+              schedules, and saved links.
+            {:else}
+              One membership includes your personal Hold My Mail address,
+              digests, per-sender schedules, and saved links.
+            {/if}
+          </p>
+        </div>
+
+        <div class="pricing-grid">
+          {#if plans.plans.monthly}
+            {@const monthly = plans.plans.monthly}
+            <div class="pricing-card">
+              <div class="pricing-card-head">
+                <h3>Monthly</h3>
+                {#if plans.trialDays > 0}
+                  <span class="pricing-pill"
+                    >{plans.trialDays}-day free trial</span
+                  >
+                {/if}
+              </div>
+              <p class="pricing-amount">
+                <span>{formatPrice(monthly.unitAmount, monthly.currency)}</span>
+                <small>/ month</small>
+              </p>
+              <p class="pricing-copy">
+                Flexible month-to-month billing. Cancel anytime.
+              </p>
+              <a href="/auth/register" class="pricing-btn-secondary">
+                {plans.trialDays > 0
+                  ? `Start ${plans.trialDays}-day free trial`
+                  : "Get started"}
+              </a>
+            </div>
+          {/if}
+
+          {#if plans.plans.yearly}
+            {@const yearly = plans.plans.yearly}
+            <div class="pricing-card featured">
+              <div class="pricing-card-head">
+                <h3>Yearly</h3>
+                {#if yearlySavings}
+                  <span class="pricing-pill accent">Save {yearlySavings}%</span>
+                {:else if plans.trialDays > 0}
+                  <span class="pricing-pill accent"
+                    >{plans.trialDays}-day free trial</span
+                  >
+                {/if}
+              </div>
+              <p class="pricing-amount">
+                <span>{formatPrice(yearly.unitAmount, yearly.currency)}</span>
+                <small>/ year</small>
+              </p>
+              <p class="pricing-copy">
+                Equivalent to {formatPrice(
+                  Math.round(yearly.unitAmount / 12),
+                  yearly.currency,
+                )}/month, billed annually.
+              </p>
+              <a href="/auth/register" class="btn-primary pricing-btn">
+                {plans.trialDays > 0
+                  ? `Start ${plans.trialDays}-day free trial`
+                  : "Get started"}
+              </a>
+            </div>
+          {/if}
+        </div>
+      </div>
+    </section>
+  {/if}
+
+  <section class="cta-section" aria-labelledby="cta-heading">
+    <div class="shell">
+      <div class="cta-card">
+        <h2 id="cta-heading" class="cta-title">Ready for a calmer inbox?</h2>
+
+        <div class="cta-bottom">
+          <p class="cta-copy">
+            Start building your digest today. Gather your newsletters and saved
+            links in one email, delivered on your schedule.
+            {#if plans.configured && plans.trialDays > 0}
+              Try it free for {plans.trialDays} days.
+            {/if}
+          </p>
+
+          <form
+            method="GET"
+            action="/auth/register"
+            class="cta-signup"
+            onsubmit={(event) => handleSignupSubmit(event, ctaUsername)}
+          >
+            <label for="cta-username" class="hidden-visually"
+              >Create your Hold My Mail address</label
+            >
+            <div class="signup-bar cta-signup-bar">
+              <input
+                id="cta-username"
+                type="text"
+                name="username"
+                bind:value={ctaUsername}
+                placeholder="yourname"
+                autocomplete="username"
+                autocapitalize="none"
+                spellcheck="false"
+                required
+              />
+              <span class="signup-domain" aria-hidden="true"
+                >@inbox.holdmymail.app</span
+              >
+              <button type="submit" class="signup-submit cta-signup-submit"
+                >Claim</button
+              >
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <p class="cta-footnote">
+        Already have a Hold My Mail address?
+        <a href="/auth/login">Sign in &rarr;</a>
+      </p>
+    </div>
   </section>
 </div>
 
 <style>
-  .home {
+  :global(html:has(.home-page)),
+  :global(body:has(.home-page)) {
+    background-color: var(--surface);
+    color: var(--ink);
+    font-family:
+      "Inter",
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      sans-serif;
+  }
+
+  .home-page {
+    background-color: var(--surface);
+    color: var(--ink);
+    font-family:
+      "Inter",
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      sans-serif;
+  }
+
+  .shell {
     margin: 0 auto;
-    padding: 3rem 2rem;
-    max-width: var(--container-width);
+    padding-inline: clamp(1.25rem, 4vw, 2.5rem);
+    max-width: 1120px;
   }
 
-  .hero {
-    margin: 0 auto 2rem;
-    max-width: 38rem;
-    text-align: center;
+  /* Masthead */
+  .masthead {
+    border-bottom: 1px solid var(--border-hairline);
+    background: var(--surface);
   }
 
-  h1 {
-    margin: 0;
-    line-height: 1.1;
-  }
-
-  p {
-    margin: 0.9rem 0 0;
-    font-size: var(--fs-base);
-    line-height: 1.5;
-  }
-
-  .hero ul {
+  .masthead-inner {
     display: flex;
-    justify-content: center;
-    gap: 0.5rem;
-    margin: 1rem 0 0;
-    padding: 0;
-    font-size: var(--fs-xs);
-    list-style: none;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1.5rem;
+    padding-block: 1rem;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    color: var(--ink);
     text-decoration: none;
+  }
 
-    a {
-      color: var(--text-color);
-      text-decoration: none;
+  .brand:hover {
+    color: var(--accent);
+  }
 
-      &:hover {
-        text-decoration: underline;
-      }
+  .brand :global(svg) {
+    width: auto;
+    height: 1.75rem;
+    color: currentColor;
+  }
+
+  .masthead-links {
+    display: flex;
+    align-items: center;
+    gap: clamp(0.9rem, 2.2vw, 1.75rem);
+    font-size: 0.94rem;
+  }
+
+  .masthead-links a {
+    color: var(--ink-muted);
+    text-decoration: none;
+  }
+
+  .masthead-links a:hover {
+    color: var(--ink);
+  }
+
+  .masthead-links .masthead-cta {
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease;
+    border: 1px solid var(--accent-fill);
+    border-radius: 6px;
+    background: var(--accent-fill);
+    padding: 0.45rem 1rem;
+    color: var(--on-accent);
+    font-weight: 700;
+  }
+
+  .masthead-links .masthead-cta:hover {
+    border-color: var(--accent-hover);
+    background: var(--accent-hover);
+    color: var(--on-accent);
+  }
+
+  @media (max-width: 540px) {
+    .masthead-links a[href^="#"] {
+      display: none;
     }
   }
 
-  article {
-    border-radius: var(--br-lg);
-    background: var(--bg-color-2);
+  /* Hero section */
+  .hero-section {
+    position: relative;
+    overflow: clip;
+    padding-block: clamp(3.75rem, 9vw, 7rem) clamp(3.75rem, 8vw, 6.25rem);
+  }
+
+  .hero-pattern {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    color: var(--ink);
+    opacity: 0.045;
+    pointer-events: none;
+  }
+
+  .hero-inner {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .hero-title {
+    margin: 0;
+    max-width: 18ch;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: clamp(2.35rem, 5.2vw, 4.25rem);
+    line-height: 1.06;
+    letter-spacing: -0.03em;
+  }
+
+  .hero-bottom {
+    display: grid;
+    grid-template-columns: 1fr;
+    align-items: end;
+    gap: clamp(2rem, 5vw, 4rem);
+    margin-top: clamp(2.25rem, 4.5vw, 3.5rem);
+  }
+
+  @media (min-width: 820px) {
+    .hero-bottom {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    }
+  }
+
+  .hero-copy {
+    max-width: 34rem;
+    color: var(--ink-muted);
+    font-size: clamp(1rem, 1.15vw, 1.12rem);
+    line-height: 1.65;
+  }
+
+  .hero-copy p {
+    margin: 0;
+  }
+
+  .hero-copy .hero-lead {
+    margin-bottom: 1rem;
+    color: var(--ink);
+  }
+
+  /* Bottom-right email signup bar */
+  .hero-signup {
+    width: 100%;
+  }
+
+  .signup-label {
+    display: block;
+    margin-bottom: 0.55rem;
+    color: var(--ink-subtle);
+    font-size: 0.86rem;
+  }
+
+  .signup-bar {
+    display: flex;
+    align-items: stretch;
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--surface);
     overflow: hidden;
   }
 
-  .btn-get-started {
-    margin: 1rem auto 0;
-    width: 13rem;
+  .signup-bar:focus-within {
+    box-shadow: 0 0 0 3px oklch(from var(--accent) l c h / 0.14);
+    border-color: var(--accent-fill);
   }
 
-  :global(#modal-children > div) {
-    position: relative;
-    margin: auto;
-    width: 100vw;
-    max-width: 48rem;
+  .signup-bar input {
+    flex: 1;
+    border: none;
+    background: transparent;
+    padding: 0.95rem 0.5rem 0.95rem 1rem;
+    min-width: 6.5rem;
+    color: var(--ink);
+    font-size: 0.96rem;
+    font-family:
+      "Inter",
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      sans-serif;
+  }
+
+  .signup-bar input:focus {
+    outline: none;
+  }
+
+  .signup-bar input::placeholder {
+    color: #999999;
+  }
+
+  .signup-domain {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    padding-right: 0.9rem;
+    color: var(--ink-subtle);
+    font-size: 0.88rem;
+    user-select: none;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 460px) {
+    .signup-bar {
+      flex-wrap: wrap;
+    }
+
+    .signup-submit {
+      border-top: 1px solid var(--accent-fill);
+      border-left: none;
+      width: 100%;
+    }
+  }
+
+  .signup-submit {
+    flex-shrink: 0;
+    transition: background-color 150ms ease;
+    cursor: pointer;
+    border: none;
+    border-left: 1px solid var(--accent-fill);
+    background: var(--accent-fill);
+    padding: 0.95rem 1.45rem;
+    color: var(--on-accent);
+    font-weight: 700;
+    font-size: 0.96rem;
+    font-family:
+      "Inter",
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      sans-serif;
+    white-space: nowrap;
+  }
+
+  .signup-submit:hover {
+    background: var(--accent-hover);
+  }
+
+  /* Shared primary CTA button */
+  .btn-primary {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    transition:
+      background-color 160ms ease,
+      border-color 160ms ease,
+      transform 100ms ease;
+    cursor: pointer;
+    border: 1px solid var(--accent-fill);
+    border-radius: 6px;
+    background: var(--accent-fill);
+    padding: 0.85rem 1.4rem;
+    color: var(--on-accent);
+    font-weight: 700;
+    font-size: 1rem;
+    font-family:
+      "Inter",
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      sans-serif;
+    text-decoration: none;
+  }
+
+  .btn-primary:hover {
+    border-color: var(--accent-hover);
+    background: var(--accent-hover);
+    color: var(--on-accent);
+  }
+
+  .btn-primary:active {
+    transform: scale(0.99);
+  }
+
+  /* How it works banner */
+  .info-banner {
+    background: #f7f7f7;
+    padding-block: clamp(3rem, 5.5vw, 4.5rem);
+    color: var(--on-accent);
+  }
+
+  .info-banner h2 {
+    margin: 0;
+    color: var(--on-accent);
+    font-weight: 700;
+    font-size: clamp(1.65rem, 2.8vw, 2.25rem);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+
+  .banner-pillars {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2rem;
+    margin-top: clamp(1.75rem, 3.5vw, 2.5rem);
+    border-top: 1px solid rgba(20, 20, 20, 0.26);
+    padding-top: clamp(1.5rem, 3vw, 2.25rem);
+  }
+
+  @media (min-width: 768px) {
+    .banner-pillars {
+      grid-template-columns: repeat(3, 1fr);
+      gap: 2.5rem;
+    }
+  }
+
+  .pillar-num {
+    display: inline-block;
+    margin-bottom: 0.55rem;
+    color: rgba(20, 20, 20, 0.72);
+    font-size: 0.82rem;
+  }
+
+  .pillar h3 {
+    margin: 0 0 0.55rem;
+    color: var(--on-accent);
+    font-weight: 700;
+    font-size: 1.18rem;
+    line-height: 1.3;
+  }
+
+  .pillar p {
+    margin: 0;
+    color: rgba(20, 20, 20, 0.88);
+    font-size: 0.95rem;
+    line-height: 1.6;
+  }
+
+  .pillar code {
+    border-radius: 3px;
+    background: rgba(20, 20, 20, 0.16);
+    padding: 0.08rem 0.35rem;
+    font-family:
+      "Inter",
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      sans-serif;
+  }
+
+  .pillar a {
+    color: var(--on-accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .pillar a:hover {
+    color: rgba(20, 20, 20, 0.82);
+  }
+
+  /* Screenshots Section */
+  .screenshots-section {
+    background: var(--surface);
+    padding-block: clamp(4rem, 7vw, 6rem);
+  }
+
+  .section-header {
+    margin-bottom: clamp(2.25rem, 4vw, 3.25rem);
+    max-width: 42rem;
+  }
+
+  .section-header h2 {
+    margin: 0;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: clamp(1.85rem, 3.2vw, 2.55rem);
+    line-height: 1.16;
+    letter-spacing: -0.02em;
+  }
+
+  .section-lead {
+    margin: 1rem 0 0;
+    color: var(--ink-muted);
+    font-size: 1.05rem;
+    line-height: 1.6;
+  }
+
+  .screenshots-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: clamp(1.75rem, 3vw, 2.5rem);
+  }
+
+  @media (min-width: 768px) {
+    .screenshots-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  .screenshot-card {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+  }
+
+  .screenshot-trigger {
+    display: block;
+    transition:
+      border-color 180ms ease,
+      box-shadow 180ms ease,
+      transform 180ms ease;
+    cursor: zoom-in;
+    border: 1px solid var(--border-hairline);
+    border-radius: 10px;
+    background: var(--surface-subtle);
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .screenshot-trigger:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 32px -20px rgba(0, 0, 0, 0.22);
+    border-color: var(--accent-fill);
+  }
+
+  .screenshot-trigger img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .screenshot-card figcaption {
+    padding-top: 0.95rem;
+  }
+
+  .screenshot-card h3 {
+    margin: 0 0 0.3rem;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 1.1rem;
+    line-height: 1.3;
+  }
+
+  .screenshot-card p {
+    margin: 0;
+    color: var(--ink-muted);
+    font-size: 0.94rem;
+    line-height: 1.55;
+  }
+
+  /* Pricing Section */
+  .pricing-section {
+    border-top: 1px solid var(--border-hairline);
+    background: var(--surface);
+    padding-block: clamp(3.5rem, 6.5vw, 5.5rem);
+  }
+
+  .pricing-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+    max-width: 760px;
+  }
+
+  @media (min-width: 680px) {
+    .pricing-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  .pricing-card {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border-hairline);
+    border-radius: 10px;
+    background: var(--surface);
+    padding: 1.75rem;
+  }
+
+  .pricing-card.featured {
+    border-width: 2px;
+    border-color: var(--accent-fill);
+  }
+
+  .pricing-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .pricing-card h3 {
+    margin: 0;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 1.2rem;
+  }
+
+  .pricing-pill {
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    padding: 0.2rem 0.65rem;
+    color: var(--ink-muted);
+    font-weight: 600;
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+
+  .pricing-pill.accent {
+    background: var(--accent-fill);
+    color: var(--on-accent);
+  }
+
+  .pricing-amount {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    margin: 0 0 0.65rem;
+    color: var(--ink);
+  }
+
+  .pricing-amount span {
+    font-weight: 700;
+    font-size: 2.25rem;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+
+  .pricing-amount small {
+    color: var(--ink-subtle);
+    font-size: 0.95rem;
+  }
+
+  .pricing-copy {
+    flex: 1;
+    margin: 0 0 1.5rem;
+    color: var(--ink-muted);
+    font-size: 0.94rem;
+    line-height: 1.55;
+  }
+
+  .pricing-btn {
+    box-sizing: border-box;
+    width: 100%;
+  }
+
+  .pricing-btn-secondary {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    transition:
+      border-color 160ms ease,
+      background-color 160ms ease;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--surface);
+    padding: 0.85rem 1.4rem;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 1rem;
+    font-family:
+      "Inter",
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      sans-serif;
+    text-decoration: none;
+  }
+
+  .pricing-btn-secondary:hover {
+    border-color: var(--ink);
+    background: var(--surface-subtle);
+  }
+
+  /* Bottom CTA Section */
+  .cta-section {
+    background: var(--surface);
+    padding-block: clamp(1rem, 2.5vw, 2rem) clamp(4rem, 7vw, 6rem);
+  }
+
+  .cta-card {
+    border-radius: 12px;
+    background: var(--accent-fill);
+    padding: clamp(2.25rem, 5.5vw, 4.25rem) clamp(1.75rem, 5vw, 4rem);
+    color: var(--on-accent);
+  }
+
+  .cta-title {
+    margin: 0;
+    max-width: 14ch;
+    color: var(--on-accent);
+    font-weight: 700;
+    font-size: clamp(2.25rem, 5vw, 4rem);
+    line-height: 1.06;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+
+  .cta-bottom {
+    display: grid;
+    grid-template-columns: 1fr;
+    align-items: center;
+    gap: clamp(1.75rem, 4vw, 3.5rem);
+    margin-top: clamp(2rem, 4vw, 3.25rem);
+  }
+
+  @media (min-width: 900px) {
+    .cta-bottom {
+      grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    }
+  }
+
+  .cta-copy {
+    margin: 0;
+    max-width: 30rem;
+    color: rgba(20, 20, 20, 0.9);
+    font-size: clamp(0.95rem, 1.1vw, 1.05rem);
+    line-height: 1.6;
+  }
+
+  .cta-signup {
+    width: 100%;
+  }
+
+  .cta-signup-bar {
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    border-color: rgba(20, 20, 20, 0.2);
+  }
+
+  .cta-signup-bar:focus-within {
+    box-shadow: 0 0 0 3px rgba(20, 20, 20, 0.28);
+    border-color: var(--on-accent);
+  }
+
+  .cta-signup-bar input {
+    min-width: 5.5rem;
+  }
+
+  .cta-signup-submit {
+    border-left-color: var(--ink);
+    background: var(--ink);
+    color: var(--surface);
+  }
+
+  .cta-signup-submit:hover {
+    border-color: #2e2e2e;
+    background: #2e2e2e;
+    color: #ffffff;
+  }
+
+  @media (max-width: 460px) {
+    .cta-signup-submit {
+      border-top: 1px solid var(--ink);
+      border-left: none;
+    }
+  }
+
+  .cta-footnote {
+    margin: 1.5rem 0 0;
+    color: var(--ink-muted);
+    font-size: 0.88rem;
+    text-align: center;
+  }
+
+  .cta-footnote a {
+    color: var(--ink);
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+
+  .cta-footnote a:hover {
+    color: var(--accent);
+  }
+
+  /* Screenshot Lightbox */
+  .lightbox {
+    margin: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    box-sizing: border-box;
+    width: 100%;
     height: 100%;
-    overflow: auto;
-    overscroll-behavior-y: contain;
+    max-width: none;
+    max-height: none;
+  }
+
+  .lightbox[open] {
+    display: flex;
+    position: fixed;
+    justify-content: center;
+    align-items: center;
+    z-index: 60;
+    inset: 0;
+    padding: clamp(1rem, 3vw, 2rem);
+  }
+
+  .lightbox-backdrop {
+    position: fixed;
+    backdrop-filter: blur(3px);
+    cursor: pointer;
+    inset: 0;
+    border: none;
+    background: rgba(16, 16, 16, 0.72);
+  }
+
+  .lightbox-dialog {
+    display: flex;
+    position: relative;
+    flex-direction: column;
+    z-index: 1;
+    box-shadow: 0 28px 64px rgba(0, 0, 0, 0.35);
+    border-radius: 12px;
+    background: var(--surface);
+    width: 100%;
+    max-width: 1040px;
+    max-height: 90vh;
+    overflow: hidden;
+  }
+
+  .lightbox-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1.25rem;
+    border-bottom: 1px solid var(--border-hairline);
+    padding: 1rem 1.25rem;
+  }
+
+  .lightbox-title {
+    margin: 0;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 1.05rem;
+  }
+
+  .lightbox-caption {
+    margin: 0.2rem 0 0;
+    color: var(--ink-muted);
+    font-size: 0.88rem;
+  }
+
+  .lightbox-close {
+    flex-shrink: 0;
+    cursor: pointer;
+    border: 1px solid var(--accent-fill);
+    border-radius: 6px;
+    background: var(--accent-fill);
+    padding: 0.45rem 0.95rem;
+    color: var(--on-accent);
+    font-weight: 700;
+    font-size: 0.85rem;
+    font-family:
+      "Inter",
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      sans-serif;
+  }
+
+  .lightbox-close:hover {
+    border-color: var(--accent-hover);
+    background: var(--accent-hover);
+  }
+
+  .lightbox-media {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    background: var(--surface-subtle);
+  }
+
+  .lightbox-slide {
+    flex: 0 0 100%;
+    box-sizing: border-box;
+    padding: 1rem;
+    scroll-snap-align: start;
+  }
+
+  .lightbox-controls {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.5rem;
+    border-top: 1px solid var(--border-hairline);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .lightbox-controls button {
+    min-width: 44px;
+    min-height: 44px;
+    border: 1px solid var(--border-hairline);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .lightbox-media img {
+    display: block;
+    margin: 0 auto;
+    border-radius: 6px;
+    max-width: 100%;
+    height: auto;
   }
 </style>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { auth } from "$lib/stores/auth";
   import { adminApi, type AdminUser, type ReplaySummary } from "$lib/api";
+  import { formatIntervalLabel, getSubscriptionBadge } from "$lib/billing";
   import SEO from "$lib/components/SEO.svelte";
 
   let { data } = $props();
@@ -115,12 +116,14 @@
             <tr>
               <th scope="col">User</th>
               <th scope="col">Delivery email</th>
+              <th scope="col">Subscription</th>
               <th scope="col">Digest</th>
               <th scope="col">Joined</th>
             </tr>
           </thead>
           <tbody>
             {#each filteredUsers as user (user.id)}
+              {@const subBadge = getSubscriptionBadge(user.subscription)}
               <tr>
                 <td data-label="User">
                   <div class="cell-value">
@@ -146,6 +149,18 @@
                       </a>
                     {:else}
                       <span class="muted">Not set</span>
+                    {/if}
+                  </div>
+                </td>
+                <td data-label="Subscription">
+                  <div class="cell-value">
+                    <span class="sub-badge tone-{subBadge.tone}">
+                      {subBadge.label}
+                    </span>
+                    {#if user.subscription?.interval}
+                      <span class="sub-interval">
+                        {formatIntervalLabel(user.subscription.interval)}
+                      </span>
                     {/if}
                   </div>
                 </td>
@@ -234,25 +249,31 @@
 <style>
   .admin-page {
     margin: 0 auto;
-    padding: 2rem 1rem;
-    max-width: 960px;
+    padding: clamp(1.75rem, 4vw, 2.75rem) clamp(1.25rem, 4vw, 2rem) 3.5rem;
+    max-width: 980px;
   }
 
   h1 {
-    margin: 0 0 2rem;
+    margin: 0 0 1.75rem;
+    border-bottom: 1px solid var(--border-hairline);
+    padding-bottom: 1rem;
+    font-weight: 700;
     font-size: var(--fs-xl);
+    letter-spacing: -0.025em;
   }
 
   .card {
-    margin-bottom: 2rem;
-    border: 1px solid hsl(from var(--text-color) h s l / 0.25);
+    margin-bottom: 1.5rem;
+    border: 1px solid var(--border-hairline);
     border-radius: var(--br-lg);
+    background: var(--surface);
     padding: 1.5rem;
   }
 
   .card h2 {
-    margin: 0 0 1rem;
-    font-size: var(--fs-lg);
+    margin: 0 0 0.75rem;
+    font-weight: 700;
+    font-size: 1.15rem;
   }
 
   .section-heading {
@@ -260,18 +281,25 @@
     justify-content: space-between;
     align-items: start;
     gap: 1rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .section-heading h2 {
+    margin-bottom: 0.25rem;
   }
 
   .section-heading .hint {
-    margin-top: -0.75rem;
+    margin: 0;
   }
 
   .user-search {
-    width: min(15rem, 100%);
+    width: min(16rem, 100%);
   }
 
   .user-search input {
     width: 100%;
+    padding: 0.5rem 0.75rem;
+    font-size: var(--fs-sm);
   }
 
   .table-wrap {
@@ -288,30 +316,42 @@
   th,
   td {
     vertical-align: top;
-    border-top: 1px solid hsl(from var(--text-color) h s l / 0.12);
-    padding: 0.8rem 1rem;
+    border-top: 1px solid var(--border-hairline);
+    padding: 0.85rem 1.25rem;
     text-align: left;
   }
 
   th {
-    color: var(--gray);
-    font-weight: 500;
+    background: var(--surface-subtle);
+    color: var(--ink-subtle);
+    font-weight: 600;
     font-size: var(--fs-xs);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
     white-space: nowrap;
   }
 
   .username {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.45rem;
     margin-bottom: 0.15rem;
+    color: var(--ink);
     font-weight: 600;
   }
 
   .email {
     display: block;
     width: fit-content;
+    color: var(--ink-muted);
     word-break: break-word;
+    text-decoration: none;
+
+    &:hover {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
   }
 
   .cell-value {
@@ -326,24 +366,66 @@
   }
 
   .badge {
-    background: var(--text-color);
-    padding: 0.1rem 0.4rem;
-    color: var(--bg-color-2);
-    font-weight: 500;
+    background: var(--ink);
+    padding: 0.1rem 0.45rem;
+    color: var(--surface);
+    font-weight: 600;
   }
 
   .verification {
     margin-top: 0.3rem;
-    color: #9b2c2c;
+    color: var(--accent);
+    font-weight: 500;
   }
 
   .verification.verified {
-    color: #287044;
+    color: #166534;
+  }
+
+  .sub-badge {
+    display: inline-block;
+    border-radius: var(--br-full);
+    padding: 0.18rem 0.6rem;
+    font-weight: 600;
+    font-size: var(--fs-xs);
+    white-space: nowrap;
+  }
+
+  .sub-badge.tone-success {
+    background: #edf9f1;
+    color: #166534;
+  }
+
+  .sub-badge.tone-warning {
+    background: #fef9e7;
+    color: #92400e;
+  }
+
+  .sub-badge.tone-danger {
+    background: var(--accent-tint);
+    color: var(--accent);
+  }
+
+  .sub-badge.tone-admin {
+    background: var(--ink);
+    color: var(--surface);
+  }
+
+  .sub-badge.tone-neutral {
+    background: var(--surface-subtle);
+    color: var(--ink-muted);
+  }
+
+  .sub-interval {
+    display: block;
+    margin-top: 0.2rem;
+    color: var(--ink-subtle);
+    font-size: var(--fs-xs);
   }
 
   .muted,
   .empty-state {
-    color: var(--gray);
+    color: var(--ink-subtle);
   }
 
   .empty-state,
@@ -352,7 +434,7 @@
   }
 
   .inline-error {
-    color: #b71c1c;
+    color: var(--accent);
   }
 
   .capitalize {
@@ -360,9 +442,10 @@
   }
 
   .hint {
-    margin: -0.5rem 0 1rem;
-    color: var(--gray);
+    margin: -0.25rem 0 1.1rem;
+    color: var(--ink-muted);
     font-size: var(--fs-sm);
+    line-height: 1.55;
   }
 
   form {
@@ -374,49 +457,66 @@
   label {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 0.35rem;
   }
 
   label span {
+    color: var(--ink);
     font-weight: 600;
-    font-size: var(--fs-sm);
+    font-size: 0.86rem;
   }
 
   input {
-    border: 1px solid hsl(from var(--text-color) h s l / 0.15);
-    border-radius: var(--br-md, 0.5rem);
-    padding: 0.55rem 0.75rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--br-sm);
+    background: var(--surface);
+    padding: 0.6rem 0.8rem;
+    color: var(--ink);
     font: inherit;
-    font-size: var(--fs-md);
+    font-size: 0.94rem;
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease;
+
+    &:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-ring);
+    }
   }
 
   .field-hint {
     margin: 0;
-    color: var(--gray);
-    font-size: var(--fs-xs, 0.75rem);
+    color: var(--ink-subtle);
+    font-size: var(--fs-xs);
   }
 
   .btn {
     align-self: start;
-    padding-inline: 1.5rem;
+    padding-inline: 1.25rem;
   }
 
   .toast {
-    border-radius: var(--br-lg);
-    padding: 0.65rem 1rem;
+    margin-bottom: 1.25rem;
+    border-radius: var(--br-sm);
+    padding: 0.75rem 1rem;
     font-weight: 500;
     font-size: var(--fs-sm);
   }
 
   .toast.error {
-    border: 1px solid #d33;
-    background: #fdecea;
-    color: #b71c1c;
+    border: 1px solid var(--accent-border);
+    background: var(--accent-tint);
+    color: var(--accent);
   }
 
   .summary {
-    margin: 0 0 1rem;
-    padding-left: 1.25rem;
+    margin: 0 0 1.1rem;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--br-sm);
+    background: var(--surface-subtle);
+    padding: 0.85rem 1rem 0.85rem 2rem;
+    color: var(--ink-muted);
     font-size: var(--fs-sm);
   }
 
@@ -445,8 +545,8 @@
     }
 
     tr {
-      border-top: 1px solid hsl(from var(--text-color) h s l / 0.12);
-      padding: 0.75rem 1.5rem;
+      border-top: 1px solid var(--border-hairline);
+      padding: 0.85rem 1.5rem;
     }
 
     td {
@@ -458,7 +558,8 @@
 
     td::before {
       content: attr(data-label);
-      color: var(--gray);
+      color: var(--ink-subtle);
+      font-weight: 500;
       font-size: var(--fs-xs);
     }
   }

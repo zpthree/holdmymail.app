@@ -61,6 +61,8 @@ The Hono backend handles authentication, REST API endpoints (with cursor-based p
 - `POST /link` - Receives a link and saves it in the database.
 - `GET /link` - Retrieves all saved links. Supports pagination via `?limit=N&cursor=C`; with `?limit`, `?tag=name` (repeatable) filters to links with any of those tags.
 - `GET /link/tags` - Retrieves the tags used across the user's links.
+- `GET /link/check?url=...` - Checks whether a URL is already saved for the user (`{ saved, link }`).
+- `GET /link/urls` - Retrieves a lightweight list of all saved link URLs (`{ urls }`).
 - `PATCH /link/bulk/visibility` - Hides/shows links on the public feed (`{ ids, hidden }`).
 - `GET /link/:id` - Retrieves a specific saved link.
 - `DELETE /link/:id` - Deletes a specific saved link.
@@ -69,10 +71,23 @@ The Hono backend handles authentication, REST API endpoints (with cursor-based p
 
 ## Public Links Feed
 
-Users can make their links feed public by setting `linksPublic: true` via `PUT /auth/:id`. These endpoints need no auth and return 404 unless the feed is public. Links with `hidden: true` are excluded.
+Users can make their links feed public by setting `linksPublic: true` via `PUT /auth/:id`. These endpoints need no auth and return 404 unless the feed is public and the user has an active subscription. Links with `hidden: true` are excluded.
 
 - `GET /public/:username` - Returns the username and the tags used on visible links.
 - `GET /public/:username/links` - Paginated visible links (`?limit=N&cursor=C`, `?tag=name` repeatable).
+
+Authenticated subscribers can use `GET`, `PUT`, and `DELETE /public/:username/follow` to check, follow, and unfollow a feed. Scheduled digests include visible links saved since following and since the last successful digest while the source feed remains public and eligible.
+
+## Billing & Subscriptions (Stripe)
+
+Access to `/email`, `/sender`, `/link`, `/digest`, `/tag`, outbound digest delivery, and public link feeds requires an active or trialing Stripe subscription (HTTP `402` with `code: "SUBSCRIPTION_REQUIRED"` otherwise). Admin accounts (`ADMIN_USERNAMES` / `ADMIN_EMAILS`) bypass subscription checks.
+
+- `GET /billing/plans` - Publicly returns whether Stripe billing is configured, `trialDays` (default `14`), and live monthly/yearly plan pricing from Stripe.
+- `GET /billing/status` - Authenticated user's serialized subscription status.
+- `POST /billing/checkout` - Creates a Stripe Checkout Session (`{ interval: "month" | "year" }`) with a free trial for first-time subscribers.
+- `POST /billing/portal` - Creates a Stripe Customer Portal Session (`{ returnPath? }`).
+- `POST /billing/sync` - Reconciles subscription state directly from Stripe (`{ sessionId? }`).
+- `POST /billing/webhook` - Stripe webhook endpoint (`stripe-signature` verified against raw body). Handles `checkout.session.completed`, `customer.subscription.{created,updated,deleted}`, `invoice.paid`, and `invoice.payment_failed`.
 
 ## Pagination
 

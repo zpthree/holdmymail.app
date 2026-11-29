@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { emails, senders } from "../db";
 import { authMiddleware } from "../middleware/auth";
+import { subscriptionMiddleware } from "../middleware/subscription";
 import { resolveTagNames, hydrateItem, hydrateItems } from "../tags";
 import { rescheduleUndeliveredForUser } from "../inbound/ingest";
 import { deliverDueEmails } from "../jobs/deliverDueEmails";
@@ -13,8 +14,9 @@ type Env = {
 
 export const senderRoutes = new Hono<Env>();
 
-// Apply auth middleware to all sender routes
+// Apply auth & subscription middleware to all sender routes
 senderRoutes.use("*", authMiddleware);
+senderRoutes.use("*", subscriptionMiddleware);
 
 // POST /sender
 senderRoutes.post("/", async (c) => {

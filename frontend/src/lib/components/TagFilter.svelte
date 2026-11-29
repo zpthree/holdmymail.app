@@ -104,7 +104,8 @@
   }
 
   summary {
-    padding-block: 0.35rem;
+    padding: 0.42rem 0.85rem;
+    font-size: 0.86rem;
     list-style: none;
     cursor: pointer;
 
@@ -122,17 +123,17 @@
   .menu {
     display: flex;
     position: absolute;
-    top: calc(100% + 0.35rem);
+    top: calc(100% + 0.4rem);
     left: 0;
     flex-direction: column;
     z-index: 5;
-    box-shadow: 0 8px 24px hsl(0 0% 0% / 0.12);
-    border: 1px solid hsl(from var(--text-color) h s l / 0.15);
+    box-shadow: 0 14px 32px -12px rgba(0, 0, 0, 0.18);
+    border: 1px solid var(--border-hairline);
     border-radius: var(--br-lg);
-    background: var(--bg-color-2);
+    background: var(--surface);
     padding: 0.4rem;
     width: max-content;
-    min-width: 12rem;
+    min-width: 12.5rem;
     max-width: min(20rem, calc(100vw - 2rem));
     max-height: 18rem;
     overflow-y: auto;
@@ -143,12 +144,13 @@
     align-items: center;
     gap: 0.5rem;
     cursor: pointer;
-    border-radius: var(--br-md, 0.5rem);
-    padding: 0.4rem 0.5rem;
+    border-radius: var(--br-sm);
+    padding: 0.45rem 0.55rem;
+    color: var(--ink);
     font-size: var(--fs-sm);
 
     &:hover {
-      background: hsl(from var(--text-color) h s l / 0.06);
+      background: var(--surface-subtle);
     }
   }
 
@@ -158,8 +160,8 @@
 
   .empty {
     margin: 0;
-    padding: 0.4rem 0.5rem;
-    color: var(--gray);
+    padding: 0.45rem 0.55rem;
+    color: var(--ink-subtle);
     font-size: var(--fs-sm);
   }
 
@@ -175,12 +177,17 @@
 
   .chips .tag {
     cursor: pointer;
-    border: 0;
+    gap: 0.25rem;
     font-family: inherit;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease;
 
     &:hover {
-      background: var(--accent);
-      color: var(--white);
+      border-color: var(--accent);
+      background: var(--accent-fill);
+      color: var(--on-accent);
     }
   }
 
@@ -189,9 +196,14 @@
     border: 0;
     background: none;
     padding: 0.2rem 0.35rem;
-    color: var(--text-color);
+    color: var(--ink-muted);
     font-size: var(--fs-xs);
     font-family: inherit;
     text-decoration: underline;
+    text-underline-offset: 2px;
+
+    &:hover {
+      color: var(--ink);
+    }
   }
 </style>

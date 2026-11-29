@@ -1,6 +1,7 @@
 <script lang="ts">
   import { emailApi, type Email } from "$lib/api";
   import { auth } from "$lib/stores/auth";
+  import { invalidateCachedEmails } from "$lib/stores/emailCache";
   import { invalidateAll } from "$app/navigation";
   import { PAGE_SIZE } from "$lib/constants";
   import SEO from "$lib/components/SEO.svelte";
@@ -99,7 +100,9 @@
 
     deleting = true;
     try {
-      await emailApi.bulkDelete([...selected], $auth.token);
+      const ids = [...selected];
+      await emailApi.bulkDelete(ids, $auth.token);
+      invalidateCachedEmails(ids);
       selected = new Set();
       await invalidateAll();
     } catch (err) {
@@ -152,7 +155,7 @@
 <div class="mail-list">
   <header>
     <div class="header-top">
-      <h1 style="font-size: var(--fs-xl)">Inbox</h1>
+      <h1>Inbox</h1>
       <div class="filter-tabs">
         <button
           class="filter-tab"
@@ -276,7 +279,7 @@
 <style>
   .mail-list {
     margin: 0 auto;
-    padding: 2rem;
+    padding: clamp(1.75rem, 4vw, 2.75rem) clamp(1.25rem, 4vw, 2rem) 3.5rem;
     max-width: var(--container-width);
   }
 
@@ -285,66 +288,89 @@
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 1.5rem;
+    gap: 0.85rem;
+    margin-bottom: 1.75rem;
+    border-bottom: 1px solid var(--border-hairline);
     padding-bottom: 1rem;
   }
 
   .header-top {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 1rem;
   }
 
   .filter-tabs {
-    display: flex;
-    gap: 0.25rem;
-    border-radius: var(--br-full);
-    background: oklch(from var(--text-color) 0.2 c h);
+    display: inline-flex;
+    gap: 0.2rem;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--br-sm);
+    background: var(--surface-subtle);
     padding: 0.2rem;
   }
 
   .filter-tab {
     transition:
-      background 150ms,
-      color 150ms;
+      background-color 150ms ease,
+      color 150ms ease;
     cursor: pointer;
     border: none;
-    border-radius: var(--br-full);
+    border-radius: 4px;
     background: transparent;
-    padding: 0.3rem 0.75rem;
-    color: var(--white);
+    padding: 0.32rem 0.75rem;
+    color: var(--ink-muted);
     font-weight: 600;
-    font-size: var(--fs-sm);
+    font-size: 0.84rem;
 
     &.active {
-      background: var(--accent);
-      color: var(--white);
+      background: var(--accent-fill);
+      color: var(--on-accent);
     }
 
     &:not(.active):hover {
-      background: oklch(from var(--text-color) 0.3 c h);
+      color: var(--ink);
     }
   }
 
   h1 {
     margin: 0;
-    font-size: 1.5rem;
+    font-weight: 700;
+    font-size: var(--fs-xl);
+    letter-spacing: -0.025em;
+  }
+
+  .empty {
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--br-lg);
+    background: var(--surface-subtle);
+    padding: 2.5rem 1.5rem;
+    text-align: center;
+  }
+
+  .empty p {
+    margin: 0;
+    color: var(--ink);
+    font-weight: 600;
   }
 
   .empty .hint {
-    margin-top: 0.5rem;
-    font-size: 0.9rem;
+    margin-top: 0.4rem;
+    color: var(--ink-muted);
+    font-weight: 400;
+    font-size: var(--fs-sm);
   }
 
   .bulk-actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
   }
 
-  .btn {
-    padding-block: 0.35rem;
+  .bulk-actions .btn {
+    padding: 0.42rem 0.85rem;
+    font-size: 0.86rem;
   }
 
   .checkbox {
@@ -352,7 +378,7 @@
     flex-shrink: 0;
     align-items: flex-start;
     cursor: pointer;
-    padding-top: 0.15rem;
+    padding-top: 0.2rem;
   }
 
   .checkbox input {
@@ -363,70 +389,77 @@
   }
 
   .date-group {
-    margin-bottom: 1.5rem;
+    margin-bottom: 1.75rem;
 
     @media screen and (width > 768px) {
       display: flex;
       align-items: flex-start;
-      gap: 0 3rem;
+      gap: 0 2.25rem;
     }
 
     &:not(:last-child) {
-      margin-bottom: 3rem;
+      margin-bottom: 2.5rem;
+      border-bottom: 1px solid var(--border-hairline);
+      padding-bottom: 2.5rem;
     }
   }
 
   .date-label {
-    display: flex;
+    display: inline-flex;
     justify-content: center;
     align-items: center;
-    gap: 0.5rem;
-    margin: 0 0 1rem;
+    gap: 0.45rem;
+    margin: 0 0 1.15rem;
+    border: 1px solid var(--border-hairline);
     border-radius: var(--br-lg);
-    background: var(--text-color);
+    background: var(--surface-subtle);
+    padding: 0.35rem 0.75rem;
     letter-spacing: 0.02em;
     text-align: center;
 
     @media screen and (width > 768px) {
+      display: flex;
       position: sticky;
-      top: 8rem;
+      top: 5.5rem;
       flex-shrink: 0;
       flex-direction: column;
-      gap: 0;
+      gap: 0.1rem;
       margin-bottom: 0;
-      width: 5rem;
-      height: 5rem;
+      padding: 0;
+      width: 4.5rem;
+      height: 4.5rem;
     }
   }
 
   .month {
-    color: var(--bg-color-2);
-    font-weight: 600;
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 0.74rem;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-
-    @media screen and (width > 768px) {
-      font-size: var(--fs-sm);
-    }
   }
 
   .day {
-    color: var(--bg-color-2);
+    color: var(--ink);
     font-weight: 700;
+    font-size: 1rem;
     line-height: 1;
 
     @media screen and (width > 768px) {
-      font-size: var(--fs-lg);
+      font-size: 1.4rem;
     }
   }
 
   .emails {
+    flex: 1;
     margin: 0;
     padding: 0;
+    min-width: 0;
     list-style: none;
   }
 
   .emails li:not(:last-child) {
-    margin-bottom: 1.5rem;
+    margin-bottom: 1.35rem;
   }
 
   .emails li {
@@ -436,62 +469,70 @@
   }
 
   .emails li.selected {
-    margin-left: -0.5rem;
-    border-radius: var(--br-md, 0.5rem);
-    background: hsl(from var(--accent) h s l / 0.06);
-    padding: 0.35rem 0.5rem;
+    margin-left: -0.6rem;
+    border-radius: var(--br-md);
+    background: oklch(from var(--accent) l c h / 0.06);
+    padding: 0.5rem 0.6rem;
   }
 
   .email-content {
     min-width: 0;
   }
 
-  .sender,
   .email-item {
-    color: var(--text-color);
+    display: block;
+    transition: color 150ms ease;
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 1.05rem;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    text-decoration: none;
 
     &:hover {
-      text-decoration: underline;
+      color: var(--accent);
     }
   }
 
-  .email-item {
-    display: block;
-    transition: background 0.15s;
-    color: inherit;
-    font-weight: 600;
-    font-size: var(--fs-md);
-    text-decoration: none;
-  }
-
   .sender {
+    display: inline-block;
     position: relative;
-    margin-bottom: 0.25rem;
+    margin-bottom: 0.2rem;
     color: var(--accent);
-    font-weight: 500;
-    font-size: var(--fs-sm);
+    font-weight: 600;
+    font-size: 0.84rem;
     text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
   }
 
   .emails > li[data-read="false"] .sender::after {
     display: block;
     position: absolute;
-    top: 0.2rem;
-    right: -1rem;
+    top: 0.3rem;
+    right: -0.85rem;
     border-radius: var(--br-circle);
     background: var(--accent);
-    width: 0.4em;
-    height: 0.4em;
+    width: 0.42rem;
+    height: 0.42rem;
     content: "";
+  }
+
+  .scheduled {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-top: 0.35rem;
+    color: var(--ink-subtle);
+    font-size: 0.82rem;
   }
 
   .load-more {
     display: flex;
     justify-content: center;
-    padding: 2rem 0;
-  }
-
-  .btn.btn-black {
-    padding-block: 0.35rem;
+    padding: 1.5rem 0 0;
   }
 </style>

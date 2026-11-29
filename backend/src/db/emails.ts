@@ -3,6 +3,9 @@ import type { EmailDoc } from "./types";
 
 const emails = () => col<EmailDoc>("emails");
 
+/** Exclude heavy body fields for list and scheduling queries */
+const LIST_PROJECTION = { htmlBody: 0, textBody: 0 };
+
 export async function create(
   args: Omit<EmailDoc, "read" | "delivered" | "_creationTime"> & {
     scheduledFor?: number;
@@ -26,7 +29,10 @@ export async function countUnread(userId: string): Promise<number> {
 }
 
 export async function listByUser(userId: string) {
-  const docs = await emails().find({ userId }).sort({ _id: -1 }).toArray();
+  const docs = await emails()
+    .find({ userId }, { projection: LIST_PROJECTION })
+    .sort({ _id: -1 })
+    .toArray();
   return serializeMany(docs);
 }
 
@@ -57,7 +63,7 @@ export async function paginatedListByUser(
   numItems: number,
   cursor: string | null,
 ) {
-  return paginateByUser(emails(), userId, numItems, cursor);
+  return paginateByUser(emails(), userId, numItems, cursor, {}, LIST_PROJECTION);
 }
 
 export async function getByMessageId(messageId: string) {
@@ -76,19 +82,21 @@ export async function schedule(
   scheduledFor: number,
   userId: string,
 ) {
-  const updated = [];
-  for (const emailId of emailIds) {
-    const email = await getById(emailId);
-    if (email && email.userId === userId && email.delivered !== true) {
-      const oid = toId(emailId)!;
-      await emails().updateOne(
-        { _id: oid, delivered: { $ne: true } },
-        { $set: { scheduledFor } },
-      );
-      updated.push(await getById(emailId));
-    }
-  }
-  return updated.filter(Boolean);
+  const oids = emailIds
+    .map(toId)
+    .filter((id): id is NonNullable<typeof id> => !!id);
+  if (oids.length === 0) return [];
+
+  const filter = {
+    _id: { $in: oids },
+    userId,
+    delivered: { $ne: true },
+  };
+  await emails().updateMany(filter, { $set: { scheduledFor } });
+  const docs = await emails()
+    .find(filter, { projection: LIST_PROJECTION })
+    .toArray();
+  return serializeMany(docs);
 }
 
 export async function remove(id: string) {
@@ -97,35 +105,53 @@ export async function remove(id: string) {
   await emails().deleteOne({ _id: oid });
 }
 
-export async function markRead(id: string) {
-  const email = await getById(id);
-  if (!email) return null;
+export async function removeMany(ids: string[], userId: string): Promise<number> {
+  const oids = ids
+    .map(toId)
+    .filter((id): id is NonNullable<typeof id> => !!id);
+  if (oids.length === 0) return 0;
+  const result = await emails().deleteMany({ _id: { $in: oids }, userId });
+  return result.deletedCount;
+}
 
-  const oid = toId(id)!;
-  const update: { $set: { read: boolean }; $unset?: { scheduledFor: "" } } = {
-    $set: { read: true },
-  };
+/** Marks a user's email read; returns false if it doesn't exist or isn't theirs */
+export async function markRead(id: string, userId: string) {
+  const oid = toId(id);
+  if (!oid) return false;
+
+  const email = await emails().findOneAndUpdate(
+    { _id: oid, userId },
+    { $set: { read: true } },
+    { projection: { subject: 1 } },
+  );
+  if (!email) return false;
+
   if (/confirm/i.test(email.subject || "")) {
-    update.$unset = { scheduledFor: "" };
+    await emails().updateOne({ _id: oid }, { $unset: { scheduledFor: "" } });
   }
-  await emails().updateOne({ _id: oid }, update);
-  return getById(id);
+  return true;
 }
 
 export async function getDueEmails() {
   const now = Date.now();
   const docs = await emails()
-    .find({
-      delivered: { $ne: true },
-      scheduledFor: { $lte: now },
-    })
+    .find(
+      {
+        delivered: { $ne: true },
+        scheduledFor: { $lte: now },
+      },
+      { projection: LIST_PROJECTION },
+    )
     .toArray();
   return serializeMany(docs);
 }
 
 export async function listUndeliveredByUser(userId: string) {
   const docs = await emails()
-    .find({ userId, delivered: { $ne: true } })
+    .find(
+      { userId, delivered: { $ne: true } },
+      { projection: { senderId: 1, delivered: 1 } },
+    )
     .toArray();
   return serializeMany(docs);
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { enhance } from "$app/forms";
+  import { page } from "$app/state";
   import SEO from "$lib/components/SEO.svelte";
 
   let email = $state("");
@@ -8,8 +9,18 @@
   let { form } = $props();
 
   $effect(() => {
-    if (form?.email) email = form.email;
-    if (form?.username) username = form.username;
+    const queryEmail = page.url.searchParams.get("email");
+    const queryUsername = page.url.searchParams.get("username");
+    if (form?.email) {
+      email = form.email;
+    } else if (queryEmail && !email) {
+      email = queryEmail;
+    }
+    if (form?.username) {
+      username = form.username;
+    } else if (queryUsername && !username) {
+      username = queryUsername;
+    }
   });
 </script>
 
@@ -61,7 +72,21 @@
 
     <label>
       Username
-      <input type="text" name="username" bind:value={username} required />
+      <div class="username-bar">
+        <input
+          type="text"
+          name="username"
+          bind:value={username}
+          placeholder="yourname"
+          autocomplete="username"
+          autocapitalize="none"
+          spellcheck="false"
+          required
+        />
+        <span class="username-domain" aria-hidden="true"
+          >@inbox.holdmymail.app</span
+        >
+      </div>
       <span class="hint"
         >This <u>cannot</u> be changed later. This will be your email address: {username ||
           "username"}@inbox.holdmymail.app.</span
@@ -90,7 +115,10 @@
 
 <style>
   h1 {
-    margin-bottom: 1rem;
+    margin: 0 0 1.25rem;
+    font-weight: 700;
+    font-size: 1.55rem;
+    letter-spacing: -0.025em;
   }
 
   form {
@@ -102,21 +130,85 @@
   label {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
-    font-weight: 500;
+    gap: 0.35rem;
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 0.88rem;
   }
 
   input {
-    border: 0.15rem solid oklch(from var(--text-color) 0.25 c h);
-    border-radius: 4px;
-    padding: 0.75rem;
-    font-size: 1rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--br-sm);
+    background: var(--surface);
+    padding: 0.72rem 0.85rem;
+    color: var(--ink);
+    font-weight: 400;
+    font-size: 0.96rem;
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease;
+
+    &:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-ring);
+    }
+  }
+
+  .username-bar {
+    display: flex;
+    align-items: stretch;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--br-sm);
+    background: var(--surface);
+    overflow: hidden;
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease;
+
+    &:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-ring);
+    }
+  }
+
+  .username-bar input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    box-shadow: none;
+    padding-right: 0.35rem;
+
+    &:focus {
+      border: none;
+      box-shadow: none;
+    }
+  }
+
+  .username-domain {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    padding-right: 0.75rem;
+    color: var(--ink-subtle);
+    font-weight: 400;
+    font-size: 0.84rem;
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  .btn {
+    width: 100%;
+    padding: 0.78rem 1.25rem;
+    font-weight: 700;
+    font-size: 0.96rem;
   }
 
   .hint {
-    color: #666;
-    font-weight: normal;
-    font-size: 0.85rem;
+    color: var(--ink-subtle);
+    font-weight: 400;
+    font-size: 0.82rem;
+    line-height: 1.45;
   }
 
   .centered {
@@ -124,11 +216,20 @@
   }
 
   .links {
-    margin-top: 1rem;
+    margin: 1.25rem 0 0;
+    color: var(--ink-muted);
+    font-size: var(--fs-sm);
     text-align: center;
   }
 
-  .btn-black {
-    padding-inline: 2.5rem;
+  .links a {
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
   }
 </style>

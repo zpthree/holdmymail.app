@@ -43,6 +43,7 @@
   <div
     role="dialog"
     id="modal"
+    class={classes}
     class:window-noscroll={isOpen}
     use:portal={"modals"}
   >
@@ -50,7 +51,7 @@
 
     <div id="modal-children" transition:fly={transition}>
       <div>
-        <button type="button" class="btn btn-accent" onclick={closeModal}
+        <button type="button" class="btn btn-accent modal-close" onclick={closeModal}
           >Close</button
         >
 
@@ -77,9 +78,9 @@
   #modal-overlay {
     position: fixed;
     z-index: 20;
-    backdrop-filter: blur(2px);
+    backdrop-filter: blur(3px);
     inset: 0;
-    background-color: oklch(from var(--bg-color) l c h / 85%);
+    background-color: rgba(16, 16, 16, 0.56);
   }
 
   #modal-children {
@@ -88,18 +89,21 @@
     right: 0;
     bottom: 0;
     z-index: 30;
-    box-shadow: 0 0 0.5rem oklch(from var(--text-color) l c h / 10%);
-    background: var(--bg-color);
+    border-left: 1px solid var(--border-hairline);
+    box-shadow: 0 28px 64px rgba(0, 0, 0, 0.24);
+    background: var(--surface);
   }
 
   :global(html:has(.window-noscroll), html:has(.window-noscroll) body) {
     overflow: hidden;
   }
 
-  #modal button {
+  .modal-close {
     position: absolute;
-    top: 2rem;
-    left: 2rem;
-    padding-block: 0.35rem;
+    top: 1.5rem;
+    left: 1.5rem;
+    z-index: 2;
+    padding: 0.4rem 0.9rem;
+    font-size: 0.85rem;
   }
 </style>

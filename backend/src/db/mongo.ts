@@ -116,7 +116,12 @@ async function ensureIndexes(database: Db) {
   await database.collection("users").createIndexes([
     { key: { email: 1 }, unique: true },
     { key: { username: 1 }, unique: true },
+    { key: { stripeCustomerId: 1 }, unique: true, sparse: true },
+    { key: { stripeSubscriptionId: 1 }, unique: true, sparse: true },
   ]);
+  await database
+    .collection("stripeWebhookEvents")
+    .createIndex({ eventId: 1 }, { unique: true });
   await database.collection("tokens").createIndex({ token: 1 }, { unique: true });
   await database
     .collection("verificationTokens")
@@ -134,15 +139,23 @@ async function ensureIndexes(database: Db) {
   ]);
   await database.collection("emails").createIndexes([
     { key: { userId: 1 } },
+    { key: { userId: 1, _id: -1 } },
+    { key: { userId: 1, delivered: 1 } },
     { key: { senderId: 1 } },
     { key: { userId: 1, senderId: 1 } },
     { key: { userId: 1, fromEmail: 1 } },
     { key: { delivered: 1, scheduledFor: 1 } },
     { key: { messageId: 1 }, unique: true, sparse: true },
   ]);
-  await database.collection("digests").createIndex({ userId: 1 });
+  await database.collection("digests").createIndexes([
+    { key: { userId: 1 } },
+    { key: { userId: 1, _id: -1 } },
+    { key: { userId: 1, sentAt: -1 } },
+  ]);
   await database.collection("links").createIndexes([
     { key: { userId: 1 } },
+    { key: { userId: 1, _id: -1 } },
     { key: { userId: 1, tagIds: 1 } },
+    { key: { userId: 1, url: 1 } },
   ]);
 }

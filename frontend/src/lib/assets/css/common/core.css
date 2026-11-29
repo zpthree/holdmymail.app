@@ -20,17 +20,29 @@ body {
   background-color: var(--bg-color);
   color: var(--text-color);
   font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 input,
 textarea,
+select,
 button {
   color: inherit;
   font-family: inherit;
 }
 
+h1,
+h2,
+h3,
+h4 {
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+
 #app {
-  padding-top: 5rem;
+  flex: 1;
 }
 
 html.noscroll,
@@ -56,48 +68,59 @@ body.noscroll {
 
 a:not(.btn) {
   --link-color: var(--accent);
-  transition: color 200ms;
+  transition: color 150ms ease;
   color: var(--link-color);
 
   &:hover {
-    --link-color: var(--black);
+    --link-color: var(--ink);
   }
 }
 
 /* notices */
 .error {
-  border-radius: 4px;
-  background: #ffeeee;
-  padding: 0.75rem;
-  color: #cc0000;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--br-sm);
+  background: var(--accent-tint);
+  padding: 0.75rem 1rem;
+  color: var(--accent);
+  font-size: var(--fs-sm);
 }
 
 .success {
   margin-bottom: 1rem;
-  border-radius: 4px;
-  background: #eeffee;
-  padding: 1rem;
-  color: #006600;
+  border: 1px solid #b7e4c7;
+  border-radius: var(--br-sm);
+  background: #edf9f1;
+  padding: 0.85rem 1rem;
+  color: #166534;
+  font-size: var(--fs-sm);
 }
 
 .tag {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-hairline);
   border-radius: var(--br-full);
-  background: var(--text-color);
-  padding: 0.2rem 0.6rem;
-  color: var(--bg-color-2);
-  font-weight: 500;
+  background: var(--surface-subtle);
+  padding: 0.2rem 0.65rem;
+  color: var(--ink-muted);
+  font-weight: 600;
   font-size: var(--fs-xs);
+  line-height: 1.3;
+  white-space: nowrap;
 }
 
 a.tag {
   transition:
-    background-color 150ms,
-    color 150ms;
-  color: var(--white);
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+  color: var(--ink-muted);
   text-decoration: none;
 
   &:hover {
-    background: var(--accent);
-    color: var(--white);
+    border-color: var(--accent);
+    background: var(--accent-fill);
+    color: var(--on-accent);
   }
 }

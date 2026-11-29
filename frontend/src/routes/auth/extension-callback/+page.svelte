@@ -93,7 +93,7 @@
       <input type="password" bind:value={password} required />
     </label>
 
-    <button type="submit" disabled={loading} class="btn btn-black">
+    <button type="submit" disabled={loading} class="btn btn-accent">
       {loading ? "Connecting..." : "Connect"}
     </button>
   </form>
@@ -101,11 +101,17 @@
 
 <style>
   h1 {
-    margin-bottom: 0;
+    margin: 0 0 0.5rem;
+    font-weight: 700;
+    font-size: 1.55rem;
+    letter-spacing: -0.025em;
   }
 
   .info {
-    margin-bottom: 1.5rem;
+    margin: 0 0 1.25rem;
+    color: var(--ink-muted);
+    font-size: 0.94rem;
+    line-height: 1.55;
   }
 
   form {
@@ -117,14 +123,35 @@
   label {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
-    font-weight: 500;
+    gap: 0.35rem;
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 0.88rem;
   }
 
   input {
-    border: 0.15rem solid oklch(from var(--text-color) 0.25 c h);
-    border-radius: 4px;
-    padding: 0.75rem;
-    font-size: 1rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--br-sm);
+    background: var(--surface);
+    padding: 0.72rem 0.85rem;
+    color: var(--ink);
+    font-weight: 400;
+    font-size: 0.96rem;
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease;
+
+    &:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-ring);
+    }
+  }
+
+  .btn {
+    width: 100%;
+    padding: 0.78rem 1.25rem;
+    font-weight: 700;
+    font-size: 0.96rem;
   }
 </style>

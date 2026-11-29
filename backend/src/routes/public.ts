@@ -1,14 +1,44 @@
 import { Hono } from "hono";
 import { links, tags, users } from "../db";
 import { hydrateItem, hydrateItems, hydrateTags } from "../tags";
+import { hasActiveSubscription } from "../billing/subscription";
+import { authMiddleware } from "../middleware/auth";
+import { subscriptionMiddleware } from "../middleware/subscription";
 
-// Unauthenticated routes for users who have made their links feed public.
-export const publicRoutes = new Hono();
+// Public profiles and authenticated follow controls for users who have made their links feed public.
+export const publicRoutes = new Hono<{ Variables: { userId: string } }>();
 
 async function getPublicUser(username: string) {
   const user = await users.getByUsername(username);
-  return user?.linksPublic ? user : null;
+  return user?.linksPublic && hasActiveSubscription(user) ? user : null;
 }
+
+publicRoutes.use("/:username/follow", authMiddleware, subscriptionMiddleware);
+
+publicRoutes.get("/:username/follow", async (c) => {
+  const feed = await getPublicUser(c.req.param("username"));
+  if (!feed) return c.json({ error: "Feed not found" }, 404);
+  const viewer = await users.getById(c.get("userId"));
+  return c.json({
+    following:
+      viewer?.followedFeeds?.some((f) => f.userId === feed._id) ?? false,
+  });
+});
+
+publicRoutes.put("/:username/follow", async (c) => {
+  const feed = await getPublicUser(c.req.param("username"));
+  if (!feed) return c.json({ error: "Feed not found" }, 404);
+  if (feed._id === c.get("userId"))
+    return c.json({ error: "You cannot follow your own feed" }, 400);
+  await users.setFeedFollow(c.get("userId"), feed._id, true);
+  return c.json({ following: true });
+});
+
+publicRoutes.delete("/:username/follow", async (c) => {
+  const feed = await users.getByUsername(c.req.param("username"));
+  if (feed) await users.setFeedFollow(c.get("userId"), feed._id, false);
+  return c.json({ following: false });
+});
 
 // GET /public/:username - Public profile for a shared links feed
 publicRoutes.get("/:username", async (c) => {

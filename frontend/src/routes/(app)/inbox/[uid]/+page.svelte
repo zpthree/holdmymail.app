@@ -1,22 +1,29 @@
 <script lang="ts">
   import { auth } from "$lib/stores/auth";
   import { emailApi, type Email } from "$lib/api";
+  import {
+    invalidateCachedEmail,
+    updateCachedEmail,
+  } from "$lib/stores/emailCache";
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
   import SEO from "$lib/components/SEO.svelte";
+  import EmailFrame from "$lib/components/EmailFrame.svelte";
 
   let {
     data,
-    shallow,
-  }: { data: { email: Email | null; from?: string }; shallow: boolean } =
-    $props();
-  let scheduledOverride = $state<number | null>(null);
+    shallow = false,
+  }: {
+    data: { email: Email | null; from?: string | null };
+    shallow?: boolean;
+  } = $props();
+  let scheduledOverride = $state<{ id: string; time: number } | null>(null);
   let email = $derived<(Email & { scheduledFor?: number }) | null>(
     data.email
       ? {
           ...data.email,
-          ...(scheduledOverride !== null
-            ? { scheduledFor: scheduledOverride }
+          ...(scheduledOverride && scheduledOverride.id === data.email._id
+            ? { scheduledFor: scheduledOverride.time }
             : {}),
         }
       : null,
@@ -28,7 +35,7 @@
   let scheduleTime = $state("09:00");
   let scheduling = $state(false);
 
-  const uid = $derived($page.params.uid);
+  const uid = $derived(email?._id ?? $page.params.uid);
   const backHref = $derived(data.from ?? "/inbox");
   const backLabel = $derived(
     backHref.startsWith("/sources") ? "Back to Source" : "Back to Inbox",
@@ -37,6 +44,7 @@
   // mark email as read when page actually loads (not during preload)
   $effect(() => {
     if (email && !email.read && $auth.token && uid) {
+      updateCachedEmail(uid, { read: true });
       emailApi.markRead(uid, $auth.token).catch(() => {});
     }
   });
@@ -47,6 +55,7 @@
     deleting = true;
     try {
       await emailApi.delete(uid, $auth.token);
+      invalidateCachedEmail(uid);
       goto("/inbox");
     } catch (err) {
       error = err instanceof Error ? err.message : "Failed to delete email";
@@ -59,11 +68,12 @@
 
     scheduling = true;
     try {
-      const scheduledFor = new Date(
-        `${scheduleDate}T${scheduleTime}`,
-      ).toISOString();
+      const scheduledDateObj = new Date(`${scheduleDate}T${scheduleTime}`);
+      const scheduledFor = scheduledDateObj.toISOString();
       await emailApi.schedule([uid], scheduledFor, $auth.token);
-      scheduledOverride = new Date(`${scheduleDate}T${scheduleTime}`).getTime();
+      const scheduledMs = scheduledDateObj.getTime();
+      scheduledOverride = { id: uid, time: scheduledMs };
+      updateCachedEmail(uid, { scheduledFor: scheduledMs });
       showSchedule = false;
     } catch (err) {
       error = err instanceof Error ? err.message : "Failed to schedule email";
@@ -119,8 +129,8 @@
     {/if}
   </nav>
 
-  <header>
-    <h1 style="font-size: var(--fs-xl)">{email?.subject}</h1>
+  <header class="page-title">
+    <h1>{email?.subject}</h1>
   </header>
 
   <div class="email-view">
@@ -168,58 +178,9 @@
 
         <div class="body">
           {#if email.htmlBody}
-            <iframe
-              class="html-body"
-              sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-              title="Email content"
-              srcdoc={email.htmlBody}
-              onload={(e: Event) => {
-                const iframe = e.currentTarget as HTMLIFrameElement | null;
-                if (!iframe) return;
-                const doc = iframe.contentDocument;
-                if (doc) {
-                  // reset default margins & prevent inner scrollbar
-                  doc.body.style.margin = "0";
-                  doc.body.style.fontFamily = "Rubik, sans-serif";
-                  doc.documentElement.style.overflow = "hidden";
-                  iframe.style.height =
-                    doc.documentElement.scrollHeight + 1 + "px";
-
-                  // Add click handler to iframe content
-                  doc.addEventListener("click", (clickEvent: MouseEvent) => {
-                    const targetNode = clickEvent.target as Node | null;
-                    const element =
-                      targetNode?.nodeType === 1
-                        ? (targetNode as Element)
-                        : (targetNode?.parentElement ?? null);
-                    const anchor = element?.closest("a[href]");
-                    if (
-                      anchor &&
-                      "href" in anchor &&
-                      typeof anchor.href === "string"
-                    ) {
-                      clickEvent.preventDefault();
-                      window.open(anchor.href, "_blank");
-                    }
-                  });
-
-                  // Bubble Escape key from iframe to close modal
-                  doc.addEventListener("keydown", (keyEvent: KeyboardEvent) => {
-                    if (keyEvent.key === "Escape") {
-                      window.dispatchEvent(
-                        new KeyboardEvent("keyup", {
-                          key: "Escape",
-                          code: "Escape",
-                          bubbles: true,
-                        }),
-                      );
-                    }
-                  });
-                }
-              }}
-            ></iframe>
+            <EmailFrame html={email.htmlBody} title="Email content" />
           {:else}
-            <pre>{email.textBody}</pre>
+            <pre>{email.textBody ?? ""}</pre>
           {/if}
         </div>
       </article>
@@ -232,32 +193,31 @@
 <style>
   .email-container {
     margin: 0 auto;
-    padding: 2rem 0.5rem;
+    padding: clamp(1.5rem, 4vw, 2.5rem) clamp(1rem, 4vw, 2rem) 3.5rem;
     max-width: var(--container-width);
-
-    @media (min-width: 400px) {
-      padding: 2rem;
-    }
   }
 
   nav {
     display: flex;
     justify-content: flex-end;
     align-items: center;
+    gap: 0.75rem;
     margin-bottom: 1.5rem;
-    border-bottom: 1px solid #eee;
-    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border-hairline);
+    padding-bottom: 0.9rem;
   }
 
   .back {
     margin-right: auto;
-    color: var(--text-color);
+    color: var(--ink-muted);
     font-weight: 500;
     font-size: var(--fs-sm);
     text-decoration: none;
 
     &:hover {
+      color: var(--ink);
       text-decoration: underline;
+      text-underline-offset: 2px;
     }
   }
 
@@ -266,121 +226,135 @@
     gap: 0.5rem;
   }
 
-  .btn {
-    padding-block: 0.35rem;
+  .actions .btn {
+    padding: 0.42rem 0.85rem;
+    font-size: 0.86rem;
   }
 
   .schedule-form {
     margin-bottom: 1.5rem;
-    border: 1px solid #eee;
-    border-radius: 8px;
-    padding: 1rem;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--br-lg);
+    background: var(--surface-subtle);
+    padding: 1rem 1.15rem;
   }
 
   .schedule-fields {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
   }
 
   .schedule-fields input {
-    border: 0.15rem solid oklch(from var(--text-color) 0.25 c h);
-    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--br-sm);
+    background: var(--surface);
     padding: 0.5rem 0.75rem;
     font-size: 0.9rem;
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease;
   }
 
   .schedule-fields input:focus {
     outline: none;
-    border-color: var(--text-color);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-ring);
   }
 
   .schedule-fields button {
     cursor: pointer;
-    border: none;
-    border-radius: 6px;
-    background: var(--text-color);
+    border: 1px solid var(--ink);
+    border-radius: var(--br-sm);
+    background: var(--ink);
     padding: 0.5rem 1rem;
-    color: var(--white);
+    color: var(--surface);
+    font-weight: 600;
     font-size: 0.9rem;
     white-space: nowrap;
+    transition: background-color 150ms ease;
+
+    &:hover:not(:disabled) {
+      background: #2e2e2e;
+      color: #ffffff;
+    }
   }
 
   .schedule-fields button:disabled {
-    opacity: 0.7;
+    opacity: 0.6;
     cursor: not-allowed;
   }
 
   .scheduled-info {
-    margin: 0.5rem 0 0;
-    color: #666;
+    margin: 0.6rem 0 0;
+    color: var(--ink-muted);
     font-size: 0.85rem;
   }
 
   .error {
-    padding: 3rem;
-    color: #666;
+    padding: 2rem;
     text-align: center;
   }
 
-  .error {
-    color: #cc0000;
+  .page-title h1 {
+    margin: 0 0 1.25rem;
+    font-weight: 700;
+    font-size: var(--fs-xl);
+    line-height: 1.2;
+    letter-spacing: -0.025em;
   }
 
   article {
+    border: 1px solid var(--border-hairline);
     border-radius: var(--br-lg);
-    background: var(--bg-color-2);
+    background: var(--surface);
     overflow: hidden;
   }
 
   article header {
-    background-color: var(--text-color);
-    padding: 1.5rem;
-  }
-
-  h1 {
-    margin: 0 0 1rem 0;
-    font-size: 1.5rem;
+    border-bottom: 1px solid var(--border-hairline);
+    background-color: var(--surface-subtle);
+    padding: 1.15rem 1.35rem;
   }
 
   .meta {
-    color: var(--bg-color);
+    color: var(--ink-muted);
     font-size: var(--fs-sm);
-    line-height: 1.6;
+    line-height: 1.65;
   }
 
   .meta strong {
     display: inline-block;
-    width: 3rem;
-    color: var(--bg-color);
-    font-weight: 500;
+    width: 3.25rem;
+    color: var(--ink-subtle);
+    font-weight: 600;
   }
 
   .meta .from a {
-    color: var(--bg-color) !important;
+    color: var(--ink);
+    font-weight: 500;
     text-decoration: none;
 
     &:hover {
+      color: var(--accent);
       text-decoration: underline;
+      text-underline-offset: 2px;
     }
   }
 
   .body {
     margin: auto;
-    max-width: 600px;
-  }
-
-  .html-body {
-    display: block;
-    border: none;
-    width: 100%;
-    min-height: 20rem;
-    overflow: hidden;
+    padding: 1.25rem;
+    max-width: 640px;
   }
 
   .body pre {
     margin: 0;
     white-space: pre-wrap;
     word-wrap: break-word;
+    color: var(--ink);
+    font-size: 0.94rem;
+    line-height: 1.65;
     font-family: inherit;
   }
 </style>

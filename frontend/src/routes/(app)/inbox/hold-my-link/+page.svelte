@@ -20,8 +20,8 @@
     {/if}
   </nav>
 
-  <header>
-    <h1 style="font-size: var(--fs-xl)">Save links from anywhere</h1>
+  <header class="page-title">
+    <h1>Save links from anywhere</h1>
   </header>
 
   <div class="email-view">
@@ -124,12 +124,8 @@
 <style>
   .email-container {
     margin: 0 auto;
-    padding: 2rem 0.5rem;
+    padding: clamp(1.5rem, 4vw, 2.5rem) clamp(1rem, 4vw, 2rem) 3.5rem;
     max-width: var(--container-width);
-
-    @media (min-width: 400px) {
-      padding: 2rem;
-    }
   }
 
   nav {
@@ -137,76 +133,94 @@
     justify-content: flex-end;
     align-items: center;
     margin-bottom: 1.5rem;
-    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border-hairline);
+    padding-bottom: 0.9rem;
   }
 
   .back {
     margin-right: auto;
-    color: var(--text-color);
+    color: var(--ink-muted);
     font-weight: 500;
     font-size: var(--fs-sm);
     text-decoration: none;
 
     &:hover {
+      color: var(--ink);
       text-decoration: underline;
+      text-underline-offset: 2px;
     }
   }
 
+  .page-title h1 {
+    margin: 0 0 1.25rem;
+    font-weight: 700;
+    font-size: var(--fs-xl);
+    line-height: 1.2;
+    letter-spacing: -0.025em;
+  }
+
   article {
+    border: 1px solid var(--border-hairline);
     border-radius: var(--br-lg);
-    background: var(--bg-color-2);
+    background: var(--surface);
     overflow: hidden;
   }
 
   article header {
-    background-color: var(--text-color);
-    padding: 1.5rem;
-  }
-
-  h1 {
-    margin: 0 0 1rem 0;
-    font-size: 1.5rem;
+    border-bottom: 1px solid var(--border-hairline);
+    background-color: var(--surface-subtle);
+    padding: 1.15rem 1.35rem;
   }
 
   .meta {
-    color: var(--bg-color);
+    color: var(--ink-muted);
     font-size: var(--fs-sm);
-    line-height: 1.6;
+    line-height: 1.65;
   }
 
   .meta strong {
     display: inline-block;
-    width: 3rem;
-    color: var(--bg-color);
-    font-weight: 500;
+    width: 3.25rem;
+    color: var(--ink-subtle);
+    font-weight: 600;
   }
 
   .meta .from a {
-    color: var(--bg-color) !important;
+    color: var(--ink);
+    font-weight: 500;
     text-decoration: none;
 
     &:hover {
+      color: var(--accent);
       text-decoration: underline;
+      text-underline-offset: 2px;
     }
   }
 
   .body {
     margin: auto;
-    padding: 1.25rem;
-    max-width: 600px;
+    padding: 1.5rem;
+    max-width: 640px;
   }
 
   .body p {
     margin: 0 0 1rem;
-    line-height: 1.6;
+    color: var(--ink-muted);
+    line-height: 1.65;
+  }
+
+  .body img {
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--br-md);
   }
 
   .author {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.65rem;
 
     .headshot {
+      border: none;
       border-radius: var(--br-circle);
       width: 40px;
       height: 40px;

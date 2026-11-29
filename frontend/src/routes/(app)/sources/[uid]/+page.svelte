@@ -69,7 +69,7 @@
         {sender.name.charAt(0).toUpperCase()}
       </div>
       <div class="sender-header-info">
-        <h1 style="font-size: var(--fs-xl)">{sender.name}</h1>
+        <h1>{sender.name}</h1>
         <span class="sender-email">{sender.email}</span>
         {#if sender.tags.length > 0}
           <div class="sender-tags">
@@ -116,8 +116,8 @@
 <style>
   .source-detail {
     margin: 0 auto;
-    padding: 2rem;
-    max-width: 800px;
+    padding: clamp(1.5rem, 4vw, 2.5rem) clamp(1.25rem, 4vw, 2rem) 3.5rem;
+    max-width: var(--container-width);
   }
 
   nav {
@@ -125,19 +125,21 @@
     justify-content: space-between;
     align-items: center;
     margin-bottom: 1.5rem;
-    border-bottom: 1px solid #eee;
-    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border-hairline);
+    padding-bottom: 0.9rem;
   }
 
   .back {
-    color: var(--text-color);
+    color: var(--ink-muted);
     font-weight: 500;
     font-size: var(--fs-sm);
     text-decoration: none;
   }
 
   .back:hover {
+    color: var(--ink);
     text-decoration: underline;
+    text-underline-offset: 2px;
   }
 
   .actions {
@@ -145,26 +147,34 @@
     gap: 0.5rem;
   }
 
-  .btn {
-    padding-block: 0.35rem;
+  .actions .btn {
+    padding: 0.42rem 0.85rem;
+    font-size: 0.86rem;
   }
 
-  .error,
   .empty {
-    padding: 3rem;
-    color: #666;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--br-lg);
+    background: var(--surface-subtle);
+    padding: 2.5rem 1.5rem;
+    color: var(--ink-muted);
     text-align: center;
   }
 
+  .empty p {
+    margin: 0;
+  }
+
   .error {
-    color: #cc0000;
+    padding: 2rem;
+    text-align: center;
   }
 
   header {
     display: flex;
     align-items: flex-start;
-    gap: 1.25rem;
-    margin-bottom: 2rem;
+    gap: 1.15rem;
+    margin-bottom: 2.25rem;
   }
 
   .sender-avatar {
@@ -172,13 +182,13 @@
     flex-shrink: 0;
     justify-content: center;
     align-items: center;
-    margin-top: 0.5rem;
+    margin-top: 0.2rem;
     border-radius: 50%;
-    width: 56px;
-    height: 56px;
-    color: white;
-    font-weight: 600;
-    font-size: 1.5rem;
+    width: 52px;
+    height: 52px;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 1.35rem;
   }
 
   .sender-header-info {
@@ -189,31 +199,36 @@
 
   .sender-header-info h1 {
     margin: 0;
-    font-size: 1.5rem;
+    font-weight: 700;
+    font-size: var(--fs-xl);
+    letter-spacing: -0.025em;
   }
 
   .sender-email {
-    color: #666;
+    color: var(--ink-subtle);
     font-size: 0.9rem;
   }
 
   .sender-tags {
     display: flex;
-    gap: 0.375rem;
-    margin-top: 0.25rem;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.35rem;
   }
 
   .mail-section h2 {
-    margin: 0 0 1rem 0;
-    border-bottom: 1px solid #eee;
-    padding-bottom: 0.75rem;
-    font-size: 1.1rem;
+    margin: 0 0 1rem;
+    border-bottom: 1px solid var(--border-hairline);
+    padding-bottom: 0.65rem;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 1.05rem;
   }
 
   .emails {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.6rem;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -221,41 +236,41 @@
 
   .email-item {
     display: block;
-    transition: border-color 0.15s;
-    border: 0.2rem solid transparent;
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease,
+      transform 150ms ease;
+    border: 1px solid var(--border-hairline);
     border-radius: var(--br-lg);
-    background: var(--bg-color-2);
-    padding: 1rem 1.25rem;
+    background: var(--surface);
+    padding: 0.95rem 1.15rem;
     overflow: hidden;
     color: inherit;
     text-decoration: none;
 
     &:hover {
+      transform: translateY(-1px);
       border-color: var(--accent);
+      box-shadow: 0 12px 26px -20px rgba(0, 0, 0, 0.25);
     }
   }
+
   .email-header {
     display: flex;
     justify-content: space-between;
-    margin-bottom: 0.25rem;
+    align-items: baseline;
+    gap: 1rem;
   }
 
   .subject {
-    font-weight: 500;
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 0.96rem;
   }
 
   .date {
     flex-shrink: 0;
-    margin-left: 1rem;
-    color: #666;
-    font-size: 0.85rem;
-  }
-
-  .preview {
-    overflow: hidden;
-    color: #666;
-    font-size: 0.9rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    color: var(--ink-subtle);
+    font-size: 0.84rem;
   }
 </style>

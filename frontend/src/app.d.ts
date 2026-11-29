@@ -6,7 +6,10 @@ declare global {
 		// interface Locals {}
 		// interface PageData {}
 		interface PageState {
-			selected?: { email: import('$lib/api').Email | null };
+			selected?: {
+				email: import('$lib/api').Email | null;
+				from?: string | null;
+			};
 		}
 		// interface Platform {}
 	}
