@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { compress } from "hono/compress";
 import { cors } from "hono/cors";
 import { authRoutes } from "./routes/auth";
 import { senderRoutes } from "./routes/sender";
@@ -8,11 +9,15 @@ import { digestRoutes } from "./routes/digest";
 import { linkRoutes } from "./routes/link";
 import { tagRoutes } from "./routes/tag";
 import { publicRoutes } from "./routes/public";
+import { billingRoutes } from "./routes/billing";
 import { buildDigestHtml, type DigestLink } from "./emails/digest";
 import { connectMongo } from "./db";
 import { deliverDueEmails } from "./jobs/deliverDueEmails";
 
 const app = new Hono();
+
+// Compress JSON & HTML responses (slashes email/digest payloads by ~80-90%)
+app.use("*", compress());
 
 // CORS — allow the SvelteKit frontend and Chrome extension
 app.use(
@@ -96,7 +101,7 @@ app.get("/preview/digest", (c) => {
   ];
 
   const html = buildDigestHtml(
-    sampleEmails,
+    sampleEmails.map((email, index) => ({ ...email, _id: `sample-email-${index + 1}` })),
     new Date(),
     "sample-digest-id",
     "weekly",
@@ -114,6 +119,7 @@ app.route("/digest", digestRoutes);
 app.route("/link", linkRoutes);
 app.route("/tag", tagRoutes);
 app.route("/public", publicRoutes);
+app.route("/billing", billingRoutes);
 
 await connectMongo();
 

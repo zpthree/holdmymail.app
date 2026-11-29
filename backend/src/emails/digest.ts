@@ -1,4 +1,7 @@
+import { appUrl, emailButton, emailLayout, escapeHtml } from "./layout";
+
 type EmailDoc = {
+  _id: string;
   subject: string;
   fromName: string;
   fromEmail: string;
@@ -21,6 +24,7 @@ export interface DigestLink {
   title?: string;
   ogTitle?: string;
   ogSiteName?: string;
+  sharedBy?: string;
   favicon?: string;
   createdAt: number;
 }
@@ -30,13 +34,13 @@ function renderEmailRow(email: DigestEmail): string {
   return `
       <tr>
         <td style="padding: 0 0 24px 0;">
-          <p class="label" style="margin: 0 0 2px 0; font-size: 13px; font-weight: 500; color: #444;">
+          <p class="label" style="margin: 0 0 2px 0; font-size: 13px; font-weight: 500; color: #525252;">
             ${escapeHtml(email.fromName || email.fromEmail)}
           </p>
-          <a href="${process.env.FRONTEND_URL}/inbox/${email._id}" style="display: block; margin: 0 0 4px 0; font-size: 18px; font-weight: 600; color: #000; line-height: 1.3; text-decoration: none;">
+          <a href="${escapeHtml(appUrl(`/inbox/${encodeURIComponent(email._id)}`))}" style="display: block; margin: 0 0 4px 0; font-size: 18px; font-weight: 600; color: #141414; line-height: 1.3; text-decoration: none;">
             ${escapeHtml(email.subject)}
           </a>
-          ${dateStr ? `<p class="label" style="margin: 0; font-size: 12px; color: #888;">${escapeHtml(dateStr)}</p>` : ""}
+          ${dateStr ? `<p class="label" style="margin: 0; font-size: 12px; color: #737373;">${escapeHtml(dateStr)}</p>` : ""}
         </td>
       </tr>`;
 }
@@ -47,8 +51,8 @@ function renderTagBadge(tag: string): string {
         <td style="padding: 0 0 16px 0;">
           <table cellpadding="0" cellspacing="0" role="presentation">
             <tr>
-              <td class="tag" style="background-color:#000;border-radius:4px;padding:3px 8px;display:flex;justify-content:center;align-items:center;text-align:center;">
-                <span style="font-size: 10px; font-weight: 600; color: #fff; text-transform: uppercase; letter-spacing: 0.5px;">
+              <td class="tag" style="background-color:#f7f7f7;border:1px solid #e5e5e5;border-radius:6px;padding:3px 8px;text-align:center;">
+                <span style="font-size: 10px; font-weight: 600; color: #525252; text-transform: uppercase; letter-spacing: 0.5px;">
                   ${escapeHtml(tag)}
                 </span>
               </td>
@@ -95,24 +99,24 @@ function buildEmailRows(emails: DigestEmail[]): string {
 
 function renderLinkRow(link: DigestLink): string {
   const displayTitle = link.title || link.ogTitle || link.url;
-  const source = link.ogSiteName || "";
+  const source = link.sharedBy ? `Shared by ${link.sharedBy}` : link.ogSiteName || "";
   const dateStr = formatTimestamp(link.createdAt);
   return `
       <tr>
         <td style="padding: 0 0 20px 0;">
-          <a href="${escapeHtml(link.url)}" style="display: block; margin: 0 0 4px 0; font-size: 16px; font-weight: 600; color: #000; line-height: 1.3; text-decoration: none;">
-            ${link.favicon ? `<img src="${escapeHtml(link.favicon)}" width="16" height="16" style="vertical-align: middle; margin-right: 6px; border-radius: 2px;" alt="" />` : ""}${escapeHtml(displayTitle)}
+          <a href="${escapeHtml(link.url)}" style="display: block; margin: 0 0 4px 0; font-size: 16px; font-weight: 600; color: #141414; line-height: 1.3; text-decoration: none;">
+            ${link.favicon ? `<img src="${escapeHtml(link.favicon)}" width="16" height="16" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="vertical-align: middle; margin-right: 6px; border-radius: 2px;" alt="" />` : ""}${escapeHtml(displayTitle)}
           </a>
-          ${source ? `<p class="label" style="margin: 0 0 2px 0; font-size: 12px; color: #666;">${escapeHtml(source)}</p>` : ""}
-          <p class="label" style="margin: 0; font-size: 12px; color: #888; word-break: break-all;">
+          ${source ? `<p class="label" style="margin: 0 0 2px 0; font-size: 12px; color: #525252;">${escapeHtml(source)}</p>` : ""}
+          <p class="label" style="margin: 0; font-size: 12px; color: #737373; word-break: break-all;">
             ${escapeHtml(link.url.length > 60 ? link.url.slice(0, 60) + "…" : link.url)}
           </p>
-          ${dateStr ? `<p class="label" style="margin: 2px 0 0; font-size: 12px; color: #888;">${escapeHtml(dateStr)}</p>` : ""}
+          ${dateStr ? `<p class="label" style="margin: 2px 0 0; font-size: 12px; color: #737373;">${escapeHtml(dateStr)}</p>` : ""}
         </td>
       </tr>`;
 }
 
-function buildLinksSection(links: DigestLink[]): string {
+function buildLinksSection(links: DigestLink[], followed = false): string {
   if (links.length === 0) return "";
 
   const linkRows = links.map((l) => renderLinkRow(l)).join("");
@@ -121,22 +125,22 @@ function buildLinksSection(links: DigestLink[]): string {
           <!-- Divider before links -->
           <tr>
             <td style="padding: 0 24px;">
-              <div style="border-top: 2px solid #000; margin-bottom: 18px;"></div>
+              <div style="border-top: 1px solid #e5e5e5; margin-bottom: 18px;"></div>
             </td>
           </tr>
 
           <!-- Links header -->
           <tr>
             <td style="padding: 0 24px 8px;">
-              <h2 style="margin: 0; font-size: 22px; font-weight: 700; color: #000;">
-                Saved Links
+              <h2 style="margin: 0; font-size: 22px; font-weight: 700; color: #141414;">
+                ${followed ? "From feeds you follow" : "Saved Links"}
               </h2>
             </td>
           </tr>
 
           <tr>
             <td style="padding: 0 24px 18px;">
-              <p class="label" style="margin: 0; font-size: 14px; color: #888;">
+              <p class="label" style="margin: 0; font-size: 14px; color: #737373;">
                 ${links.length} link${links.length === 1 ? "" : "s"} since your last digest
               </p>
             </td>
@@ -149,7 +153,13 @@ function buildLinksSection(links: DigestLink[]): string {
                 ${linkRows}
               </table>
             </td>
-          </tr>`;
+          </tr>
+          ${followed ? "" : `<tr>
+            <td style="padding:4px 24px 24px;">
+              ${emailButton("View all links", appUrl("/links"))}
+            </td>
+          </tr>`}
+  `;
 }
 
 function capitalizeFirst(s: string): string {
@@ -162,6 +172,7 @@ export function buildDigestHtml(
   digestId: string,
   frequency?: string,
   links?: DigestLink[],
+  followedLinks: DigestLink[] = [],
 ): string {
   const formattedDate = date.toLocaleDateString("en-US", {
     weekday: "long",
@@ -175,103 +186,27 @@ export function buildDigestHtml(
   const emailRows = buildEmailRows(emails);
   const linksSection = buildLinksSection(links ?? []);
 
-  return `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <title>Hold My Mail – Digest for ${escapeHtml(formattedDate)}</title>
-</head>
-<body style="margin: 0; padding: 0; background-color: #f6f0e6; font-family: 'Rubik', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
-  <table id="digest-table" width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background-color: #f6f0e6; padding: 32px 0;">
-    <tr>
-      <td align="center">
-        <table width="600" cellpadding="0" cellspacing="0" role="presentation" style="max-width: 600px; width: 100%;">
+  const title = `Your ${freqLabel}Hold My Mail Digest`;
+  const linkCount = (links?.length ?? 0) + followedLinks.length;
 
-          <!-- Logo -->
-          <tr>
-            <td align="center" style="padding: 0 24px 32px;">
-              <a href="${process.env.FRONTEND_URL}">
-                <img
-                  src="https://meedyuh.zachpatrick.com/hold-my-mail-logo.png"
-                  alt="Hold My Mail"
-                  width="180"
-                  style="display: block; width: 150px; height: auto;"
-                />
-              </a>
-            </td>
-          </tr>
-
-          <!-- Header -->
-          <tr>
-            <td style="padding: 0 24px 8px;">
-              <h1 style="margin: 0; font-size: 28px; font-weight: 700; color: #000;">
-                Your ${freqLabel}Hold My Mail Digest
-              </h1>
-            </td>
-          </tr>
-
-          <!-- Date + count -->
-          <tr>
-            <td style="padding: 0 24px 18px;">
-              <p class="label" style="margin: 0; font-size: 14px; color: #888;">
-                ${escapeHtml(formattedDate)} &middot; ${emails.length} email${emails.length === 1 ? "" : "s"}${links && links.length > 0 ? ` &middot; ${links.length} link${links.length === 1 ? "" : "s"}` : ""}
-              </p>
-            </td>
-          </tr>
-
-          <!-- Divider -->
-          <tr>
-            <td style="padding: 0 24px;">
-              <div style="border-top: 2px solid #000; margin-bottom: 18px;"></div>
-            </td>
-          </tr>
-
-          <!-- Email list -->
-          <tr>
-            <td style="padding: 0 24px;">
-              <table width="100%" cellpadding="0" cellspacing="0" role="presentation">
-                ${emailRows}
-              </table>
-            </td>
-          </tr>
-
-          ${linksSection}
-
-          <!-- CTA -->
-          <tr>
-            <td style="padding: 8px 24px 24px; text-align: center;">
-              <a
-                class="button"
-                href="${process.env.FRONTEND_URL}/digests/${digestId}"
-                style="display: inline-block; background-color: #000; color: #fff; padding: 12px 24px; border-radius: 10px; text-decoration: none; font-size: 14px; font-weight: 600;"
-              >
-                View Digest
-              </a>
-            </td>
-          </tr>
-
-          <!-- Footer -->
-          <tr>
-            <td style="padding: 32px 24px 0; text-align: center;">
-              <p style="margin: 0; font-size: 12px; color: #bbb;">
-                You're receiving this because you have scheduled email delivery on
-                <a href="https://www.holdmymail.app" style="color: #bbb;">Hold My Mail</a>.
-              </p>
-              <p style="margin: 8px 0 0; font-size: 12px;">
-                <a href="${process.env.FRONTEND_URL}/sources" style="color: #bbb;">Manage delivery preferences</a>
-              </p>
-            </td>
-          </tr>
-
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+  return emailLayout(title, `
+    <tr><td style="padding:24px 24px 0;color:#141414;">
+      <p style="margin:0 0 16px;font-size:14px;font-weight:600;">${escapeHtml(formattedDate)}</p>
+      <h1 style="margin:0;font-size:28px;line-height:1.2;letter-spacing:-0.015em;">${escapeHtml(title)}</h1>
+      <p style="margin:10px 0 0;font-size:14px;">${emails.length} email${emails.length === 1 ? "" : "s"}${linkCount ? ` &middot; ${linkCount} link${linkCount === 1 ? "" : "s"}` : ""}</p>
+    </td></tr>
+    <tr><td style="padding:24px 24px 0;">
+      <table width="100%" cellpadding="0" cellspacing="0" role="presentation">${emailRows}</table>
+    </td></tr>
+    <tr><td style="padding:4px 24px 24px;">
+      ${emailButton("Read digest", appUrl(`/digests/${encodeURIComponent(digestId)}`))}
+    </td></tr>
+    ${linksSection}
+    ${buildLinksSection(followedLinks, true)}
+    <tr><td style="border-top:1px solid #e5e5e5;padding:18px 24px;font-size:13px;line-height:1.5;color:#525252;">
+      You’re receiving this email because you scheduled a Hold My Mail digest.
+      <a href="${escapeHtml(appUrl("/sources"))}" style="color:#141414;">Manage sources</a>
+    </td></tr>`, 600, false);
 }
 
 /**
@@ -283,20 +218,13 @@ export function emailsToDigestItems(
   senderTagMap: Map<string, string[]> = new Map(),
 ): DigestEmail[] {
   return emails.map((e) => ({
+    _id: e._id,
     subject: e.subject,
     fromName: e.fromName,
     fromEmail: e.fromEmail,
     date: e.date,
     tags: e.senderId ? (senderTagMap.get(e.senderId) ?? []) : [],
   }));
-}
-
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }
 
 function formatEmailDate(dateStr: string): string {

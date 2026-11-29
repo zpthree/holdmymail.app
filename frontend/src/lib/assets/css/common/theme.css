@@ -1,33 +1,53 @@
 :root {
+  color-scheme: light dark;
   /* colors */
-  --black: oklch(0.1179 0 80.71);
-  --white: oklch(0.9912 0.0049 80.71);
-  --offwhite: oklch(0.9571 0.0148 80.71);
-  --accent: oklch(47.72% 0.19 23.59);
+  --ink: light-dark(#141414, #f1f1f2);
+  --ink-muted: light-dark(#525252, #c2c2c6);
+  --ink-subtle: light-dark(#737373, #a5a5ab);
+  --surface: light-dark(#ffffff, #19191b);
+  --surface-subtle: light-dark(#f7f7f7, #232326);
+  --border-hairline: light-dark(#e5e5e5, #38383c);
+  --border-strong: light-dark(#cfcfcf, #58585f);
 
-  --bg-color: var(--offwhite);
-  --bg-color-2: var(--white);
-  --text-color: var(--black);
+  --black: var(--ink);
+  --white: #ffffff;
+  --offwhite: var(--surface-subtle);
+  --gray: var(--ink-subtle);
+  --light-gray: var(--border-hairline);
+  --accent: light-dark(color-mix(in srgb, var(--accent-fill) 47%, black), var(--accent-fill));
+  --accent-fill: #FFDF00;
+  --on-accent: #141414;
+  --accent-tint: color-mix(in srgb, var(--accent-fill) 10%, var(--surface));
+  --accent-border: color-mix(in srgb, var(--accent) 40%, var(--surface));
+  --accent-hover: color-mix(in srgb, var(--accent-fill) 88%, black);
+  --accent-ring: oklch(from var(--accent) l c h / 0.14);
 
+  --bg-color: var(--surface);
+  --bg-color-2: var(--surface);
+  --text-color: var(--ink);
+
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-serif: "Playfair Display", serif;
-  --font-sans: "Rubik", sans-serif;
 
   /* font size */
-  --fs-xs: clamp(0.75rem, 0.1vi + 0.7rem, 0.85rem);
-  --fs-sm: clamp(0.85rem, 0.2vi + 0.8rem, 0.95rem);
-  --fs-base: clamp(1rem, 0.34vi + 0.91rem, 1.19rem);
-  --fs-md: clamp(1.25rem, 0.61vi + 1.1rem, 1.58rem);
-  --fs-lg: clamp(1.56rem, 1vi + 1.31rem, 2.11rem);
-  --fs-xl: clamp(1.95rem, 1.56vi + 1.56rem, 2.81rem);
-  --fs-xxl: clamp(2.44rem, 2.38vi + 1.85rem, 3.75rem);
-  --fs-xxxl: clamp(3.05rem, 3.54vi + 2.17rem, 5rem);
-  --fs-headline: clamp(3.25rem, 4vi + 2.25rem, 5.25rem);
+  --fs-xs: 0.78rem;
+  --fs-sm: 0.88rem;
+  --fs-base: 0.96rem;
+  --fs-md: 1.1rem;
+  --fs-lg: clamp(1.18rem, 1.5vw, 1.35rem);
+  --fs-xl: clamp(1.65rem, 2.6vw, 2.15rem);
+  --fs-xxl: clamp(2rem, 3.6vw, 2.75rem);
+  --fs-xxxl: clamp(2.5rem, 4.5vw, 3.75rem);
+  --fs-headline: clamp(2.35rem, 5.2vw, 4.25rem);
 
   /* sizing */
-  --container-width: 768px;
+  --container-width: 820px;
+  --shell-width: 1120px;
 
-  --br-sm: 0.25rem;
-  --br-lg: 1rem;
+  --br-sm: 6px;
+  --br-md: 8px;
+  --br-lg: 10px;
+  --br-xl: 12px;
   --br-full: 999px;
   --br-circle: 50%;
 
@@ -36,4 +56,12 @@
   --bp-md: 768px;
   --bp-lg: 1024px;
   --bp-xl: 1280px;
+}
+
+:root:has(.app-wrapper[data-theme="light"]) {
+  color-scheme: light;
+}
+
+:root:has(.app-wrapper[data-theme="dark"]) {
+  color-scheme: dark;
 }

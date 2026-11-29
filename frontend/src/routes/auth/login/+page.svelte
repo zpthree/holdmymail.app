@@ -72,7 +72,10 @@
 
 <style>
   h1 {
-    margin-bottom: 1rem;
+    margin: 0 0 1.25rem;
+    font-weight: 700;
+    font-size: 1.55rem;
+    letter-spacing: -0.025em;
   }
 
   form {
@@ -84,15 +87,36 @@
   label {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
-    font-weight: 500;
+    gap: 0.35rem;
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 0.88rem;
   }
 
   input {
-    border: 0.15rem solid oklch(from var(--text-color) 0.25 c h);
-    border-radius: 4px;
-    padding: 0.75rem;
-    font-size: 1rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--br-sm);
+    background: var(--surface);
+    padding: 0.72rem 0.85rem;
+    color: var(--ink);
+    font-weight: 400;
+    font-size: 0.96rem;
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease;
+
+    &:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-ring);
+    }
+  }
+
+  .btn {
+    width: 100%;
+    padding: 0.78rem 1.25rem;
+    font-weight: 700;
+    font-size: 0.96rem;
   }
 
   .link-btn {
@@ -102,25 +126,41 @@
     background: none;
     padding: 0;
     color: var(--accent);
+    font-weight: 600;
     font-size: inherit;
     text-decoration: underline;
+    text-underline-offset: 2px;
 
     &:hover {
-      color: var(--text-color);
+      color: var(--ink);
     }
   }
 
   .btn-white {
-    margin-top: 1rem;
+    margin-top: 0.75rem;
   }
 
   .resent {
     display: block;
     margin-top: 0.5rem;
-    color: #006600;
+    color: #166534;
+    font-size: var(--fs-sm);
   }
 
   .links {
-    margin-top: 1rem;
+    margin: 1.25rem 0 0;
+    color: var(--ink-muted);
+    font-size: var(--fs-sm);
+  }
+
+  .links a {
+    color: var(--ink-muted);
+    text-decoration: none;
+
+    &:hover {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
   }
 </style>

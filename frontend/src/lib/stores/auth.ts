@@ -11,6 +11,9 @@ import {
   writeCookie,
 } from "$lib/auth-cookies";
 
+import type { SubscriptionInfo } from "$lib/api";
+import { clearEmailCache } from "$lib/stores/emailCache";
+
 interface User {
   id: string;
   email: string;
@@ -18,6 +21,7 @@ interface User {
   timezone: string;
   isAdmin?: boolean;
   linksPublic?: boolean;
+  subscription?: SubscriptionInfo;
 }
 
 interface AuthState {
@@ -48,6 +52,7 @@ export function setAuth(user: User | null, token: string | null) {
       clearCookie(AUTH_EMAIL_COOKIE);
       clearCookie(AUTH_USERNAME_COOKIE);
       clearCookie(AUTH_TIMEZONE_COOKIE);
+      clearEmailCache();
 
       // Legacy cleanup for localStorage-based sessions.
       localStorage.removeItem("token");
@@ -67,6 +72,7 @@ export function clearAuth() {
     clearCookie(AUTH_EMAIL_COOKIE);
     clearCookie(AUTH_USERNAME_COOKIE);
     clearCookie(AUTH_TIMEZONE_COOKIE);
+    clearEmailCache();
 
     // Legacy cleanup for localStorage-based sessions.
     localStorage.removeItem("token");

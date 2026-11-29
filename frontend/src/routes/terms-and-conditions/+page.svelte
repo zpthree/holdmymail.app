@@ -1,6 +1,7 @@
 <script lang="ts">
   import SEO from "$lib/components/SEO.svelte";
   import Header from "$lib/components/Header.svelte";
+  import Footer from "$lib/components/Footer.svelte";
 </script>
 
 <SEO
@@ -12,9 +13,9 @@
   }}
 />
 
-<main>
-  <Header />
+<Header />
 
+<main class="legal-page">
   <div class="terms">
     <h1>Terms and Conditions</h1>
     <p class="updated">Last updated: August 20, 2026</p>
@@ -195,24 +196,32 @@
   </div>
 </main>
 
+<Footer />
+
 <style>
+  .legal-page {
+    flex: 1;
+  }
+
   .terms {
     margin: 0 auto;
-    padding: 7rem 1rem 2rem;
+    padding: clamp(2rem, 5vw, 3.25rem) clamp(1.25rem, 4vw, 2rem) 4rem;
     max-width: var(--container-width);
     line-height: 1.7;
-    font-family: var(--font-sans);
   }
 
   h1 {
-    margin: 0 0 0.25rem;
+    margin: 0 0 0.35rem;
+    font-weight: 700;
     font-size: var(--fs-xl);
-    font-family: var(--font-sans);
+    letter-spacing: -0.025em;
   }
 
   .updated {
     margin: 0 0 2rem;
-    color: var(--text-color);
+    border-bottom: 1px solid var(--border-hairline);
+    padding-bottom: 1.25rem;
+    color: var(--ink-subtle);
     font-size: var(--fs-sm);
   }
 
@@ -221,24 +230,22 @@
   }
 
   h2 {
-    margin: 0 0 0.5rem;
-    font-size: var(--fs-md);
-  }
-
-  h3 {
-    margin: 1rem 0 0.25rem;
-    font-size: var(--fs-base);
+    margin: 0 0 0.55rem;
+    font-weight: 700;
+    font-size: 1.18rem;
   }
 
   p {
-    margin: 0 0 0.75rem;
-    color: var(--text-color);
+    margin: 0 0 0.85rem;
+    color: var(--ink-muted);
+    font-size: 0.96rem;
   }
 
   ul {
-    margin: 0 0 0.75rem;
+    margin: 0 0 0.85rem;
     padding-left: 1.25rem;
-    color: var(--text-color);
+    color: var(--ink-muted);
+    font-size: 0.96rem;
   }
 
   li {
@@ -246,7 +253,12 @@
   }
 
   a {
-    color: var(--text-color);
+    color: var(--accent);
     font-weight: 500;
+    text-underline-offset: 2px;
+
+    &:hover {
+      color: var(--ink);
+    }
   }
 </style>

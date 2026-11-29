@@ -3,7 +3,7 @@ import { publicApi } from "$lib/api";
 import { PAGE_SIZE } from "$lib/constants";
 import type { PageLoad } from "./$types";
 
-export const load: PageLoad = async ({ params, url }) => {
+export const load: PageLoad = async ({ params, url, parent }) => {
   const selectedTags = url.searchParams.getAll("tag");
 
   try {
@@ -11,7 +11,13 @@ export const load: PageLoad = async ({ params, url }) => {
       publicApi.getFeed(params.username),
       publicApi.listLinks(params.username, PAGE_SIZE, undefined, selectedTags),
     ]);
+    const { token, user } = await parent();
+    const canFollow = token && user?.subscription.hasAccess && user.username !== feed.username;
+    const status = canFollow
+      ? await publicApi.followStatus(feed.username, token).catch(() => null)
+      : null;
     return {
+      following: status?.following ?? null,
       username: feed.username,
       tags: feed.tags,
       selectedTags,

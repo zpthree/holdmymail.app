@@ -1,9 +1,15 @@
+import { accountEmail } from "../emails/layout";
 import { Hono } from "hono";
 import { users } from "../db";
 import { authMiddleware } from "../middleware/auth";
 import { isAdmin } from "../admin";
 import { rescheduleUndeliveredForUser } from "../inbound/ingest";
 import { deliverDueEmails } from "../jobs/deliverDueEmails";
+import { serializeSubscription } from "../billing/subscription";
+import {
+  cancelUserSubscriptionIfActive,
+  syncCustomerEmail,
+} from "../billing/stripe";
 
 type Env = {
   Variables: {
@@ -37,16 +43,13 @@ async function sendVerificationEmail(email: string, token: string) {
       From: "Hold My Mail <noreply@holdmymail.app>",
       To: email,
       Subject: "Verify your Hold My Mail account",
-      HtmlBody: `
-        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 480px; margin: 0 auto; padding: 2rem;">
-          <h1 style="font-size: 1.5rem; margin-bottom: 1rem;">Welcome to Hold My Mail!</h1>
-          <p style="color: #333; line-height: 1.6;">Click the button below to verify your email address and activate your account.</p>
-          <a href="${verifyUrl}" style="display: inline-block; margin: 1.5rem 0; padding: 0.75rem 2rem; background: #000; color: #fff; text-decoration: none; border-radius: 9999px; font-weight: 500;">Verify Email</a>
-          <p style="color: #666; font-size: 0.875rem; line-height: 1.5;">If the button doesn't work, copy and paste this link into your browser:</p>
-          <p style="color: #666; font-size: 0.875rem; word-break: break-all;">${verifyUrl}</p>
-          <p style="color: #999; font-size: 0.8rem; margin-top: 2rem;">This link expires in 24 hours. If you didn't create an account, you can ignore this email.</p>
-        </div>
-      `,
+      HtmlBody: accountEmail(
+        "Welcome to Hold My Mail",
+        "Verify your email address to activate your account.",
+        "Verify email",
+        verifyUrl,
+        "This link expires in 24 hours. If you didn’t create an account, you can ignore this email.",
+      ),
       MessageStream: "outbound",
     }),
   });
@@ -231,16 +234,13 @@ authRoutes.post("/forgot-password", async (c) => {
         From: "Hold My Mail <noreply@holdmymail.app>",
         To: user.email,
         Subject: "Reset your Hold My Mail password",
-        HtmlBody: `
-          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 480px; margin: 0 auto; padding: 2rem;">
-            <h1 style="font-size: 1.5rem; margin-bottom: 1rem;">Reset your password</h1>
-            <p style="color: #333; line-height: 1.6;">We received a request to reset your password. Click the button below to choose a new one.</p>
-            <a href="${resetUrl}" style="display: inline-block; margin: 1.5rem 0; padding: 0.75rem 2rem; background: #000; color: #fff; text-decoration: none; border-radius: 9999px; font-weight: 500;">Reset Password</a>
-            <p style="color: #666; font-size: 0.875rem; line-height: 1.5;">If the button doesn't work, copy and paste this link into your browser:</p>
-            <p style="color: #666; font-size: 0.875rem; word-break: break-all;">${resetUrl}</p>
-            <p style="color: #999; font-size: 0.8rem; margin-top: 2rem;">This link expires in 1 hour. If you didn't request a password reset, you can ignore this email.</p>
-          </div>
-        `,
+        HtmlBody: accountEmail(
+          "Reset your password",
+          "Choose a new password for your Hold My Mail account.",
+          "Reset password",
+          resetUrl,
+          "This link expires in 1 hour. If you didn’t request a password reset, you can ignore this email.",
+        ),
         MessageStream: "outbound",
       }),
     });
@@ -339,6 +339,7 @@ authRoutes.get("/users", authMiddleware, async (c) => {
       digestFrequency: user.digestFrequency || "none",
       createdAt: user._creationTime,
       isAdmin: isAdmin(user.username, user.email),
+      subscription: serializeSubscription(user),
     })),
   );
 });
@@ -369,8 +370,11 @@ authRoutes.get("/:id", authMiddleware, async (c) => {
       digestTime: user.digestTime || "09:00",
       timezone: user.timezone || "",
       linksPublic: Boolean(user.linksPublic),
+      newLinksPublic: user.newLinksPublic ?? true,
+      theme: user.theme ?? "system",
       createdAt: user._creationTime,
       isAdmin: isAdmin(user.username, user.email),
+      subscription: serializeSubscription(user),
     });
   } catch {
     return c.json({ error: "User not found" }, 404);
@@ -408,6 +412,12 @@ authRoutes.put("/:id", authMiddleware, async (c) => {
       }
       updates.passwordHash = await Bun.password.hash(body.password);
     }
+    if (body.theme !== undefined) {
+      if (!["system", "light", "dark"].includes(body.theme)) {
+        return c.json({ error: "Invalid theme" }, 400);
+      }
+      updates.theme = body.theme;
+    }
     if (body.deliveryEmail !== undefined)
       updates.deliveryEmail = body.deliveryEmail;
     if (body.digestFrequency) updates.digestFrequency = body.digestFrequency;
@@ -417,10 +427,20 @@ authRoutes.put("/:id", authMiddleware, async (c) => {
     if (typeof body.linksPublic === "boolean")
       updates.linksPublic = body.linksPublic;
 
+    if (body.newLinksPublic !== undefined) {
+      if (typeof body.newLinksPublic !== "boolean")
+        return c.json({ error: "newLinksPublic must be a boolean" }, 400);
+      updates.newLinksPublic = body.newLinksPublic;
+    }
+
     const user = await users.update(id, updates);
 
     if (!user) {
       return c.json({ error: "User not found" }, 404);
+    }
+
+    if (body.email) {
+      await syncCustomerEmail(user, body.email);
     }
 
     const digestSettingsChanged =
@@ -454,6 +474,10 @@ authRoutes.delete("/:id", authMiddleware, async (c) => {
   }
 
   try {
+    const user = await users.getById(id);
+    if (user) {
+      await cancelUserSubscriptionIfActive(user);
+    }
     await users.remove(id);
     return c.json({ message: "User deleted" });
   } catch {

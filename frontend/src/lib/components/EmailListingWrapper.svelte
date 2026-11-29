@@ -16,7 +16,9 @@
     const result = await preloadData(href);
 
     if (result.type === "loaded" && result.status === 200) {
-      pushState(href, { selected: result.data });
+      pushState(href, {
+        selected: result.data as App.PageState["selected"],
+      });
     } else {
       goto(href);
     }

@@ -13,25 +13,32 @@ interface ApiOptions {
   method?: string;
   body?: unknown;
   token?: string | null;
+  /**
+   * SvelteKit's load `fetch`. When given, requests use the public API URL so
+   * SSR responses are inlined into the page and reused on hydration instead of
+   * being fetched again (hooks.server.ts rewrites them to the internal URL).
+   */
+  fetch?: typeof fetch;
 }
 
 export async function api<T>(
   endpoint: string,
   options: ApiOptions = {},
 ): Promise<T> {
-  const baseUrl = browser
-    ? PUBLIC_API_URL || (import.meta.env.DEV ? DEFAULT_DEV_API_URL : "")
-    : INTERNAL_API_URL ||
-      PUBLIC_API_URL ||
-      (import.meta.env.DEV ? DEFAULT_DEV_API_URL : "");
+  const { method = "GET", body, token, fetch: fetchFn = fetch } = options;
+
+  const publicBaseUrl =
+    PUBLIC_API_URL || (import.meta.env.DEV ? DEFAULT_DEV_API_URL : "");
+  const baseUrl =
+    browser || (options.fetch && publicBaseUrl)
+      ? publicBaseUrl
+      : INTERNAL_API_URL || publicBaseUrl;
 
   if (!baseUrl) {
     throw new Error(
       "Configure VITE_API_URL for browser requests and INTERNAL_API_URL for server-side requests.",
     );
   }
-
-  const { method = "GET", body, token } = options;
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -41,7 +48,7 @@ export async function api<T>(
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${baseUrl}${endpoint}`, {
+  const res = await fetchFn(`${baseUrl}${endpoint}`, {
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
@@ -61,6 +68,50 @@ export interface PaginatedResponse<T> {
   items: T[];
   cursor: string;
   hasMore: boolean;
+}
+
+export type ThemePreference = "system" | "light" | "dark";
+
+export type SubscriptionStatus =
+  | "none"
+  | "trialing"
+  | "active"
+  | "past_due"
+  | "canceled"
+  | "unpaid"
+  | "incomplete"
+  | "incomplete_expired"
+  | "paused";
+
+export type BillingInterval = "month" | "year";
+
+export interface SubscriptionInfo {
+  status: SubscriptionStatus;
+  hasAccess: boolean;
+  isAdminBypass: boolean;
+  interval: BillingInterval | null;
+  currentPeriodEnd: number | null;
+  trialEnd: number | null;
+  cancelAtPeriodEnd: boolean;
+  trialEligible: boolean;
+  hasCustomer: boolean;
+}
+
+export interface PlanPriceInfo {
+  interval: BillingInterval;
+  priceId: string;
+  unitAmount: number;
+  currency: string;
+  productName: string;
+}
+
+export interface BillingPlansResponse {
+  configured: boolean;
+  trialDays: number;
+  plans: {
+    monthly: PlanPriceInfo | null;
+    yearly: PlanPriceInfo | null;
+  };
 }
 
 // Auth API
@@ -88,14 +139,17 @@ export const authApi = {
       id: string;
       email: string;
       username: string;
+      theme: ThemePreference;
       deliveryEmail: string;
       digestFrequency: string;
       digestDay: string;
       digestTime: string;
       timezone: string;
       linksPublic: boolean;
+      newLinksPublic: boolean;
       createdAt: number;
       isAdmin: boolean;
+      subscription: SubscriptionInfo;
     }>(`/auth/${id}`, { token }),
 
   updateUser: (
@@ -104,12 +158,14 @@ export const authApi = {
       email?: string;
       password?: string;
       currentPassword?: string;
+      theme?: ThemePreference;
       deliveryEmail?: string;
       digestFrequency?: string;
       digestDay?: string;
       digestTime?: string;
       timezone?: string;
       linksPublic?: boolean;
+      newLinksPublic?: boolean;
     },
     token: string,
   ) =>
@@ -163,8 +219,8 @@ export interface Email {
   fromName: string;
   to: string;
   subject: string;
-  textBody: string;
-  htmlBody: string;
+  textBody?: string;
+  htmlBody?: string;
   date: string;
   messageId: string;
   scheduledFor?: number;
@@ -198,24 +254,34 @@ export interface Sender {
 
 // Email API
 export const emailApi = {
-  list: (token: string) => api<Email[]>("/email", { token }),
+  list: (token: string, fetch?: typeof globalThis.fetch) =>
+    api<Email[]>("/email", { token, fetch }),
 
-  listPaginated: (token: string, limit = 25, cursor?: string) =>
+  listPaginated: (
+    token: string,
+    limit = 25,
+    cursor?: string,
+    fetch?: typeof globalThis.fetch,
+  ) =>
     api<PaginatedResponse<Email>>(
       `/email?limit=${limit}${cursor ? `&cursor=${cursor}` : ""}`,
-      { token },
+      { token, fetch },
     ),
 
   countUnread: (token: string) =>
     api<{ count: number }>("/email/unread-count", { token }),
 
-  get: (id: string, token: string) => api<Email>(`/email/${id}`, { token }),
+  get: (id: string, token: string, fetch?: typeof globalThis.fetch) =>
+    api<Email>(`/email/${id}`, { token, fetch }),
 
   delete: (id: string, token: string) =>
     api<{ message: string }>(`/email/${id}`, { method: "DELETE", token }),
 
   markRead: (id: string, token: string) =>
-    api<Email>(`/email/${id}/read`, { method: "PATCH", token }),
+    api<{ _id: string; read: true }>(`/email/${id}/read`, {
+      method: "PATCH",
+      token,
+    }),
 
   schedule: (emailIds: string[], scheduledFor: string, token: string) =>
     api<{ scheduled: number }>("/email/schedule", {
@@ -245,10 +311,11 @@ export interface EmailSummary {
 export const senderApi = {
   list: (token: string) => api<Sender[]>("/sender", { token }),
 
-  get: (id: string, token: string) => api<Sender>(`/sender/${id}`, { token }),
+  get: (id: string, token: string, fetch?: typeof globalThis.fetch) =>
+    api<Sender>(`/sender/${id}`, { token, fetch }),
 
-  listEmails: (id: string, token: string) =>
-    api<EmailSummary[]>(`/sender/${id}/emails`, { token }),
+  listEmails: (id: string, token: string, fetch?: typeof globalThis.fetch) =>
+    api<EmailSummary[]>(`/sender/${id}/emails`, { token, fetch }),
 
   create: (
     data: { email: string; name: string; tags?: string[] },
@@ -368,6 +435,13 @@ export const linkApi = {
 
 // Public (shared) links feed API — no auth required
 export const publicApi = {
+  followStatus: (username: string, token: string) =>
+    api<{ following: boolean }>(`/public/${encodeURIComponent(username)}/follow`, { token }),
+  setFollowing: (username: string, following: boolean, token: string) =>
+    api<{ following: boolean }>(`/public/${encodeURIComponent(username)}/follow`, {
+      method: following ? "PUT" : "DELETE",
+      token,
+    }),
   getFeed: (username: string) =>
     api<{ username: string; tags: LinkTag[] }>(
       `/public/${encodeURIComponent(username)}`,
@@ -407,7 +481,7 @@ export interface Digest {
   userId: string;
   emailIds: string[];
   subject: string;
-  htmlBody: string;
+  htmlBody?: string;
   sentAt: number;
   emailCount: number;
   _creationTime: number;
@@ -415,15 +489,22 @@ export interface Digest {
 
 // Digest API
 export const digestApi = {
-  list: (token: string) => api<Digest[]>("/digest", { token }),
+  list: (token: string, fetch?: typeof globalThis.fetch) =>
+    api<Digest[]>("/digest", { token, fetch }),
 
-  listPaginated: (token: string, limit = 25, cursor?: string) =>
+  listPaginated: (
+    token: string,
+    limit = 25,
+    cursor?: string,
+    fetch?: typeof globalThis.fetch,
+  ) =>
     api<PaginatedResponse<Digest>>(
       `/digest?limit=${limit}${cursor ? `&cursor=${cursor}` : ""}`,
-      { token },
+      { token, fetch },
     ),
 
-  get: (id: string, token: string) => api<Digest>(`/digest/${id}`, { token }),
+  get: (id: string, token: string, fetch?: typeof globalThis.fetch) =>
+    api<Digest>(`/digest/${id}`, { token, fetch }),
 };
 
 export interface ReplaySummary {
@@ -444,7 +525,41 @@ export interface AdminUser {
   digestFrequency: string;
   createdAt: number;
   isAdmin: boolean;
+  subscription: SubscriptionInfo;
 }
+
+// Billing API
+export const billingApi = {
+  getPlans: (fetch?: typeof globalThis.fetch) =>
+    api<BillingPlansResponse>("/billing/plans", { fetch }),
+
+  getStatus: (token: string, fetch?: typeof globalThis.fetch) =>
+    api<{ configured: boolean; subscription: SubscriptionInfo }>(
+      "/billing/status",
+      { token, fetch },
+    ),
+
+  createCheckout: (interval: BillingInterval, token: string) =>
+    api<{ url: string }>("/billing/checkout", {
+      method: "POST",
+      body: { interval },
+      token,
+    }),
+
+  createPortal: (token: string, returnPath?: string) =>
+    api<{ url: string }>("/billing/portal", {
+      method: "POST",
+      body: returnPath ? { returnPath } : undefined,
+      token,
+    }),
+
+  syncCheckout: (token: string, sessionId?: string) =>
+    api<{ subscription: SubscriptionInfo }>("/billing/sync", {
+      method: "POST",
+      body: sessionId ? { sessionId } : undefined,
+      token,
+    }),
+};
 
 export const adminApi = {
   listUsers: (token: string) => api<AdminUser[]>("/auth/users", { token }),

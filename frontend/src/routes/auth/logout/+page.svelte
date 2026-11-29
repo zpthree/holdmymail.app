@@ -17,4 +17,13 @@
   });
 </script>
 
-<p>Logging out...</p>
+<p class="status">Logging out…</p>
+
+<style>
+  .status {
+    margin: 0;
+    color: var(--ink-muted);
+    font-size: 0.94rem;
+    text-align: center;
+  }
+</style>

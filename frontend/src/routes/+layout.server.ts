@@ -36,8 +36,10 @@ export const load: LayoutServerLoad = async ({ cookies }) => {
         username: user.username,
         timezone:
           user.timezone || cookies.get(AUTH_TIMEZONE_COOKIE) || "UTC",
+        theme: user.theme,
         isAdmin: Boolean(user.isAdmin),
         linksPublic: Boolean(user.linksPublic),
+        subscription: user.subscription,
       },
     };
   } catch {

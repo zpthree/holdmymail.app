@@ -1,5 +1,6 @@
 import { emails, users, senders, tags, links, digests } from "../db";
 import { buildDigestHtml, type DigestLink } from "../emails/digest";
+import { hasActiveSubscription } from "../billing/subscription";
 
 let digestQueue: Promise<unknown> = Promise.resolve();
 
@@ -39,6 +40,12 @@ async function deliverDueEmailsInner(): Promise<{
   for (const [userId, userEmails] of byUser) {
     const user = await users.getById(userId);
     if (!user) continue;
+    if (!hasActiveSubscription(user)) {
+      console.log(
+        `[digest] skipping ${userEmails.length} email(s) for user ${userId} (no active subscription)`,
+      );
+      continue;
+    }
 
     const to = user.deliveryEmail || user.email;
     console.log(
@@ -72,7 +79,8 @@ async function deliverDueEmailsInner(): Promise<{
 
     const lastDigest = await digests.getLatestByUser(userId);
     const sinceTime = lastDigest?.sentAt ?? 0;
-    const recentLinks = await links.listByUserSince(userId, sinceTime);
+    const sentAt = Date.now();
+    const recentLinks = await links.listByUserSince(userId, sinceTime, sentAt);
     const digestLinks: DigestLink[] = recentLinks.map((l) => ({
       _id: l._id,
       url: l.url,
@@ -82,6 +90,30 @@ async function deliverDueEmailsInner(): Promise<{
       favicon: l.favicon,
       createdAt: l._creationTime,
     }));
+
+    const followedLinks: DigestLink[] = [];
+    for (const follow of user.followedFeeds ?? []) {
+      const owner = await users.getById(follow.userId);
+      if (!owner?.linksPublic || !hasActiveSubscription(owner)) continue;
+      const shared = await links.listByUserSince(
+        owner._id,
+        Math.max(sinceTime, follow.followedAt),
+        sentAt,
+        { publicOnly: true },
+      );
+      for (const link of shared) {
+        if (!/^https?:\/\//i.test(link.url)) continue;
+        followedLinks.push({
+          _id: link._id,
+          url: link.url,
+          title: link.title,
+          ogTitle: link.ogTitle,
+          sharedBy: owner.username,
+          createdAt: link._creationTime,
+        });
+      }
+    }
+    followedLinks.sort((a, b) => b.createdAt - a.createdAt);
 
     const freq = user.digestFrequency || "";
     const freqCap =
@@ -96,6 +128,7 @@ async function deliverDueEmailsInner(): Promise<{
       emailIds: userEmails.map((e) => e._id),
       subject,
       htmlBody: "",
+      sentAt,
       emailCount: userEmails.length,
     });
 
@@ -109,6 +142,7 @@ async function deliverDueEmailsInner(): Promise<{
       digest._id,
       freq,
       digestLinks,
+      followedLinks,
     );
 
     const postmarkRes = await fetch("https://api.postmarkapp.com/email", {

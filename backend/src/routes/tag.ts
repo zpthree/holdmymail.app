@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { tags } from "../db";
 import { authMiddleware } from "../middleware/auth";
+import { subscriptionMiddleware } from "../middleware/subscription";
 
 type Env = {
   Variables: {
@@ -11,6 +12,7 @@ type Env = {
 export const tagRoutes = new Hono<Env>();
 
 tagRoutes.use("*", authMiddleware);
+tagRoutes.use("*", subscriptionMiddleware);
 
 tagRoutes.get("/", async (c) => {
   const userId = c.get("userId");

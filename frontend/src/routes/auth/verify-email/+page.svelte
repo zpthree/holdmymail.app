@@ -50,53 +50,32 @@
 
 <style>
   h1 {
-    margin-bottom: 1.5rem;
+    margin: 0 0 1.25rem;
+    font-weight: 700;
+    font-size: 1.55rem;
+    letter-spacing: -0.025em;
     text-align: center;
   }
 
-  .error {
-    border-radius: 4px;
-    background: #ffeeee;
-    padding: 0.75rem;
-    color: #cc0000;
+  p {
+    color: var(--ink-muted);
+    font-size: 0.94rem;
+    text-align: center;
   }
 
-  .success {
-    margin-bottom: 1rem;
-    border-radius: 4px;
-    background: #eeffee;
-    padding: 1rem;
-    color: #006600;
+  .btn {
+    width: 100%;
+    padding: 0.78rem 1.25rem;
+    font-weight: 700;
+    font-size: 0.96rem;
   }
 
   .back {
     display: block;
     margin-top: 1rem;
-    color: #0066cc;
+    color: var(--accent);
+    font-weight: 600;
+    font-size: var(--fs-sm);
     text-align: center;
   }
-
-  /* .btn {
-    display: block;
-    transition:
-      background-color 200ms ease-in-out,
-      color 200ms ease-in-out;
-    cursor: pointer;
-    border: none;
-    border: 0.2rem solid var(--text-color);
-    border-radius: var(--br-full);
-    padding: 0.75rem;
-    font-size: 1rem;
-    text-align: center;
-    text-decoration: none;
-  }
-
-  .btn-black {
-    background-color: var(--text-color);
-    color: var(--white);
-
-    &:hover {
-      background-color: hsl(from var(--text-color) h s l / 0.75);
-    }
-  } */
 </style>

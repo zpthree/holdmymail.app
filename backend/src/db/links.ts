@@ -99,9 +99,9 @@ export async function listUrlsByUser(userId: string): Promise<string[]> {
     .filter((u): u is string => typeof u === "string" && u.length > 0);
 }
 
-export async function listByUserSince(userId: string, since: number) {
+export async function listByUserSince(userId: string, since: number, through: number, filter: LinkListFilter = {}) {
   const docs = await links()
-    .find({ userId, _creationTime: { $gt: since } }, { projection: withoutScreenshot })
+    .find({ userId, ...buildFilter(filter), _creationTime: { $gt: since, $lte: through } }, { projection: withoutScreenshot })
     .sort({ _id: -1 })
     .toArray();
   return serializeMany(docs);

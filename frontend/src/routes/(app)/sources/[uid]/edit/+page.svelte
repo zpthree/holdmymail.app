@@ -117,7 +117,7 @@
       <div class="field">
         <label for="color">Color</label>
         <div class="color-picker">
-          {#each ["#0066cc", "#3b82f6", "#8b5cf6", "#a855f7", "#ec4899", "#ef4444", "#f97316", "#eab308", "#22c55e", "#14b8a6", "#64748b", "#78716c"] as swatch}
+          {#each ["#0066cc", "#3b82f6", "#8b5cf6", "#a855f7", "#FFDF00", "#807000", "#f97316", "#eab308", "#22c55e", "#14b8a6", "#64748b", "#78716c"] as swatch}
             <button
               type="button"
               class="color-swatch"
@@ -204,30 +204,34 @@
 <style>
   .edit-source {
     margin: 0 auto;
-    padding: 2rem;
-    max-width: 600px;
+    padding: clamp(1.5rem, 4vw, 2.5rem) clamp(1.25rem, 4vw, 2rem) 3.5rem;
+    max-width: 640px;
   }
 
   nav {
     margin-bottom: 1.5rem;
-    border-bottom: 1px solid #eee;
-    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border-hairline);
+    padding-bottom: 0.9rem;
   }
 
   .back {
-    color: var(--text-color);
+    color: var(--ink-muted);
     font-weight: 500;
     font-size: var(--fs-sm);
     text-decoration: none;
   }
 
   .back:hover {
+    color: var(--ink);
     text-decoration: underline;
+    text-underline-offset: 2px;
   }
 
   h1 {
-    margin: 0 0 1.5rem 0;
-    font-size: 1.5rem;
+    margin: 0 0 1.5rem;
+    font-weight: 700;
+    font-size: var(--fs-xl);
+    letter-spacing: -0.025em;
   }
 
   .field {
@@ -236,57 +240,67 @@
 
   label {
     display: block;
-    margin-bottom: 0.375rem;
-    font-weight: 500;
-    font-size: 0.9rem;
+    margin-bottom: 0.4rem;
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 0.88rem;
   }
 
   .label-hint {
-    color: #666;
+    color: var(--ink-subtle);
     font-weight: 400;
-    font-size: 0.8rem;
+    font-size: 0.82rem;
   }
 
   input,
   select {
     box-sizing: border-box;
-    border: 0.15rem solid oklch(from var(--text-color) 0.25 c h);
-    border-radius: 6px;
-    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--br-sm);
+    background: var(--surface);
+    padding: 0.65rem 0.85rem;
     width: 100%;
-    font-size: 0.9rem;
+    color: var(--ink);
+    font-size: 0.95rem;
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease;
   }
 
   input:focus,
   select:focus {
     outline: none;
-    border-color: #0066cc;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-ring);
   }
 
   input:disabled,
   select:disabled {
     cursor: not-allowed;
-    background: #f5f5f5;
-    color: #999;
+    background: var(--surface-subtle);
+    color: var(--ink-subtle);
   }
 
   .schedule {
-    margin: 1.5rem 0;
-    border: 1px solid #eee;
-    border-radius: 8px;
-    padding: 1.25rem;
+    margin: 1.75rem 0;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--br-lg);
+    background: var(--surface-subtle);
+    padding: 1.35rem;
   }
 
   .schedule legend {
-    padding: 0 0.5rem;
-    font-weight: 600;
-    font-size: 1rem;
+    padding: 0 0.45rem;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 0.98rem;
   }
 
   .schedule-hint {
-    margin: 0 0 1rem 0;
-    color: #666;
-    font-size: 0.85rem;
+    margin: 0 0 1.15rem;
+    color: var(--ink-muted);
+    font-size: 0.86rem;
+    line-height: 1.55;
   }
 
   .color-picker {
@@ -298,8 +312,8 @@
 
   .color-swatch {
     transition:
-      border-color 0.15s,
-      transform 0.15s;
+      border-color 150ms ease,
+      transform 150ms ease;
     cursor: pointer;
     border: 2px solid transparent;
     border-radius: 50%;
@@ -309,19 +323,18 @@
   }
 
   .color-swatch:hover {
-    transform: scale(1.15);
+    transform: scale(1.12);
   }
 
   .color-swatch.active {
     box-shadow:
-      0 0 0 2px white,
-      0 0 0 4px var(--nutmeg-400, #666);
-    border-color: var(--nutmeg-950, #333);
+      0 0 0 2px #ffffff,
+      0 0 0 4px var(--ink);
   }
 
   .color-input {
     cursor: pointer;
-    border: 0.15rem solid oklch(from var(--text-color) 0.25 c h);
+    border: 1px solid var(--border-strong);
     border-radius: 50%;
     padding: 0;
     width: 28px;
@@ -350,74 +363,43 @@
     justify-content: center;
     align-items: center;
     cursor: pointer;
+    margin: 0;
     border-radius: 50%;
     width: 36px;
     height: 36px;
-    color: white;
-    font-weight: 600;
-    font-size: 1rem;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 0.95rem;
   }
 
   .color-value {
-    color: #666;
-    font-size: 0.8rem;
-    font-family: monospace;
+    color: var(--ink-subtle);
+    font-size: 0.82rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 
   .save-error {
     margin-bottom: 1rem;
-    color: #cc0000;
-    font-size: 0.85rem;
+    border: 1px solid var(--accent-border);
+    border-radius: var(--br-sm);
+    background: var(--accent-tint);
+    padding: 0.65rem 0.9rem;
+    color: var(--accent);
+    font-size: 0.86rem;
   }
 
   .loading,
   .error {
-    padding: 3rem;
-    color: #666;
+    padding: 2.5rem;
+    color: var(--ink-muted);
     text-align: center;
-  }
-
-  .error {
-    color: #cc0000;
   }
 
   .form-actions {
     display: flex;
     justify-content: flex-end;
-    gap: 0.75rem;
-    border-top: 1px solid #eee;
-    padding-top: 1rem;
-  }
-
-  .cancel-btn {
-    border-radius: 6px;
-    background: #f0f0f0;
-    padding: 0.5rem 1rem;
-    color: #333;
-    font-size: 0.9rem;
-    text-decoration: none;
-  }
-
-  .cancel-btn:hover {
-    background: #e0e0e0;
-  }
-
-  .save-btn {
-    cursor: pointer;
-    border: none;
-    border-radius: 6px;
-    background: #0066cc;
-    padding: 0.5rem 1.25rem;
-    color: white;
-    font-size: 0.9rem;
-  }
-
-  .save-btn:hover {
-    background: #0055aa;
-  }
-
-  .save-btn:disabled {
-    opacity: 0.7;
-    cursor: not-allowed;
+    gap: 0.65rem;
+    border-top: 1px solid var(--border-hairline);
+    padding-top: 1.25rem;
   }
 </style>

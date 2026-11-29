@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { links, tags, users } from "../db";
 import { authMiddleware } from "../middleware/auth";
+import { subscriptionMiddleware } from "../middleware/subscription";
 import {
   resolveTagNames,
   hydrateItem,
@@ -17,6 +18,7 @@ type Env = {
 export const linkRoutes = new Hono<Env>();
 
 linkRoutes.use("*", authMiddleware);
+linkRoutes.use("*", subscriptionMiddleware);
 
 interface OgMetadata {
   ogTitle?: string;

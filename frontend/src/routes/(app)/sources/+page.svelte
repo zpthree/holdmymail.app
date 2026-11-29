@@ -1,10 +1,27 @@
 <script lang="ts">
-  import type { Sender, Tag } from "$lib/api";
+  import type { Sender } from "$lib/api";
   import SEO from "$lib/components/SEO.svelte";
 
   let { data } = $props();
 
   let senders = $derived<Sender[]>(data.senders);
+
+  // Fallback for browsers without CSS contrast-color(), using the picker's hex colors.
+  function contrastInk(color: string) {
+    const hex = color.replace(/^#/, "");
+    const rgb =
+      hex.length === 3 ? [...hex].map((digit) => digit + digit).join("") : hex;
+    const [r, g, b] = [0, 2, 4].map((offset) => {
+      const channel = parseInt(rgb.slice(offset, offset + 2), 16) / 255;
+      return channel <= 0.04045
+        ? channel / 12.92
+        : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05)
+      ? "#000"
+      : "#fff";
+  }
 </script>
 
 <SEO
@@ -17,7 +34,7 @@
 
 <div class="sources">
   <header>
-    <h1 style="font-size: var(--fs-xl)">Sources</h1>
+    <h1>Sources</h1>
   </header>
 
   {#if senders.length === 0}
@@ -27,14 +44,21 @@
     </div>
   {:else}
     <ul class="sender-list">
-      {#each senders as sender}
-        <li class="sender-item">
+      {#each senders as sender (sender._id)}
+        {@const color = sender.color || "#0066cc"}
+        <li
+          class="sender-item"
+          style:--source-color={color}
+          style:--fallback-ink={contrastInk(color)}
+        >
           <a href="/sources/{sender._id}">
-            <div class="sender-avatar" style="background: {sender.color}">
-              {sender.name.charAt(0).toUpperCase()}
+            <div class="sender-avatar" aria-hidden="true">
+              {(sender.name.trim() || sender.email).charAt(0).toUpperCase()}
             </div>
             <div class="sender-info">
-              <span class="sender-name">{sender.name}</span>
+              <span class="sender-name"
+                >{sender.name.trim() || sender.email}</span
+              >
               <span class="sender-email">{sender.email}</span>
             </div>
             {#if sender.tags.length > 0}
@@ -54,56 +78,102 @@
 <style>
   .sources {
     margin: 0 auto;
-    padding: 2rem;
-    max-width: 800px;
+    padding: clamp(1.75rem, 4vw, 2.75rem) clamp(1.25rem, 4vw, 2rem) 3.5rem;
+    max-width: var(--shell-width);
   }
 
   header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 1.5rem;
+    margin-bottom: 1.75rem;
+    border-bottom: 1px solid var(--border-hairline);
     padding-bottom: 1rem;
   }
 
   h1 {
     margin: 0;
-    font-size: 1.5rem;
+    font-weight: 700;
+    font-size: var(--fs-xl);
+    letter-spacing: -0.025em;
+  }
+
+  .empty {
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--br-lg);
+    background: var(--surface-subtle);
+    padding: 2.5rem 1.5rem;
+    text-align: center;
+  }
+
+  .empty p {
+    margin: 0;
+    color: var(--ink);
+    font-weight: 600;
   }
 
   .empty .hint {
-    margin-top: 0.5rem;
-    font-size: 0.9rem;
+    margin-top: 0.4rem;
+    color: var(--ink-muted);
+    font-weight: 400;
+    font-size: var(--fs-sm);
   }
 
   .sender-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+
+    @media (min-width: 640px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    @media (min-width: 960px) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
   .sender-item {
-    transition: border-color 0.15s;
-    border: 0.2rem solid transparent;
+    display: flex;
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease,
+      transform 150ms ease;
+    border: 1px solid var(--border-hairline);
     border-radius: var(--br-lg);
-    background: var(--bg-color-2);
-    overflow: hidden;
+    --source-ink: var(--fallback-ink);
+    background-color: var(--source-color);
+    aspect-ratio: 4 / 3;
+    color: var(--source-ink);
+
+    @supports (color: contrast-color(white)) {
+      --source-ink: contrast-color(var(--source-color));
+    }
+
+    &:focus-within {
+      outline: 2px solid var(--ink);
+      outline-offset: 3px;
+    }
 
     &:hover {
+      transform: scale(1.025);
+      box-shadow: 0 12px 26px -20px rgba(0, 0, 0, 0.25);
       border-color: var(--accent);
     }
   }
 
   .sender-item > a {
     display: flex;
-    align-items: center;
-    gap: 1rem;
-    transition: background 0.15s;
-    background-color: var(--bg-color-2);
-    padding: 1rem;
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1.75rem;
+    padding: 1.3rem;
+    min-width: 0;
     color: inherit;
     text-decoration: none;
   }
@@ -114,35 +184,45 @@
     justify-content: center;
     align-items: center;
     border-radius: 50%;
+    background-color: var(--source-ink);
     width: 40px;
     height: 40px;
-    color: white;
-    font-weight: 600;
-    font-size: 1.1rem;
+    color: var(--source-color);
+    font-weight: 700;
+    font-size: 1rem;
   }
 
   .sender-info {
     display: flex;
     flex: 1;
     flex-direction: column;
+    gap: 0.4rem;
     min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
 
   .sender-name {
     font-weight: 600;
+    font-size: clamp(1.5rem, 2.5vw, 1.875rem);
+    line-height: 1.2;
   }
 
   .sender-email {
-    overflow: hidden;
-    color: #666;
     font-size: 0.85rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  }
+
+  .tag {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .sender-tags {
     display: flex;
     flex-shrink: 0;
-    gap: 0.375rem;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    max-width: 100%;
   }
 </style>
