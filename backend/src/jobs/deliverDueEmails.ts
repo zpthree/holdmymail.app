@@ -161,6 +161,7 @@ async function deliverDueEmailsInner(): Promise<{
         Subject: subject,
         HtmlBody: buildDigestSummaryHtml({
           date: new Date(sentAt),
+          timeZone: user.timezone || undefined,
           frequency: freq,
           digestId: digest._id,
           emailCount: digestEmails.length,

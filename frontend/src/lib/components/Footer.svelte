@@ -19,9 +19,12 @@
 
 <footer class="site-footer">
   <div class="site-footer-inner">
-    <a class="footer-brand" href={homeHref} aria-label="Hold My Mail home">
-      <Logo />
-    </a>
+    <div class="footer-attribution">
+      <a class="footer-brand" href={homeHref} aria-label="Hold My Mail home">
+        <Logo />
+      </a>
+      <span>Created by <a href="https://zachpatrick.com" target="_blank" rel="noopener noreferrer">Zach Patrick</a></span>
+    </div>
     <nav class="footer-links" aria-label="Footer links">
       {#if !username}
         <a href="/auth/login">Sign in</a>
@@ -57,6 +60,13 @@
     max-width: var(--shell-width);
   }
 
+  .footer-attribution {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 0.86rem;
+  }
+
   .footer-brand {
     display: inline-flex;
     align-items: center;
@@ -81,11 +91,13 @@
     font-size: 0.86rem;
   }
 
+  .footer-attribution span a,
   .footer-links a {
     color: var(--ink-muted);
     text-decoration: none;
   }
 
+  .footer-attribution span a:hover,
   .footer-links a:hover {
     color: var(--accent);
     text-decoration: underline;

@@ -74,14 +74,15 @@
     }));
   }
 
-  function formatDate(ts: number): string {
-    return new Date(ts).toLocaleDateString(undefined, {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      timeZone: userTimeZone,
-    });
-  }
+  let stampMonth = $derived(new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    timeZone: userTimeZone,
+  }));
+
+  let stampDay = $derived(new Intl.DateTimeFormat(undefined, {
+    day: "numeric",
+    timeZone: userTimeZone,
+  }));
 
   function formatTime(ts: number): string {
     return new Date(ts).toLocaleTimeString(undefined, {
@@ -127,16 +128,16 @@
             <li class="digest-card" style:--stamp-color={cardColor(digest._id)}>
               <a href="/digests/{digest._id}" class="digest-item">
                 <div class="card-top">
+                  <span class="email-count">
+                    {digest.emailCount} {digest.emailCount === 1 ? "email" : "emails"}
+                  </span>
                   <time
-                    class="card-date"
+                    class="date-stamp"
                     datetime={new Date(digest.sentAt).toISOString()}
                   >
-                    {formatDate(digest.sentAt)}
+                    <span>{stampMonth.format(digest.sentAt)}</span>
+                    <strong>{stampDay.format(digest.sentAt)}</strong>
                   </time>
-                  <span class="email-badge">
-                    <strong>{digest.emailCount}</strong>
-                    <span>{digest.emailCount === 1 ? "email" : "emails"}</span>
-                  </span>
                 </div>
 
                 <h3 class="subject">{digest.subject}</h3>
@@ -273,6 +274,8 @@
   }
 
   .digest-item {
+    --envelope-ink: light-dark(#302c25, #f5eddf);
+    --stripe-gap: light-dark(#f8f2e6, #776b5d);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -283,14 +286,14 @@
     border: 4px solid transparent;
     border-radius: 3px;
     background:
-      linear-gradient(115deg, #fffcf3, #f4eddd) padding-box,
-      repeating-linear-gradient(135deg, #a25048 0 9px, #f8f2e6 9px 18px, #435a72 18px 27px, #f8f2e6 27px 36px) border-box;
+      linear-gradient(115deg, light-dark(#fffcf3, #3b342c), light-dark(#f4eddd, #302a24)) padding-box,
+      repeating-linear-gradient(135deg, #a25048 0 9px, var(--stripe-gap) 9px 18px, #435a72 18px 27px, var(--stripe-gap) 27px 36px) border-box;
     box-shadow: 0 1px 4px #34251533;
-    color: #302c25;
+    color: var(--envelope-ink);
     text-decoration: none;
 
     &:hover {
-      color: #302c25;
+      color: var(--envelope-ink);
       box-shadow: 0 3px 10px #34251540;
     }
 
@@ -310,13 +313,13 @@
     font-size: var(--fs-xs);
   }
 
-  .card-date {
+  .email-count {
     padding-top: 0.25rem;
     font-weight: 700;
     text-transform: uppercase;
   }
 
-  .email-badge {
+  .date-stamp {
     display: inline-flex;
     flex-direction: column;
     align-items: center;
@@ -335,7 +338,8 @@
     color: white;
 
     strong {
-      font-size: 1.25rem;
+      font-size: 1.4rem;
+      white-space: nowrap;
     }
   }
 
@@ -348,7 +352,7 @@
     overflow: hidden;
     color: inherit;
     font-weight: 600;
-    font-family: Georgia, serif;
+    font-family: var(--font-body);
     font-size: clamp(1.15rem, 7cqi, 2rem);
     line-height: 1.2;
     overflow-wrap: anywhere;
@@ -360,7 +364,7 @@
     justify-content: space-between;
     align-items: center;
     gap: 0.5rem;
-    border-top: 1px solid #c8bfad;
+    border-top: 1px solid light-dark(#c8bfad, #776b5d);
     padding-top: 0.5rem;
   }
 

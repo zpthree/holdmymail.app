@@ -4,7 +4,7 @@
   height="30"
   viewBox="0 0 200 99"
   fill="currentColor"
-  font-family="Georgia, serif"
+  font-family="'EB Garamond', serif"
   font-weight="bold"
   role="img"
   aria-label="Hold My Mail"

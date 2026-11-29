@@ -16,7 +16,7 @@
   interface ScreenshotItem {
     title: string;
     caption: string;
-    src: string;
+    filename: string;
     alt: string;
   }
 
@@ -25,42 +25,42 @@
       title: "Digest Archive",
       caption:
         "Every delivered digest organized chronologically by month, ready whenever you want to revisit an issue.",
-      src: "/screenshots/digest-archive.webp",
+      filename: "digest-archive",
       alt: "Hold My Mail digest archive listing",
     },
     {
       title: "Focused Digest View",
       caption:
         "Read all of your held newsletters and saved links together in one calm, distraction-free issue.",
-      src: "/screenshots/digest-reader.webp",
+      filename: "digest-reader",
       alt: "Hold My Mail single digest view",
     },
     {
       title: "Saved Links Library",
       caption:
         "A clean reading list for articles you save from around the web, enriched with previews and tags.",
-      src: "/screenshots/saved-links.webp",
+      filename: "saved-links",
       alt: "Hold My Mail saved links listing",
     },
     {
       title: "Single Link View",
       caption:
         "Open, organize, or tag individual saved links—automatically included in your next digest.",
-      src: "/screenshots/link-detail.webp",
+      filename: "link-detail",
       alt: "Hold My Mail single link detail view",
     },
     {
       title: "Per-Sender Controls",
       caption:
         "Group sources by tag, assign colors, and customize delivery schedules for each newsletter individually.",
-      src: "/screenshots/sender-history.webp",
+      filename: "sender-history",
       alt: "Hold My Mail sender source settings and history",
     },
     {
       title: "Hold My Link Extension",
       caption:
         "Clip any webpage straight from Chrome in one click so it lands right alongside your newsletters.",
-      src: "/screenshots/chrome-extension.webp",
+      filename: "chrome-extension",
       alt: "Hold My Link Chrome extension popup",
     },
   ];
@@ -102,6 +102,16 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
+{#snippet screenshot(shot: ScreenshotItem)}
+  <picture>
+    <source
+      media="(prefers-color-scheme: dark)"
+      srcset={`/screenshots/${shot.filename}-dark.webp`}
+    />
+    <img src={`/screenshots/${shot.filename}.webp`} alt={shot.alt} loading="lazy" />
+  </picture>
+{/snippet}
+
 <dialog bind:this={preview} class="lightbox" aria-label="Screenshot gallery">
   <button type="button" class="lightbox-backdrop" tabindex="-1"
     aria-label="Close screenshot preview" onclick={() => preview.close()}></button>
@@ -119,7 +129,7 @@
       }}>
       {#each screenshots as shot, index}
         <div class="lightbox-slide" aria-hidden={index !== activeIndex}>
-          <img src={shot.src} alt={shot.alt} loading="lazy" />
+          {@render screenshot(shot)}
         </div>
       {/each}
     </div>
@@ -300,7 +310,7 @@
               onclick={() => openPreview(index)}
               aria-label={`View full-size screenshot: ${shot.title}`}
             >
-              <img src={shot.src} alt={shot.alt} loading="lazy" />
+              {@render screenshot(shot)}
             </button>
             <figcaption>
               <h3>{shot.title}</h3>
@@ -542,7 +552,7 @@
   .hero-section {
     position: relative;
     overflow: clip;
-    padding-block: clamp(3.75rem, 9vw, 7rem) clamp(3.75rem, 8vw, 6.25rem);
+    padding-block: clamp(3rem, 7vw, 5.5rem) clamp(3rem, 6.5vw, 5rem);
   }
 
   .hero-pattern {
@@ -611,7 +621,7 @@
   .signup-label {
     display: block;
     margin-bottom: 0.55rem;
-    color: var(--ink-subtle);
+    color: #ffffff;
     font-size: 0.86rem;
   }
 
@@ -1008,7 +1018,8 @@
   .cta-card {
     border-radius: 12px;
     background: var(--accent-fill);
-    padding: clamp(2.25rem, 5.5vw, 4.25rem) clamp(1.75rem, 5vw, 4rem);
+    padding-block: clamp(1.25rem, 2.75vw, 2.125rem);
+    padding-inline: clamp(1.5rem, 4vw, 3.25rem);
     color: var(--on-accent);
   }
 
@@ -1028,7 +1039,7 @@
     grid-template-columns: 1fr;
     align-items: center;
     gap: clamp(1.75rem, 4vw, 3.5rem);
-    margin-top: clamp(2rem, 4vw, 3.25rem);
+    margin-top: clamp(1.25rem, 2.5vw, 2rem);
   }
 
   @media (min-width: 900px) {
@@ -1050,6 +1061,8 @@
   }
 
   .cta-signup-bar {
+    color-scheme: light;
+    background: #fff;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
     border-color: rgba(20, 20, 20, 0.2);
   }
@@ -1061,12 +1074,18 @@
 
   .cta-signup-bar input {
     min-width: 5.5rem;
+    color: #141414;
+  }
+
+  .cta-signup-bar input::placeholder,
+  .cta-signup-bar .signup-domain {
+    color: #595959;
   }
 
   .cta-signup-submit {
-    border-left-color: var(--ink);
-    background: var(--ink);
-    color: var(--surface);
+    border-left-color: #000;
+    background: #000;
+    color: #fff;
   }
 
   .cta-signup-submit:hover {
@@ -1077,7 +1096,7 @@
 
   @media (max-width: 460px) {
     .cta-signup-submit {
-      border-top: 1px solid var(--ink);
+      border-top: 1px solid #000;
       border-left: none;
     }
   }

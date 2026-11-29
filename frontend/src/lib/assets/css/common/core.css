@@ -1,5 +1,6 @@
 html {
   box-sizing: border-box;
+  font-size: 118.75%;
   scroll-behavior: smooth;
   scrollbar-gutter: stable;
 }
