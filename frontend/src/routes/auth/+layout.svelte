@@ -1,7 +1,7 @@
 <script lang="ts">
   import { auth } from "$lib/stores/auth";
   import { goto } from "$app/navigation";
-  import Logo from "$lib/components/Logo.svelte";
+  import Logo from "$lib/components/StampLogo.svelte";
 
   let { children, data } = $props();
 
@@ -69,7 +69,7 @@
 
     :global(svg) {
       width: auto;
-      height: 2.15rem;
+      height: 2.45rem;
       color: currentColor;
     }
   }

@@ -19,7 +19,7 @@ body {
 body {
   background-color: var(--bg-color);
   color: var(--text-color);
-  font-family: var(--font-sans);
+  font-family: var(--font-body);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -88,11 +88,11 @@ a:not(.btn) {
 
 .success {
   margin-bottom: 1rem;
-  border: 1px solid #b7e4c7;
+  border: 1px solid var(--accent-border);
   border-radius: var(--br-sm);
-  background: #edf9f1;
+  background: var(--accent-fill);
   padding: 0.85rem 1rem;
-  color: #166534;
+  color: var(--on-accent);
   font-size: var(--fs-sm);
 }
 

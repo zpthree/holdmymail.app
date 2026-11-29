@@ -28,7 +28,7 @@
   --bg-color-2: var(--surface);
   --text-color: var(--ink);
 
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-body: Georgia, serif;
   --font-serif: "Playfair Display", serif;
 
   /* font size */

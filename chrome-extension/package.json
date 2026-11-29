@@ -1,0 +1,7 @@
+{
+  "name": "hold-my-link-extension",
+  "private": true,
+  "devDependencies": {
+    "@resvg/resvg-js": "2.6.2"
+  }
+}

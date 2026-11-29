@@ -20,7 +20,7 @@ h1, p { margin: 0; }
 h1 { font-size: 1.65rem; letter-spacing: -0.04em; }
 a { color: inherit; }
 #login-view { padding: 2rem 1.25rem; display: grid; justify-items: center; gap: .75rem; }
-#login-view > a, .logo-sm { text-decoration: none; }
+#login-view > a, .logo-sm { display: inline-flex; align-items: center; gap: .45rem; text-decoration: none; }
 .subtitle, .hint, .privacy-link { color: var(--muted); }
 .hint, .error, .footer { font-size: .78rem; }
 .hint { font-weight: 400; overflow-wrap: anywhere; }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import Logo from "$lib/components/Logo.svelte";
+  import Logo from "$lib/components/StampLogo.svelte";
   import User from "$lib/components/User.svelte";
   import { auth } from "$lib/stores/auth";
   import { unreadCount } from "$lib/stores/inbox";
@@ -184,7 +184,7 @@
 
     :global(svg) {
       width: auto;
-      height: 1.75rem;
+      height: 2rem;
       color: currentColor;
     }
   }

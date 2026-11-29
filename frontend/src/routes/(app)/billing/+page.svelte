@@ -407,12 +407,6 @@
     font-size: var(--fs-sm);
   }
 
-  .toast.success {
-    border: 1px solid #b7e4c7;
-    background: #edf9f1;
-    color: #166534;
-  }
-
   .toast.info {
     border: 1px solid var(--border-hairline);
     background: var(--surface-subtle);

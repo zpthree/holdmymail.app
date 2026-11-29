@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import Logo from "$lib/components/Logo.svelte";
+  import Logo from "$lib/components/StampLogo.svelte";
   import { auth } from "$lib/stores/auth";
 
   const username = $derived(
@@ -70,7 +70,7 @@
 
   .footer-brand :global(svg) {
     width: auto;
-    height: 1.35rem;
+    height: 1.55rem;
     color: currentColor;
   }
 

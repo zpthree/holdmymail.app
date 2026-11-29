@@ -12,7 +12,7 @@ A Chrome extension for quickly saving links to your Hold My Mail account.
 | `popup.js`          | Popup logic — view toggling, form handling, saving links via the API                               |
 | `background.js`     | Service worker that runs in the background — watches for the auth callback and stores the token    |
 | `icons/`            | Extension icons (16, 48, 128px PNGs + source SVG)                                                  |
-| `generate-icons.js` | Node script that generates the PNG icons from scratch (run once)                                   |
+| `generate-icons.js` | Node script that renders the PNG icons from the source SVG                                   |
 
 ## How Authentication Works
 
@@ -29,7 +29,7 @@ Open the popup to edit the URL, title, tags and description. The visibility cont
 3. Click **Load unpacked** and select this `chrome-extension/` folder
 4. Click the extension icon in the toolbar to use it
 
-To regenerate icons: `node generate-icons.js`
+To regenerate icons, run `npm ci` and then `node generate-icons.js`.
 
 ### Configuration
 

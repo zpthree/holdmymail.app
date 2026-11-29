@@ -175,7 +175,12 @@ async function showSave({ token, userId }) {
   try {
     const user = await apiRequest(`/auth/${encodeURIComponent(userId)}`, { token });
     defaultFeedHidden = user.newLinksPublic === false;
-  } catch {
+  } catch (err) {
+    if (isAuthError(err)) {
+      await clearAuth();
+      showLogin();
+      return;
+    }
     defaultFeedHidden = true;
   }
   setFeedHidden(defaultFeedHidden);
@@ -303,6 +308,7 @@ saveForm.addEventListener("submit", async (e) => {
 
   const url = linkUrl.value.trim();
   try {
+    if (!isCheckableUrl(url)) throw new Error("Enter an HTTP or HTTPS page URL.");
     if (originalUrl && !pinScreenshot) throw new Error("Add the marking again to capture its screenshot.");
     const savePath = hideFromFeed ? "/link/hidden" : originalUrl ? "/link/pinned" : "/link";
     const saved = await apiRequest(savePath, {
@@ -324,7 +330,7 @@ saveForm.addEventListener("submit", async (e) => {
     chrome.runtime.sendMessage({ type: "LINK_STATUS_CHANGED", url, saved: true }).catch(() => {});
     window.close();
   } catch (err) {
-    if (err.message === "Token expired") {
+    if (isAuthError(err)) {
       await clearAuth();
       showLogin();
       return;

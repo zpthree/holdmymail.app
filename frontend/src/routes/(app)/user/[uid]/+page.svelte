@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { auth, clearAuth } from "$lib/stores/auth";
   import { authApi, billingApi, type ThemePreference } from "$lib/api";
   import {
@@ -36,6 +37,55 @@
   } = loadedUser ?? {};
   const seoUserId = loadedUser?.id || uid;
   const seoTitle = loadedUser?.username || "Account Settings";
+
+  const groups = [
+    { label: "Profile settings", items: [
+      { id: "account-info", label: "Profile", icon: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 8 0 0 1 16 0" },
+      { id: "appearance", label: "Appearance", icon: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" },
+    ] },
+    { label: "Mail and links", items: [
+      { id: "mail-delivery", label: "Mail delivery", icon: "M3 5h18v14H3z M3 6l9 7 9-7" },
+      { id: "shareable-links", label: "Shareable links", icon: "m10 13 4-4m-6 2-2 2a4 4 0 0 0 6 6l3-3m1-3 2-2a4 4 0 0 0-6-6L9 8" },
+    ] },
+    { label: "Account settings", items: [
+      { id: "email-address", label: "Email address", icon: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm0-4v6c0 4 6 2 6-2a10 10 0 1 0-5 8" },
+      { id: "change-password", label: "Password", icon: "M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3" },
+      { id: "subscription", label: "Subscription", icon: "M2 5h20v14H2z M2 10h20" },
+      { id: "danger-zone", label: "Delete account", icon: "M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" },
+    ] },
+  ];
+  let settingsContent: HTMLDivElement;
+  let activeSection = $state("account-info");
+
+  onMount(() => {
+    const sections = Array.from(settingsContent.querySelectorAll("section[id]"));
+    const legacySetting = new URLSearchParams(location.search).get("setting");
+    if (!location.hash && legacySetting) {
+      sections.find(section => section.id === legacySetting)?.scrollIntoView();
+    }
+
+    function updateActiveSection() {
+      const top = parseFloat(getComputedStyle(sections[0]).scrollMarginTop) + 1;
+      let current = sections[0];
+      for (const section of sections) {
+        if (section.getBoundingClientRect().top > top) break;
+        current = section;
+      }
+      activeSection = current.id;
+    }
+
+    updateActiveSection();
+    window.addEventListener("scroll", updateActiveSection, { passive: true });
+    const observer = new ResizeObserver(updateActiveSection);
+    sections.forEach(section => observer.observe(section));
+    return () => {
+      window.removeEventListener("scroll", updateActiveSection);
+      observer.disconnect();
+    };
+  });
+
+  let avatarFailed = $state(false);
+  let profileEmail = $state(initialEmail);
 
   // Account fields
   let email = $state(initialEmail);
@@ -118,6 +168,7 @@
         { email: email.trim() },
         $auth.token,
       );
+      profileEmail = email.trim();
       showMessage("Email updated");
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to update email");
@@ -180,19 +231,26 @@
 
   let savingTheme = $state(false);
 
-  async function saveTheme(select: HTMLSelectElement) {
+  const themes = [
+    { value: "system", label: "Auto" },
+    { value: "dark", label: "Dark" },
+    { value: "light", label: "Light" },
+  ] as const;
+  let selectedTheme: ThemePreference = $derived(data.user?.theme ?? "system");
+
+  async function saveTheme(theme: ThemePreference) {
     if (!$auth.token || !$auth.user) return;
     savingTheme = true;
     try {
       await authApi.updateUser(
         $auth.user.id,
-        { theme: select.value as ThemePreference },
+        { theme },
         $auth.token,
       );
       await invalidateAll();
       showMessage("Theme saved");
     } catch (err) {
-      select.value = data.user?.theme ?? "system";
+      selectedTheme = data.user?.theme ?? "system";
       showError(err instanceof Error ? err.message : "Failed to save theme");
     } finally {
       savingTheme = false;
@@ -288,280 +346,278 @@
 
   <div class="settings-layout">
     <nav aria-label="Account settings">
-      <a href="#subscription">Subscription</a>
-      <a href="#appearance">Appearance</a>
-      <a href="#shareable-links">Shareable Links</a>
-      <a href="#email-address">Email Address</a>
-      <a href="#change-password">Change Password</a>
-      <a href="#mail-delivery">Mail Delivery</a>
-      <a href="#account-info">Account Info</a>
-      <a href="#danger-zone">Danger Zone</a>
+      <div class="identity">
+        <span class="profile-avatar">
+          {#if data.gravatarUrl && !avatarFailed}
+            <img src={data.gravatarUrl} alt="" onerror={() => (avatarFailed = true)} />
+          {:else}
+            {username.slice(0, 1).toUpperCase()}
+          {/if}
+        </span>
+        <div><strong>{username}</strong><span>{profileEmail}</span></div>
+      </div>
+      {#each groups as group}
+        <div class="nav-group">
+          <h2>{group.label}</h2>
+          {#each group.items as item}
+            <a href={`#${item.id}`} aria-current={activeSection === item.id ? "location" : undefined}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d={item.icon} />
+              </svg>
+              {item.label}
+            </a>
+          {/each}
+        </div>
+      {/each}
       {#if loadedUser?.isAdmin}
         <a href="/admin">Admin tools</a>
       {/if}
       <a href="/auth/logout">Log out</a>
     </nav>
-    <div class="settings-content">
-      <!-- Subscription & Billing -->
-      <section id="subscription" class="card">
-        <div class="card-head">
-          <h2>Subscription</h2>
-          <span class="sub-badge tone-{subscriptionBadge.tone}"
-            >{subscriptionBadge.label}</span
+    <div class="settings-content" bind:this={settingsContent}>
+        <section id="account-info" class="card">
+          <h2>Profile</h2>
+          <dl class="info-grid">
+            <dt>Username</dt>
+            <dd>{username || "—"}</dd>
+            <dt>Mail Address</dt>
+            <dd>{username || "user"}@inbox.holdmymail.app</dd>
+            <dt>Member Since</dt>
+            <dd>
+              {createdAt
+                ? new Date(createdAt).toLocaleDateString("en-US", {
+                    month: "long",
+                    day: "numeric",
+                    year: "numeric",
+                  })
+                : "—"}
+            </dd>
+          </dl>
+        </section>
+        <section id="appearance" class="card">
+          <h2>Appearance</h2>
+          <fieldset class="theme-picker" disabled={savingTheme}>
+            <legend>Theme</legend>
+            <div class="theme-options">
+              {#each themes as theme}
+                <label class="theme-card" data-preview={theme.value}>
+                  <input type="radio" name="theme" value={theme.value} bind:group={selectedTheme}
+                    onchange={() => saveTheme(theme.value)} />
+                  <span class="preview" aria-hidden="true">
+                    {#each (theme.value === "system" ? ["dark", "light"] : [theme.value]) as mode}
+                      <svg class:night={mode === "dark"} viewBox="0 0 180 96" preserveAspectRatio="none">
+                        <rect width="180" height="17" fill="var(--chrome)" />
+                        <path d="M10 8h11m7 0h11m7 0h11M40 29h24" stroke="var(--text)" stroke-width="4" stroke-linecap="round" />
+                        <circle cx="168" cy="8" r="3" fill="#40ca78" />
+                        <path d="M40 96V38h100v58M40 48h100M40 61h100M40 74h100M40 87h100" fill="none" stroke="var(--line)" />
+                        <path d="M46 54h22m-22 13h22m-22 13h22m-22 13h22" stroke="var(--muted)" stroke-width="4" stroke-linecap="round" />
+                      </svg>
+                    {/each}
+                  </span>
+                  <span class="theme-label">{theme.label}</span>
+                </label>
+              {/each}
+            </div>
+          </fieldset>
+        </section>
+        <section id="mail-delivery" class="card">
+          <h2>Mail Delivery</h2>
+          <p class="hint">
+            Configure how and when your held emails are delivered to you. If you
+            choose a time that has already passed today, held mail is sent right
+            away.
+          </p>
+          <form
+            onsubmit={(e) => {
+              e.preventDefault();
+              saveDeliverySettings();
+            }}
           >
-        </div>
-        <p class="hint">
-          {#if subscription?.isAdminBypass && subscription.status === "none"}
-            Full access is enabled for your admin account.
-          {:else if subscription?.status === "trialing"}
-            {formatIntervalLabel(subscription.interval)} plan &middot; Free trial ends
-            {formatBillingDate(
-              subscription.trialEnd ?? subscription.currentPeriodEnd,
-            )}.
-          {:else if subscription?.status === "active"}
-            {formatIntervalLabel(subscription.interval)} plan &middot;
-            {subscription.cancelAtPeriodEnd
-              ? `Cancels on ${formatBillingDate(subscription.currentPeriodEnd)}.`
-              : `Renews on ${formatBillingDate(subscription.currentPeriodEnd)}.`}
-          {:else if subscription?.status === "past_due" || subscription?.status === "unpaid"}
-            Payment failed. Update your payment method to restore access.
-          {:else if subscription?.status === "canceled"}
-            Your subscription has ended. Resubscribe anytime to restore access.
-          {:else}
-            Choose a monthly or yearly plan to activate your Hold My Mail inbox.
-          {/if}
-        </p>
-        <div class="billing-actions">
-          {#if subscription?.hasCustomer}
-            <button
-              type="button"
-              class="btn btn-black"
-              onclick={openBillingPortal}
-              disabled={openingPortal}
-            >
-              {openingPortal ? "Opening…" : "Manage Billing"}
-            </button>
-          {/if}
-          {#if !subscription?.hasAccess || subscription?.status === "canceled"}
-            <a href="/billing" class="btn btn-accent">Choose a Plan</a>
-          {:else if !subscription?.hasCustomer && !subscription?.isAdminBypass}
-            <a href="/billing" class="btn btn-white">View Plans</a>
-          {/if}
-        </div>
-      </section>
-
-      <hr />
-
-      <section id="appearance" class="card">
-        <h2>Appearance</h2>
-        <label>
-          <span>Theme</span>
-          <select
-            value={data.user?.theme ?? "system"}
-            disabled={savingTheme}
-            onchange={(event) => saveTheme(event.currentTarget)}
-          >
-            <option value="system">Use device setting</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
-        </label>
-      </section>
-
-      <hr />
-
-      <!-- Shareable Links Section -->
-      <section id="shareable-links" class="card">
-        <h2>Shareable Links</h2>
-        <p class="hint">
-          Make your saved links viewable by anyone with the link. You can hide
-          individual links from your feed on the Links page.
-        </p>
-        <label class="toggle">
-          <input
-            type="checkbox"
-            checked={linksPublic}
-            disabled={savingSharing}
-            onchange={(e) => saveSharing("linksPublic", e.currentTarget)}
-          />
-          <span>Make my links feed public</span>
-        </label>
-        <label class="toggle">
-          <input
-            type="checkbox"
-            checked={newLinksPublic}
-            disabled={savingSharing}
-            onchange={(e) => saveSharing("newLinksPublic", e.currentTarget)}
-          />
-          <span>Include new links in my public feed by default</span>
-        </label>
-        {#if linksPublic}
-          <div class="share-url">
-            <a href={feedPath} target="_blank" rel="noopener noreferrer"
-              >{feedUrl}</a
-            >
-            <button type="button" class="btn btn-white" onclick={copyFeedUrl}>
-              {copied ? "Copied" : "Copy link"}
-            </button>
-          </div>
-        {/if}
-      </section>
-
-      <hr />
-
-      <!-- Email Section -->
-      <section id="email-address" class="card">
-        <h2>Email Address</h2>
-        <form
-          onsubmit={(e) => {
-            e.preventDefault();
-            updateEmail();
-          }}
-        >
-          <label>
-            <span>Email</span>
-            <input type="email" bind:value={email} required />
-          </label>
-          <button type="submit" class="btn btn-black" disabled={saving}>
-            {saving ? "Saving…" : "Update Email"}
-          </button>
-        </form>
-      </section>
-
-      <hr />
-
-      <!-- Password Section -->
-      <section id="change-password" class="card">
-        <h2>Change Password</h2>
-        <form
-          onsubmit={(e) => {
-            e.preventDefault();
-            changePassword();
-          }}
-        >
-          <label>
-            <span>Current Password</span>
-            <input type="password" bind:value={currentPassword} required />
-          </label>
-          <label>
-            <span>New Password</span>
-            <input
-              type="password"
-              bind:value={newPassword}
-              minlength="8"
-              required
-            />
-          </label>
-          <button type="submit" class="btn btn-black" disabled={changingPassword}>
-            {changingPassword ? "Updating…" : "Change Password"}
-          </button>
-        </form>
-      </section>
-
-      <hr />
-
-      <!-- Delivery Settings Section -->
-      <section id="mail-delivery" class="card">
-        <h2>Mail Delivery</h2>
-        <p class="hint">
-          Configure how and when your held emails are delivered to you. If you
-          choose a time that has already passed today, held mail is sent right
-          away.
-        </p>
-        <form
-          onsubmit={(e) => {
-            e.preventDefault();
-            saveDeliverySettings();
-          }}
-        >
-          <label>
-            <span>Delivery Email</span>
-            <input
-              type="email"
-              bind:value={deliveryEmail}
-              placeholder="Where to send digests (defaults to account email)"
-            />
-          </label>
-          <label>
-            <span>Digest Frequency</span>
-            <select bind:value={digestFrequency}>
-              <option value="none">None (manual only)</option>
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-            </select>
-          </label>
-          {#if digestFrequency === "weekly"}
             <label>
-              <span>Day of Week</span>
-              <select bind:value={digestDay}>
-                <option value="monday">Monday</option>
-                <option value="tuesday">Tuesday</option>
-                <option value="wednesday">Wednesday</option>
-                <option value="thursday">Thursday</option>
-                <option value="friday">Friday</option>
-                <option value="saturday">Saturday</option>
-                <option value="sunday">Sunday</option>
+              <span>Delivery Email</span>
+              <input
+                type="email"
+                bind:value={deliveryEmail}
+                placeholder="Where to send digests (defaults to account email)"
+              />
+            </label>
+            <label>
+              <span>Digest Frequency</span>
+              <select bind:value={digestFrequency}>
+                <option value="none">None (manual only)</option>
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly</option>
               </select>
             </label>
-          {/if}
-          {#if digestFrequency !== "none"}
+            {#if digestFrequency === "weekly"}
+              <label>
+                <span>Day of Week</span>
+                <select bind:value={digestDay}>
+                  <option value="monday">Monday</option>
+                  <option value="tuesday">Tuesday</option>
+                  <option value="wednesday">Wednesday</option>
+                  <option value="thursday">Thursday</option>
+                  <option value="friday">Friday</option>
+                  <option value="saturday">Saturday</option>
+                  <option value="sunday">Sunday</option>
+                </select>
+              </label>
+            {/if}
+            {#if digestFrequency !== "none"}
+              <label>
+                <span>Delivery Time</span>
+                <input type="time" bind:value={digestTime} />
+              </label>
+            {/if}
             <label>
-              <span>Delivery Time</span>
-              <input type="time" bind:value={digestTime} />
+              <span>Timezone</span>
+              <select bind:value={timezone}>
+                {#each Intl.supportedValuesOf("timeZone") as tz}
+                  <option value={tz}>{tz.replace(/_/g, " ")}</option>
+                {/each}
+              </select>
+              <span class="field-hint">Used for scheduling delivery times</span>
             </label>
-          {/if}
-          <label>
-            <span>Timezone</span>
-            <select bind:value={timezone}>
-              {#each Intl.supportedValuesOf("timeZone") as tz}
-                <option value={tz}>{tz.replace(/_/g, " ")}</option>
-              {/each}
-            </select>
-            <span class="field-hint">Used for scheduling delivery times</span>
+            <button type="submit" class="btn btn-black" disabled={savingDelivery}>
+              {savingDelivery ? "Saving…" : "Save Delivery Settings"}
+            </button>
+          </form>
+        </section>
+        <section id="shareable-links" class="card">
+          <h2>Shareable Links</h2>
+          <p class="hint">
+            Make your saved links viewable by anyone with the link. You can hide
+            individual links from your feed on the Links page.
+          </p>
+          <label class="toggle">
+            <input
+              type="checkbox"
+              checked={linksPublic}
+              disabled={savingSharing}
+              onchange={(e) => saveSharing("linksPublic", e.currentTarget)}
+            />
+            <span>Make my links feed public</span>
           </label>
-          <button type="submit" class="btn btn-black" disabled={savingDelivery}>
-            {savingDelivery ? "Saving…" : "Save Delivery Settings"}
+          <label class="toggle">
+            <input
+              type="checkbox"
+              checked={newLinksPublic}
+              disabled={savingSharing}
+              onchange={(e) => saveSharing("newLinksPublic", e.currentTarget)}
+            />
+            <span>Include new links in my public feed by default</span>
+          </label>
+          {#if linksPublic}
+            <div class="share-url">
+              <a href={feedPath} target="_blank" rel="noopener noreferrer"
+                >{feedUrl}</a
+              >
+              <button type="button" class="btn btn-white" onclick={copyFeedUrl}>
+                {copied ? "Copied" : "Copy link"}
+              </button>
+            </div>
+          {/if}
+        </section>
+        <section id="email-address" class="card">
+          <h2>Email Address</h2>
+          <form
+            onsubmit={(e) => {
+              e.preventDefault();
+              updateEmail();
+            }}
+          >
+            <label>
+              <span>Email</span>
+              <input type="email" bind:value={email} required />
+            </label>
+            <button type="submit" class="btn btn-black" disabled={saving}>
+              {saving ? "Saving…" : "Update Email"}
+            </button>
+          </form>
+        </section>
+        <section id="change-password" class="card">
+          <h2>Change Password</h2>
+          <form
+            onsubmit={(e) => {
+              e.preventDefault();
+              changePassword();
+            }}
+          >
+            <label>
+              <span>Current Password</span>
+              <input type="password" bind:value={currentPassword} required />
+            </label>
+            <label>
+              <span>New Password</span>
+              <input
+                type="password"
+                bind:value={newPassword}
+                minlength="8"
+                required
+              />
+            </label>
+            <button type="submit" class="btn btn-black" disabled={changingPassword}>
+              {changingPassword ? "Updating…" : "Change Password"}
+            </button>
+          </form>
+        </section>
+        <section id="subscription" class="card">
+          <div class="card-head">
+            <h2>Subscription</h2>
+            <span class="sub-badge tone-{subscriptionBadge.tone}"
+              >{subscriptionBadge.label}</span
+            >
+          </div>
+          <p class="hint">
+            {#if subscription?.isAdminBypass && subscription.status === "none"}
+              Full access is enabled for your admin account.
+            {:else if subscription?.status === "trialing"}
+              {formatIntervalLabel(subscription.interval)} plan &middot; Free trial ends
+              {formatBillingDate(
+                subscription.trialEnd ?? subscription.currentPeriodEnd,
+              )}.
+            {:else if subscription?.status === "active"}
+              {formatIntervalLabel(subscription.interval)} plan &middot;
+              {subscription.cancelAtPeriodEnd
+                ? `Cancels on ${formatBillingDate(subscription.currentPeriodEnd)}.`
+                : `Renews on ${formatBillingDate(subscription.currentPeriodEnd)}.`}
+            {:else if subscription?.status === "past_due" || subscription?.status === "unpaid"}
+              Payment failed. Update your payment method to restore access.
+            {:else if subscription?.status === "canceled"}
+              Your subscription has ended. Resubscribe anytime to restore access.
+            {:else}
+              Choose a monthly or yearly plan to activate your Hold My Mail inbox.
+            {/if}
+          </p>
+          <div class="billing-actions">
+            {#if subscription?.hasCustomer}
+              <button
+                type="button"
+                class="btn btn-black"
+                onclick={openBillingPortal}
+                disabled={openingPortal}
+              >
+                {openingPortal ? "Opening…" : "Manage Billing"}
+              </button>
+            {/if}
+            {#if !subscription?.hasAccess || subscription?.status === "canceled"}
+              <a href="/billing" class="btn btn-accent">Choose a Plan</a>
+            {:else if !subscription?.hasCustomer && !subscription?.isAdminBypass}
+              <a href="/billing" class="btn btn-white">View Plans</a>
+            {/if}
+          </div>
+        </section>
+        <section id="danger-zone" class="card danger-zone">
+          <h2>Delete account</h2>
+          <p>Permanently delete your account and all associated data.</p>
+          <button
+            class="btn btn-accent"
+            onclick={deleteAccount}
+            disabled={deletingAccount}
+          >
+            {deletingAccount ? "Deleting…" : "Delete Account"}
           </button>
-        </form>
-      </section>
-
-      <hr />
-
-      <!-- Account Info -->
-      <section id="account-info" class="card">
-        <h2>Account Info</h2>
-        <dl class="info-grid">
-          <dt>Username</dt>
-          <dd>{username || "—"}</dd>
-          <dt>Mail Address</dt>
-          <dd>{username || "user"}@inbox.holdmymail.app</dd>
-          <dt>Member Since</dt>
-          <dd>
-            {createdAt
-              ? new Date(createdAt).toLocaleDateString("en-US", {
-                  month: "long",
-                  day: "numeric",
-                  year: "numeric",
-                })
-              : "—"}
-          </dd>
-        </dl>
-      </section>
-
-      <hr />
-
-      <!-- Danger Zone -->
-      <section id="danger-zone" class="card danger-zone">
-        <h2>Danger Zone</h2>
-        <p>Permanently delete your account and all associated data.</p>
-        <button
-          class="btn btn-accent"
-          onclick={deleteAccount}
-          disabled={deletingAccount}
-        >
-          {deletingAccount ? "Deleting…" : "Delete Account"}
-        </button>
-      </section>
+        </section>
     </div>
   </div>
 </div>
@@ -573,46 +629,88 @@
     max-width: 1000px;
   }
 
+  .theme-picker { min-width: 0; padding: 0; margin: 0; border: 0; }
+  .theme-picker legend { padding: 0; margin-bottom: .7rem; font-weight: 550; }
+  .theme-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.4rem, 1vw, .85rem); }
+  label.theme-card { position: relative; display: block; overflow: hidden; border: 1px solid #aaaab055; border-radius: 6px; background: #fafafa; color: #171719; cursor: pointer; }
+  .theme-card[data-preview="dark"] { background: #0d0d10; color: white; }
+  .theme-card[data-preview="system"] { background: linear-gradient(90deg, #0d0d10 50%, #fafafa 50%); color: white; }
+  .theme-card:has(:checked) { outline: 2px solid #387aff; }
+  .theme-card:has(:focus-visible) { outline: 3px solid #387aff; outline-offset: 3px; }
+  .theme-card input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .preview { position: relative; display: block; aspect-ratio: 180 / 96; border-bottom: 1px solid #aaaab055; }
+  .preview svg { --chrome: #f0f0f2; --text: #26262a; --line: #dedee2; --muted: #a0a0aa; position: absolute; inset: 0; width: 100%; height: 100%; background: #fafafa; }
+  .preview svg.night { --chrome: #202024; --text: #e7e7ea; --line: #303036; --muted: #51515a; background: #0d0d10; }
+  .preview svg + svg { clip-path: inset(0 0 0 50%); }
+  .theme-card .theme-label { display: block; padding: .4rem clamp(.3rem, 1vw, .7rem); color: inherit; font-weight: 500; }
+
   .settings-layout {
+    --anchor-offset: 5rem;
     display: grid;
-    grid-template-columns: 12rem minmax(0, 1fr);
+    grid-template-columns: minmax(13rem, 16rem) minmax(0, 1fr);
     gap: 2rem;
     align-items: start;
   }
 
-  nav {
+  nav, .nav-group {
     display: grid;
-    position: sticky;
-    top: 5rem;
-    gap: 0.25rem;
+    gap: 0.2rem;
   }
 
+  .identity, nav a {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.55rem 0.75rem;
+  }
+
+  .identity div { min-width: 0; overflow-wrap: anywhere; }
+  .identity div span { display: block; color: var(--ink-muted); font-size: var(--fs-sm); }
+  .profile-avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
+    overflow: hidden;
+    border-radius: var(--br-md);
+    background: var(--surface-subtle);
+  }
+  .profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .nav-group h2 {
+    margin: 1rem 0 0.3rem;
+    padding-inline: 0.75rem;
+    font-size: var(--fs-sm);
+    color: var(--ink-subtle);
+  }
   nav a {
-    padding: 0.5rem 0.75rem;
-    border-radius: var(--br-sm);
-    color: var(--ink);
+    position: relative;
+    border-radius: var(--br-md);
+    color: var(--ink-muted);
     text-decoration: none;
   }
-
-  nav a:hover, nav a:focus-visible {
-    background: var(--surface);
-    text-decoration: underline;
+  nav a svg { width: 1.1rem; height: 1.1rem; flex: none; }
+  nav a:hover, nav a:focus-visible { background: var(--surface-subtle); }
+  nav a[aria-current] {
+    color: #fff;
+    background: #000;
+    border: 0;
+    font-weight: 700;
   }
 
-  section[id] {
-    scroll-margin-top: 5rem;
+  @media (min-width: 701px) {
+    nav {
+      position: sticky;
+      top: var(--anchor-offset);
+      max-height: calc(100dvh - var(--anchor-offset));
+      overflow-y: auto;
+    }
   }
 
   @media (max-width: 700px) {
-    .settings-layout {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 1rem;
-    }
-
-    nav {
-      position: static;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+    .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+    nav { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+    .identity { grid-column: 1 / -1; }
   }
 
   h1 {
@@ -632,23 +730,15 @@
     font-size: var(--fs-sm);
   }
 
-  .toast.success {
-    border: 1px solid #b7e4c7;
-    background: #edf9f1;
-    color: #166534;
-  }
-
   .toast.error {
     border: 1px solid var(--accent-border);
     background: var(--accent-tint);
     color: var(--accent);
   }
 
-  .settings-content > hr {
-    margin: 0.75rem 0;
-    border: 0;
-    border-top: 1px solid var(--border-hairline);
-  }
+  .settings-content { display: grid; gap: 1.5rem; min-width: 0; }
+  .settings-content section { scroll-margin-top: var(--anchor-offset); }
+  .settings-content section:last-child { min-height: calc(100dvh - var(--anchor-offset)); }
 
   .card {
     border-radius: var(--br-lg);
@@ -783,7 +873,7 @@
   label.toggle input {
     width: 1.05rem;
     height: 1.05rem;
-    accent-color: var(--accent);
+    accent-color: var(--accent-fill);
   }
 
   .share-url {

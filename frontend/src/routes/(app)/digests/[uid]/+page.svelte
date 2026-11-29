@@ -5,7 +5,7 @@
   import { refreshUnread } from "$lib/stores/inbox";
   import { emailApi, type DigestDetail } from "$lib/api";
   import { getCachedEmail, prefetchEmail, updateCachedEmail } from "$lib/stores/emailCache";
-  import Logo from "$lib/components/Logo.svelte";
+  import Logo from "$lib/components/StampLogo.svelte";
   import SEO from "$lib/components/SEO.svelte";
   import Modal from "$lib/components/Modal.svelte";
   import InboxUID from "../../inbox/[uid]/+page.svelte";
@@ -226,7 +226,7 @@
     color: #fff;
   }
   .digest-logo :global(svg) {
-    width: 7rem;
+    width: 8rem;
     height: auto;
   }
   h1 {
