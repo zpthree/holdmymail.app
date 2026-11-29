@@ -283,6 +283,9 @@ export const emailApi = {
       token,
     }),
 
+  markUnread: (id: string, token: string) =>
+    api<{ _id: string; read: false }>(`/email/${id}/unread`, { method: "PATCH", token }),
+
   schedule: (emailIds: string[], scheduledFor: string, token: string) =>
     api<{ scheduled: number }>("/email/schedule", {
       method: "POST",
@@ -487,6 +490,14 @@ export interface Digest {
   _creationTime: number;
 }
 
+export interface DigestDetail extends Digest {
+  emailGroups: {
+    tag: string | null;
+    emails: { id: string; subject: string; sender: string; date?: string; read: boolean | null }[];
+  }[];
+  links: { url: string; title: string; source: string; date?: string; followed?: boolean; ogImage?: string }[];
+}
+
 // Digest API
 export const digestApi = {
   list: (token: string, fetch?: typeof globalThis.fetch) =>
@@ -504,7 +515,7 @@ export const digestApi = {
     ),
 
   get: (id: string, token: string, fetch?: typeof globalThis.fetch) =>
-    api<Digest>(`/digest/${id}`, { token, fetch }),
+    api<DigestDetail>(`/digest/${id}?view=grouped-items`, { token, fetch }),
 };
 
 export interface ReplaySummary {

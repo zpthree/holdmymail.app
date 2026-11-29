@@ -5,6 +5,7 @@
   --ink-muted: light-dark(#525252, #c2c2c6);
   --ink-subtle: light-dark(#737373, #a5a5ab);
   --surface: light-dark(#ffffff, #19191b);
+  --warm-gray: #f5f5f2;
   --surface-subtle: light-dark(#f7f7f7, #232326);
   --border-hairline: light-dark(#e5e5e5, #38383c);
   --border-strong: light-dark(#cfcfcf, #58585f);

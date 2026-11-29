@@ -18,6 +18,10 @@
   // If already logged in, mint a separate token for the extension
   onMount(async () => {
     if (!browser) return;
+    if (new URLSearchParams(location.hash.slice(1)).has("hmm_token")) {
+      success = true;
+      return;
+    }
 
     const token = readCookie(AUTH_TOKEN_COOKIE);
     const userId = readCookie(AUTH_USER_ID_COOKIE);
@@ -38,6 +42,12 @@
     success = true;
     // Put the token in the URL — the extension's background worker detects this
     const url = new URL(window.location.href);
+    if (url.searchParams.has("state")) {
+      url.hash = new URLSearchParams({ hmm_token: token, hmm_user: userId }).toString();
+      window.location.replace(url.href);
+      return;
+    }
+    // Installed versions through 1.0.11 read the original query callback.
     url.searchParams.set("hmm_token", token);
     url.searchParams.set("hmm_user", userId);
     // Use assign so the browser actually navigates (triggers chrome.tabs.onUpdated)

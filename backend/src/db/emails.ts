@@ -132,6 +132,19 @@ export async function markRead(id: string, userId: string) {
   return true;
 }
 
+export async function markUnread(id: string, userId: string) {
+  const oid = toId(id);
+  if (!oid) return false;
+  const result = await emails().updateOne({ _id: oid, userId }, { $set: { read: false } });
+  return result.matchedCount > 0;
+}
+
+export async function getReadStates(ids: string[], userId: string) {
+  const oids = ids.map(toId).filter((id) => id !== null);
+  const docs = await emails().find({ _id: { $in: oids }, userId }, { projection: { read: 1 } }).toArray();
+  return new Map(docs.map(doc => [doc._id.toString(), Boolean(doc.read)]));
+}
+
 export async function getDueEmails() {
   const now = Date.now();
   const docs = await emails()

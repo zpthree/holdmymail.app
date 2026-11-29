@@ -126,24 +126,44 @@ async function updateActiveTabsBadges() {
 
 // ── Event listeners ──
 
+const AUTH_CALLBACK = new URL("/auth/extension-callback", APP_BASE);
+
+async function startSignIn() {
+  const state = crypto.randomUUID();
+  // Register the tab before navigating so even an immediate redirect is bound.
+  const tab = await chrome.tabs.create({ url: "about:blank", active: false });
+  try {
+    await chrome.storage.session.set({
+      pendingSignIn: { tabId: tab.id, state, expires: Date.now() + 15 * 60_000 },
+    });
+    const url = new URL(AUTH_CALLBACK);
+    url.searchParams.set("state", state);
+    await chrome.tabs.update(tab.id, { url: url.href, active: true });
+  } catch (error) {
+    await chrome.tabs.remove(tab.id).catch(() => {});
+    throw error;
+  }
+}
+
+async function finishSignIn(tabId, url) {
+  const { pendingSignIn } = await chrome.storage.session.get("pendingSignIn");
+  if (pendingSignIn?.tabId !== tabId || pendingSignIn.expires <= Date.now() ||
+      pendingSignIn.state !== url.searchParams.get("state")) return;
+  const result = new URLSearchParams(url.hash.slice(1));
+  const token = result.get("hmm_token");
+  const userId = result.get("hmm_user");
+  if (!token || !userId) return;
+  await chrome.storage.session.remove("pendingSignIn");
+  await chrome.storage.local.set({ token, userId });
+  await chrome.tabs.remove(tabId).catch(() => {});
+}
+
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (changeInfo.url) {
-    try {
-      const url = new URL(changeInfo.url);
-
-      // Look for the token params that the extension-callback page sets
-      const token = url.searchParams.get("hmm_token");
-      const userId = url.searchParams.get("hmm_user");
-
-      if (token && userId) {
-        // Store the auth credentials and close the auth tab
-        setAuth(token, userId).then(() => {
-          chrome.tabs.remove(tabId).catch(() => {});
-        });
-        return;
-      }
-    } catch {
-      // URL not parseable — ignore
+    const url = new URL(changeInfo.url);
+    if (url.origin === AUTH_CALLBACK.origin && url.pathname === AUTH_CALLBACK.pathname) {
+      if (url.hash) finishSignIn(tabId, url).catch(() => {});
+      return;
     }
 
     chrome.tabs.sendMessage(tabId, {type: "REFRESH_PINS"}).catch(() => {});
@@ -249,6 +269,12 @@ async function resumePinSave(tab, viewport) {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || typeof message !== "object") return;
+
+  if (message.type === "START_SIGN_IN") {
+    if (sender.url?.split("?")[0] !== chrome.runtime.getURL("popup.html")) return;
+    startSignIn().then(() => sendResponse(true), () => sendResponse(false));
+    return true;
+  }
 
   if (message.type === "CAPTURE_PIN") {
     if (sender.frameId !== 0 || !sender.tab || !isCheckableUrl(sender.url)) return;

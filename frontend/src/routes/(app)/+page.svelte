@@ -243,7 +243,7 @@
           <span class="pillar-num">01</span>
           <h3>Create your Hold My Mail address</h3>
           <p>
-            Claim your personal <code>@inbox.holdmymail.app</code> address and choose
+            Claim your personal <mark>@inbox.holdmymail.app</mark> address and choose
             the inbox where you want your digests delivered.
           </p>
         </div>
@@ -751,7 +751,7 @@
 
   /* How it works banner */
   .info-banner {
-    background: #f7f7f7;
+    background: var(--warm-gray);
     padding-block: clamp(3rem, 5.5vw, 4.5rem);
     color: var(--on-accent);
   }
@@ -801,18 +801,6 @@
     color: rgba(20, 20, 20, 0.88);
     font-size: 0.95rem;
     line-height: 1.6;
-  }
-
-  .pillar code {
-    border-radius: 3px;
-    background: rgba(20, 20, 20, 0.16);
-    padding: 0.08rem 0.35rem;
-    font-family:
-      "Inter",
-      -apple-system,
-      BlinkMacSystemFont,
-      "Segoe UI",
-      sans-serif;
   }
 
   .pillar a {

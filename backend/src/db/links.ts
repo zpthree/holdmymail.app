@@ -89,6 +89,16 @@ export async function findByUserAndUrl(userId: string, url: string) {
   return serialize(doc);
 }
 
+export async function getPreviewImages(userId: string, urls: string[], publicOnly: boolean) {
+  const docs = await links().find({
+    userId,
+    url: { $in: [...new Set(urls.flatMap(getUrlMatchCandidates))] },
+    ogImage: { $regex: /^https?:\/\//i },
+    ...buildFilter({ publicOnly }),
+  }, { projection: { url: 1, ogImage: 1 } }).toArray();
+  return new Map(docs.map(doc => [normalizeUrl(doc.url), doc.ogImage]));
+}
+
 export async function listUrlsByUser(userId: string): Promise<string[]> {
   const docs = await links()
     .find({ userId }, { projection: { url: 1, _id: 0 } })

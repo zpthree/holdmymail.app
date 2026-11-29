@@ -16,36 +16,11 @@ A Chrome extension for quickly saving links to your Hold My Mail account.
 
 ## How Authentication Works
 
-The extension doesn't have its own login form. Instead it opens the real Hold My Mail web app and piggybacks on its auth:
+The popup asks the service worker to open the Hold My Mail callback in a new tab. The worker records the tab ID, a random state value and a 15-minute expiry in session storage. After sign-in, the frontend returns the account ID and token in the URL fragment. The worker accepts the result only on the expected origin, path and tab with matching state, consumes the pending request, stores the credentials locally and closes the tab.
 
-1. User clicks **"Sign in with Hold My Mail"** in the popup
-2. `popup.js` opens a new tab to `/auth/extension-callback` on the frontend
-3. The popup closes immediately — the **background service worker** takes over
-4. In the new tab, the SvelteKit callback page checks `localStorage`:
-   - **Already logged in?** → Grabs the existing `token` and `userId` from `localStorage`, appends them as `?hmm_token=...&hmm_user=...` query params, and navigates to that URL
-   - **Not logged in?** → Shows a login form. After successful login, does the same redirect with the token in the URL
-5. `background.js` listens to `chrome.tabs.onUpdated` for any tab URL containing `hmm_token` and `hmm_user` params
-6. When detected, it saves the credentials to `chrome.storage.local` and **auto-closes the tab**
-7. Next time the user opens the popup, `popup.js` reads from `chrome.storage.local` and shows the save-link view
+## Saving links
 
-Tokens last 30 days.
-
-## How Saving Links Works
-
-1. User clicks the extension icon on any page
-2. `popup.js` runs — checks `chrome.storage.local` for a token
-3. If authenticated, it shows the save form pre-filled with the current tab's **URL** and **title** (via `chrome.tabs.query`)
-4. User optionally adds a description and comma-separated tags
-5. On submit, `popup.js` sends a `POST /link` request to the backend API with a `Bearer` token
-6. The backend validates the token, creates the link in Convex, and returns the saved link
-7. The popup shows a success banner
-
-## Permissions
-
-- **`activeTab`** — read the current tab's URL and title to pre-fill the form
-- **`storage`** — persist the auth token in `chrome.storage.local` across sessions
-- **`tabs`** — open the auth tab and watch for the callback URL
-- **`host_permissions`** — allows `fetch` to the backend API without CORS issues
+Open the popup to edit the URL, title, tags and description. The visibility control sets whether the link appears in the public feed. Adding a marking captures the entire visible tab and previews the screenshot before upload. Save Link submits the form to the Hold My Mail API. A content script restores saved markings when the page is revisited.
 
 ## Development
 
@@ -58,11 +33,8 @@ To regenerate icons: `node generate-icons.js`
 
 ### Configuration
 
-The API and frontend URLs are set at the top of `popup.js`:
+[shared.js](shared.js) defines the API and frontend URLs in `API_BASE` and `APP_BASE`. If you change the API origin, also update `host_permissions` in [manifest.json](manifest.json).
 
-```js
-const API_BASE = "https://3000--main--holdmymail--zach.redtail.codes";
-const APP_BASE = "https://5173--main--holdmymail--zach.redtail.codes";
-```
+## License
 
-Update these when deploying to production.
+This extension is licensed under the [MIT License](LICENSE).

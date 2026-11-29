@@ -1,5 +1,5 @@
 import { emails, users, senders, tags, links, digests } from "../db";
-import { buildDigestHtml, type DigestLink } from "../emails/digest";
+import { buildDigestHtml, buildDigestSummaryHtml, type DigestLink } from "../emails/digest";
 import { hasActiveSubscription } from "../billing/subscription";
 
 let digestQueue: Promise<unknown> = Promise.resolve();
@@ -71,6 +71,7 @@ async function deliverDueEmailsInner(): Promise<{
     const digestEmails = userEmails.map((e) => ({
       _id: e._id,
       subject: e.subject,
+      read: Boolean(e.read),
       fromName: e.fromName,
       fromEmail: e.fromEmail,
       date: e.date,
@@ -86,6 +87,7 @@ async function deliverDueEmailsInner(): Promise<{
       url: l.url,
       title: l.title,
       ogTitle: l.ogTitle,
+      ogImage: l.ogImage,
       ogSiteName: l.ogSiteName,
       favicon: l.favicon,
       createdAt: l._creationTime,
@@ -108,6 +110,7 @@ async function deliverDueEmailsInner(): Promise<{
           url: link.url,
           title: link.title,
           ogTitle: link.ogTitle,
+          ogImage: link.ogImage,
           sharedBy: owner.username,
           createdAt: link._creationTime,
         });
@@ -136,9 +139,9 @@ async function deliverDueEmailsInner(): Promise<{
       throw new Error("Failed to create digest record");
     }
 
-    const html = buildDigestHtml(
+    const digestHtml = buildDigestHtml(
       digestEmails,
-      new Date(),
+      new Date(sentAt),
       digest._id,
       freq,
       digestLinks,
@@ -156,7 +159,16 @@ async function deliverDueEmailsInner(): Promise<{
         From: "Hold My Mail <digest@holdmymail.app>",
         To: to,
         Subject: subject,
-        HtmlBody: html,
+        HtmlBody: buildDigestSummaryHtml({
+          date: new Date(sentAt),
+          frequency: freq,
+          digestId: digest._id,
+          emails: digestEmails,
+          savedLinkCount: digestLinks.length,
+          followedLinkCount: followedLinks.length,
+          username: user.username,
+          linksPublic: user.linksPublic,
+        }),
         MessageStream: "outbound",
       }),
     });
@@ -166,7 +178,7 @@ async function deliverDueEmailsInner(): Promise<{
       throw new Error(`Postmark send failed (${postmarkRes.status}): ${body}`);
     }
 
-    await digests.updateHtmlBody(digest._id, html);
+    await digests.updateHtmlBody(digest._id, digestHtml);
     await emails.markEmailsDelivered(userEmails.map((e) => e._id));
     totalDelivered += userEmails.length;
   }

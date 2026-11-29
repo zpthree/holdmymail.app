@@ -23,6 +23,7 @@ export interface DigestLink {
   url: string;
   title?: string;
   ogTitle?: string;
+  ogImage?: string;
   ogSiteName?: string;
   sharedBy?: string;
   favicon?: string;
@@ -104,7 +105,7 @@ function renderLinkRow(link: DigestLink): string {
   return `
       <tr>
         <td style="padding: 0 0 20px 0;">
-          <a href="${escapeHtml(link.url)}" style="display: block; margin: 0 0 4px 0; font-size: 16px; font-weight: 600; color: #141414; line-height: 1.3; text-decoration: none;">
+          <a href="${escapeHtml(link.url)}"${link.ogImage ? ` data-og-image="${escapeHtml(link.ogImage)}"` : ""} style="display: block; margin: 0 0 4px 0; font-size: 16px; font-weight: 600; color: #141414; line-height: 1.3; text-decoration: none;">
             ${link.favicon ? `<img src="${escapeHtml(link.favicon)}" width="16" height="16" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="vertical-align: middle; margin-right: 6px; border-radius: 2px;" alt="" />` : ""}${escapeHtml(displayTitle)}
           </a>
           ${source ? `<p class="label" style="margin: 0 0 2px 0; font-size: 12px; color: #525252;">${escapeHtml(source)}</p>` : ""}
@@ -166,14 +167,7 @@ function capitalizeFirst(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-export function buildDigestHtml(
-  emails: DigestEmail[],
-  date: Date,
-  digestId: string,
-  frequency?: string,
-  links?: DigestLink[],
-  followedLinks: DigestLink[] = [],
-): string {
+function digestHeading(date: Date, frequency?: string) {
   const formattedDate = date.toLocaleDateString("en-US", {
     weekday: "long",
     year: "numeric",
@@ -183,10 +177,84 @@ export function buildDigestHtml(
 
   const freqLabel =
     frequency && frequency !== "none" ? `${capitalizeFirst(frequency)} ` : "";
+  return { formattedDate, title: `Your ${freqLabel}Hold My Mail Digest` };
+}
+
+export function buildDigestSummaryHtml(options: {
+  date: Date;
+  frequency?: string;
+  digestId: string;
+  emails: { _id: string; subject: string; read?: boolean }[];
+  savedLinkCount: number;
+  followedLinkCount: number;
+  username: string;
+  linksPublic?: boolean;
+}): string {
+  const { date, frequency, digestId, emails, savedLinkCount, followedLinkCount, username, linksPublic } = options;
+  const { formattedDate, title } = digestHeading(date, frequency);
+  const emailCount = emails.length;
+  const linkCount = savedLinkCount + followedLinkCount;
+  const account = encodeURIComponent(username);
+  const preferencesUrl = appUrl(`/user/${account}#mail-delivery`);
+  const feedPath = linksPublic ? `/feed/${account}` : "/links";
+  return emailLayout(title, `
+    <tr><td style="padding:24px;color:#141414;">
+      <p style="margin:0 0 12px;font-size:14px;color:#525252;">${escapeHtml(formattedDate)}</p>
+      <h1 style="margin:0;font-size:28px;line-height:1.2;">${escapeHtml(title)}</h1>
+      <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="margin:22px 0;background:#f7f7f7;border-radius:8px;">
+        <tr>
+          <td width="50%" style="padding:16px;border-right:1px solid #e5e5e5;">
+            <strong style="font-size:32px;line-height:1.15;">${emailCount}</strong><br>
+            <span style="font-size:14px;color:#525252;">Email${emailCount === 1 ? "" : "s"}</span>
+          </td>
+          <td width="50%" style="padding:16px;">
+            <strong style="font-size:32px;line-height:1.15;">${linkCount}</strong><br>
+            <span style="font-size:14px;color:#525252;">Link${linkCount === 1 ? "" : "s"}</span>
+          </td>
+        </tr>
+      </table>
+      ${followedLinkCount ? `<p style="margin:0 0 22px;font-size:14px;color:#525252;">${savedLinkCount} saved by you &middot; ${followedLinkCount} from feeds you follow</p>` : ""}
+      <table cellpadding="0" cellspacing="0" role="presentation">
+        <tr><td bgcolor="#141414" style="background-color:#141414;border-radius:6px;mso-padding-alt:11px 18px;">
+          <a href="${escapeHtml(appUrl(`/digests/${encodeURIComponent(digestId)}`))}" style="display:block;padding:11px 18px;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;">
+            <span style="color:#ffffff;">View digest</span>
+          </a>
+        </td></tr>
+      </table>
+      <table width="100%" cellpadding="0" cellspacing="0" role="presentation">
+        ${emails.map(email => {
+          const action = email.read ? "Mark as unread" : "Mark as read";
+          const subject = escapeHtml(email.subject || "(No subject)");
+          const href = appUrl(`/digests/${encodeURIComponent(digestId)}#email-${encodeURIComponent(email._id)}`);
+          return `<tr>
+            <td style="padding:16px 12px 0 0;"><strong>${email.read ? `<s>${subject}</s>` : subject}</strong></td>
+            <td width="22" align="right" style="padding-top:16px;">
+              <a href="${escapeHtml(href)}" aria-label="${action}: ${subject}" title="${action}" style="display:inline-block;width:20px;line-height:20px;border:1px solid #dedede;border-radius:4px;text-align:center;text-decoration:none;color:#666;font-size:11px;">
+                ${email.read ? "&#8630;" : "&#10003;"}
+              </a>
+            </td>
+          </tr>`;
+        }).join("")}
+      </table>
+      <p style="margin:16px 0 0;"><a style="color:#141414;" href="${escapeHtml(appUrl(feedPath))}">${linksPublic ? "View your link feed" : "View your saved links"}</a></p>
+    </td></tr>
+    <tr><td style="border-top:1px solid #e5e5e5;padding:16px 24px;">
+      <a href="${escapeHtml(preferencesUrl)}" style="color:#525252;font-size:14px;text-decoration:underline;">Update email preferences</a>
+    </td></tr>`, 480);
+}
+
+export function buildDigestHtml(
+  emails: DigestEmail[],
+  date: Date,
+  digestId: string,
+  frequency?: string,
+  links?: DigestLink[],
+  followedLinks: DigestLink[] = [],
+): string {
+  const { formattedDate, title } = digestHeading(date, frequency);
   const emailRows = buildEmailRows(emails);
   const linksSection = buildLinksSection(links ?? []);
 
-  const title = `Your ${freqLabel}Hold My Mail Digest`;
   const linkCount = (links?.length ?? 0) + followedLinks.length;
 
   return emailLayout(title, `

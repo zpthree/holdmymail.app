@@ -7,7 +7,7 @@ export const unreadCount = writable(0);
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 
-async function refreshUnread() {
+export async function refreshUnread() {
   const token = get(auth).token;
   if (!token) {
     unreadCount.set(0);

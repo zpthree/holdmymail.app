@@ -1,5 +1,7 @@
+import { readDigestItems } from "../emails/digestItems";
 import { Hono } from "hono";
-import { digests } from "../db";
+import { hasActiveSubscription } from "../billing/subscription";
+import { digests, emails, links, users } from "../db";
 import { authMiddleware } from "../middleware/auth";
 import { subscriptionMiddleware } from "../middleware/subscription";
 
@@ -40,6 +42,37 @@ digestRoutes.get("/:id", async (c) => {
 
   if (!digest || digest.userId !== userId) {
     return c.json({ error: "Digest not found" }, 404);
+  }
+
+  if (c.req.query("view") === "grouped-items") {
+    const { htmlBody, ...summary } = digest;
+    const items = readDigestItems(htmlBody || "");
+    // Older archives stored link titles and URLs without their preview images.
+    const missingByFeed = new Map<string, typeof items.links>();
+    for (const link of items.links) {
+      if (link.ogImage) continue;
+      const feed = link.followed ? link.source.replace(/^Shared by /, "") : "";
+      const group = missingByFeed.get(feed);
+      if (group) group.push(link);
+      else missingByFeed.set(feed, [link]);
+    }
+    for (const [feed, group] of missingByFeed) {
+      let ownerId = userId;
+      if (feed) {
+        const owner = await users.getByUsername(feed);
+        if (!owner?.linksPublic || !hasActiveSubscription(owner)) continue;
+        ownerId = owner._id;
+      }
+      const images = await links.getPreviewImages(ownerId, group.map(link => link.url), Boolean(feed));
+      for (const link of group) link.ogImage = images.get(links.normalizeUrl(link.url));
+    }
+    const states = await emails.getReadStates(digest.emailIds, userId);
+    const emailGroups = items.emailGroups.map(group => ({
+      ...group,
+      emails: group.emails.map(email => ({ ...email, read: states.get(email.id) ?? null })),
+    }));
+    c.header("Cache-Control", "private, no-store");
+    return c.json({ ...summary, ...items, emailGroups });
   }
 
   const etag = `W/"${digest._id}-${digest.htmlBody?.length ?? 0}"`;

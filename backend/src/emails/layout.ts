@@ -21,7 +21,7 @@ export function emailLayout(title: string, rows: string, width: number, framed =
 <table width="100%" cellpadding="0" cellspacing="0" role="presentation" bgcolor="${background}">
 <tr><td align="center" style="padding:24px 12px;">
   <a href="${escapeHtml(appUrl())}" style="display:inline-block;margin-bottom:20px;color:#141414;">
-    <img src="${escapeHtml(appUrl("/hold-my-mail-logo.png"))}" alt="Hold My Mail" width="72" decoding="async" style="display:block;height:auto;border:0;">
+    <img src="https://meedyuh.zachpatrick.com/hold-my-mail-logo.png" alt="Hold My Mail" width="72" decoding="async" style="display:block;height:auto;border:0;">
   </a>
   <table width="${width}" cellpadding="0" cellspacing="0" role="presentation" bgcolor="#ffffff" style="width:100%;max-width:${width}px;${frame}text-align:left;">
     ${rows}
