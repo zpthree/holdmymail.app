@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DeleteLinksButton from "$lib/components/DeleteLinksButton.svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { linkApi, type Link } from "$lib/api";
   import { auth } from "$lib/stores/auth";
@@ -93,20 +94,22 @@
     }
   }
 
-  async function bulkDelete() {
-    if (!$auth.token || selected.size === 0) return;
-    if (
-      !confirm(`Delete ${selected.size} link${selected.size > 1 ? "s" : ""}?`)
-    )
-      return;
+  let deleteError = $state("");
 
+  async function bulkDelete() {
+    if (deleting || selected.size === 0) return;
+    if (!$auth.token) {
+      deleteError = "Sign in to delete links.";
+      return;
+    }
+    deleteError = "";
     deleting = true;
     try {
       await linkApi.bulkDelete([...selected], $auth.token);
       selected = new Set();
       await invalidateAll();
     } catch (err) {
-      console.error("Bulk delete failed:", err);
+      deleteError = err instanceof Error ? err.message : "Failed to delete links";
     } finally {
       deleting = false;
     }
@@ -177,13 +180,7 @@
               disabled={pendingVisibility.size > 0}
               title="Show on your public feed">Unhide</button
             >
-            <button
-              class="btn btn-accent"
-              onclick={bulkDelete}
-              disabled={deleting}
-            >
-              {deleting ? "Deleting…" : `Delete (${selected.size})`}
-            </button>
+            <DeleteLinksButton bulk count={selected.size} {deleting} onconfirm={bulkDelete} />
           {/if}
           <button class="btn btn-white" onclick={exitSelectMode}>Cancel</button>
         {:else}
@@ -193,6 +190,10 @@
       </div>
     {/if}
   </header>
+
+  {#if deleteError}
+    <p role="alert">{deleteError}</p>
+  {/if}
 
   {#if data.tags.length > 0 || filtering || feedUrl}
     <div class="toolbar">

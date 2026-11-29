@@ -10,6 +10,7 @@ export const INTERNAL_API_URL =
 const DEFAULT_DEV_API_URL = "http://localhost:3000";
 
 interface ApiOptions {
+  cache?: RequestCache;
   method?: string;
   body?: unknown;
   token?: string | null;
@@ -50,6 +51,7 @@ export async function api<T>(
 
   const res = await fetchFn(`${baseUrl}${endpoint}`, {
     method,
+    cache: options.cache,
     headers,
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -388,7 +390,7 @@ export const linkApi = {
   ) =>
     api<PaginatedResponse<Link>>(
       `/link?${linkListQuery(limit, cursor, tags)}`,
-      { token },
+      { token, cache: "no-store" },
     ),
 
   /** Tags used across the user's links */

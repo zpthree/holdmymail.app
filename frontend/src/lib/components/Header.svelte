@@ -153,7 +153,7 @@
     top: 0;
     z-index: 20;
     border-bottom: 1px solid light-dark(var(--border-hairline), transparent);
-    background: light-dark(#fff, rgba(32, 32, 32, 0.94));
+    background: light-dark(rgb(255 255 255 / 80%), rgba(32, 32, 32, 0.94));
     backdrop-filter: blur(8px);
   }
 
