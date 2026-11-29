@@ -1,10 +1,9 @@
 <script lang="ts">
   import { auth } from "$lib/stores/auth";
   import { digestApi, type Digest } from "$lib/api";
+  import { cardColor } from "$lib/cardColor";
   import { PAGE_SIZE } from "$lib/constants";
   import SEO from "$lib/components/SEO.svelte";
-
-  import { cardColor } from "$lib/cardColor";
 
   let { data } = $props();
 
@@ -125,10 +124,7 @@
         </div>
         <ul class="digests">
           {#each group.digests as digest (digest._id)}
-            <li
-              class="digest-card"
-              style:background-color={cardColor(digest._id)}
-            >
+            <li class="digest-card" style:--stamp-color={cardColor(digest._id)}>
               <a href="/digests/{digest._id}" class="digest-item">
                 <div class="card-top">
                   <time
@@ -138,22 +134,8 @@
                     {formatDate(digest.sentAt)}
                   </time>
                   <span class="email-badge">
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke-width="1.75"
-                      stroke="currentColor"
-                      aria-hidden="true"
-                    >
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        d="M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0v.243a2.25 2.25 0 0 1-1.07 1.916l-7.5 4.615a2.25 2.25 0 0 1-2.36 0L3.32 8.91a2.25 2.25 0 0 1-1.07-1.916V6.75"
-                      />
-                    </svg>
-                    {digest.emailCount}
-                    {digest.emailCount === 1 ? "email" : "emails"}
+                    <strong>{digest.emailCount}</strong>
+                    <span>{digest.emailCount === 1 ? "email" : "emails"}</span>
                   </span>
                 </div>
 
@@ -286,110 +268,88 @@
   }
 
   .digest-card {
-    display: flex;
-    position: relative;
-    color: #fff;
-    transition:
-      border-color 180ms ease,
-      box-shadow 180ms ease,
-      transform 180ms ease;
-    box-sizing: border-box;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--br-xl);
-    aspect-ratio: 1;
-    width: 100%;
-    overflow: hidden;
-
-    &:hover {
-      transform: scale(1.025);
-      box-shadow:
-        0 14px 28px -18px rgba(0, 0, 0, 0.2),
-        0 4px 10px -6px rgba(0, 0, 0, 0.06);
-    }
-
-    &:focus-within {
-      box-shadow: 0 0 0 3px var(--accent-ring);
-      border-color: var(--accent);
-    }
+    min-width: 0;
+    container-type: inline-size;
   }
 
   .digest-item {
     display: flex;
-    flex: 1;
     flex-direction: column;
-    gap: 0.9rem;
-    padding: 1.25rem 1.3rem 1.1rem;
-    min-width: 0;
-    color: inherit;
+    justify-content: space-between;
+    gap: 0.5rem;
+    box-sizing: border-box;
+    aspect-ratio: 4 / 3;
+    padding: clamp(0.75rem, 5cqi, 1.75rem);
+    border: 4px solid transparent;
+    border-radius: 3px;
+    background:
+      linear-gradient(115deg, #fffcf3, #f4eddd) padding-box,
+      repeating-linear-gradient(135deg, #a25048 0 9px, #f8f2e6 9px 18px, #435a72 18px 27px, #f8f2e6 27px 36px) border-box;
+    box-shadow: 0 1px 4px #34251533;
+    color: #302c25;
     text-decoration: none;
 
     &:hover {
-      color: inherit;
+      color: #302c25;
+      box-shadow: 0 3px 10px #34251540;
     }
 
     &:focus-visible {
-      outline: none;
+      outline: 3px solid var(--accent);
+      outline-offset: 3px;
     }
   }
 
   .card-top {
     display: flex;
     justify-content: space-between;
-    align-items: center;
-    gap: 0.75rem;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    font-family: ui-monospace, monospace;
+    font-size: var(--fs-xs);
   }
 
   .card-date {
-    padding: 0.2rem 0.5rem;
-    border-radius: var(--br-sm);
-    background: var(--surface-subtle);
-    color: light-dark(#000, var(--ink));
-    font-weight: 600;
-    font-size: var(--fs-xs);
-    letter-spacing: 0.01em;
+    padding-top: 0.25rem;
+    font-weight: 700;
+    text-transform: uppercase;
   }
 
   .email-badge {
     display: inline-flex;
-    flex-shrink: 0;
+    flex-direction: column;
     align-items: center;
-    gap: 0.35rem;
-    transition:
-      background-color 180ms ease,
-      border-color 180ms ease,
-      color 180ms ease;
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--br-full);
-    background: rgb(0 0 0 / 15%);
-    padding: 0.2rem 0.6rem;
-    font-weight: 600;
-    font-size: var(--fs-xs);
-    line-height: 1.3;
-    white-space: nowrap;
+    justify-content: center;
+    gap: 0.15rem;
+    box-sizing: border-box;
+    width: max-content;
+    min-width: 3.2rem;
+    aspect-ratio: 1;
+    padding: 0.25rem;
+    font-size: 0.65rem;
+    line-height: 1;
+    border: 2px dotted #fffaf0;
+    outline: 1px solid var(--stamp-color);
+    background: var(--stamp-color);
+    color: white;
 
-    svg {
-      width: 0.85rem;
-      height: 0.85rem;
+    strong {
+      font-size: 1.25rem;
     }
-  }
-
-  .digest-card:hover .email-badge,
-  .digest-card:focus-within .email-badge {
-    border-color: currentColor;
-    background: rgb(0 0 0 / 24%);
   }
 
   .subject {
     display: -webkit-box;
-    margin: 1rem 0 0;
+    margin: 0;
     line-clamp: 3;
     -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
     color: inherit;
     font-weight: 600;
-    font-size: clamp(1.5rem, 2.5vw, 1.875rem);
+    font-family: Georgia, serif;
+    font-size: clamp(1.15rem, 7cqi, 2rem);
     line-height: 1.2;
     overflow-wrap: anywhere;
     letter-spacing: -0.015em;
@@ -400,12 +360,12 @@
     justify-content: space-between;
     align-items: center;
     gap: 0.5rem;
-    margin-top: auto;
-    border-top: 1px solid rgb(255 255 255 / 35%);
-    padding-top: 0.85rem;
+    border-top: 1px solid #c8bfad;
+    padding-top: 0.5rem;
   }
 
   .card-time {
+    font-family: ui-monospace, monospace;
     font-size: var(--fs-xs);
   }
 

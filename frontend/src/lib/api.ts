@@ -116,10 +116,10 @@ export interface BillingPlansResponse {
 
 // Auth API
 export const authApi = {
-  register: (email: string, password: string, username: string) =>
-    api<{ id: string; email: string; username: string }>("/auth/register", {
+  register: (email: string, password: string, username: string, interval?: BillingInterval) =>
+    api<{ id: string; email: string; username: string; checkoutUrl?: string; checkoutUnavailable?: boolean }>("/auth/register", {
       method: "POST",
-      body: { email, password, username },
+      body: { email, password, username, interval },
     }),
 
   login: (email: string, password: string) =>

@@ -44,10 +44,7 @@ app.get("/preview/digest", (c) => {
     digestId: "sample-digest-id",
     username: "sample-user",
     frequency: "weekly",
-    emails: [
-      { _id: "first-email", subject: "This week’s newsletter", read: false },
-      { _id: "second-email", subject: "Your monthly update", read: true },
-    ],
+    emailCount: 2,
     savedLinkCount: 3,
     followedLinkCount: 2,
   });

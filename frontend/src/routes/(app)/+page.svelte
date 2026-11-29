@@ -352,7 +352,7 @@
               <p class="pricing-copy">
                 Flexible month-to-month billing. Cancel anytime.
               </p>
-              <a href="/auth/register" class="pricing-btn-secondary">
+              <a href="/auth/register?interval=month" class="pricing-btn-secondary">
                 {plans.trialDays > 0
                   ? `Start ${plans.trialDays}-day free trial`
                   : "Get started"}
@@ -383,7 +383,7 @@
                   yearly.currency,
                 )}/month, billed annually.
               </p>
-              <a href="/auth/register" class="btn-primary pricing-btn">
+              <a href="/auth/register?interval=year" class="btn-primary pricing-btn">
                 {plans.trialDays > 0
                   ? `Start ${plans.trialDays}-day free trial`
                   : "Get started"}
@@ -801,6 +801,11 @@
     color: rgba(20, 20, 20, 0.88);
     font-size: 0.95rem;
     line-height: 1.6;
+  }
+
+  .pillar mark {
+    background-color: var(--accent-fill);
+    color: var(--on-accent);
   }
 
   .pillar a {

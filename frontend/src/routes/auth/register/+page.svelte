@@ -1,12 +1,23 @@
 <script lang="ts">
   import { enhance } from "$app/forms";
   import { page } from "$app/state";
+  import { formatPrice } from "$lib/billing";
   import SEO from "$lib/components/SEO.svelte";
 
   let email = $state("");
   let username = $state("");
   let loading = $state(false);
-  let { form } = $props();
+  let { form, data } = $props();
+  const pricing = $derived(data.pricing);
+  const hasPlans = $derived(
+    Boolean(pricing?.plans.monthly || pricing?.plans.yearly),
+  );
+  const preferYear = $derived(
+    pricing?.plans.yearly &&
+      (!pricing.plans.monthly ||
+        page.url.searchParams.get("interval") === "year"),
+  );
+  const registeredEmail = $derived(form?.email || data.email || email);
 
   $effect(() => {
     const queryEmail = page.url.searchParams.get("email");
@@ -33,19 +44,42 @@
   }}
 />
 
-{#if form?.registered}
-  <h1>Check your email</h1>
+{#if form?.registered || data.checkout}
+  {#if data.checkout === "canceled"}
+    <h1>Finish your signup</h1>
+    <p>Your account was created. Checkout is still pending.</p>
+    {#if data.resume}
+      <a class="btn btn-accent" href={data.resume}>Resume checkout</a>
+    {/if}
+  {:else}
+    <h1>Check your email</h1>
+  {/if}
+  {#if form?.checkoutUnavailable}
+    <p>
+      Checkout is temporarily unavailable. Verify your email and sign in to
+      finish subscribing.
+    </p>
+  {/if}
   <p class="success">
-    We sent a verification link to <strong>{form?.email || email}</strong>.
-    Click the link in the email to activate your account.
+    We sent a verification link to {#if registeredEmail}<strong
+        >{registeredEmail}</strong
+      >{:else}your email address{/if}. Click the link in the email to activate
+    your account.
   </p>
   <p class="hint centered">Didn't get the email? Check your spam folder.</p>
   <form method="POST" use:enhance class="centered">
-    <input type="hidden" name="email" value={form?.email || ""} />
+    {#if registeredEmail}
+      <input type="hidden" name="email" value={registeredEmail} />
+    {:else}
+      <label>Email <input type="email" name="email" required /></label>
+    {/if}
     <button class="btn btn-black" formaction="?/resendVerification"
       >Resend verification email</button
     >
   </form>
+  {#if form?.error}
+    <p class="error">{form.error}</p>
+  {/if}
   {#if form?.resent}
     <p class="success centered">✓ Verification email sent!</p>
   {/if}
@@ -53,14 +87,22 @@
     <a href="/auth/login">Back to login</a>
   </p>
 {:else}
-  <h1>Create Account</h1>
+  <h1>
+    {hasPlans && pricing && pricing.trialDays > 0
+      ? "Start your free trial"
+      : "Create account"}
+  </h1>
 
   <form
     method="POST"
     action="?/register"
     use:enhance={() => {
       loading = true;
-      return async ({ update }) => {
+      return async ({ result, update }) => {
+        if (result.type === "redirect") {
+          window.location.assign(result.location);
+          return;
+        }
         await update();
         loading = false;
       };
@@ -103,8 +145,42 @@
       <input type="password" name="password" required minlength="8" />
     </label>
 
+    {#if hasPlans && pricing}
+      <label>
+        Subscription plan
+        <select name="interval">
+          {#if pricing.plans.monthly}
+            <option value="month" selected={!preferYear}
+              >Monthly · {formatPrice(
+                pricing.plans.monthly.unitAmount,
+                pricing.plans.monthly.currency,
+              )}/month</option
+            >
+          {/if}
+          {#if pricing.plans.yearly}
+            <option value="year" selected={Boolean(preferYear)}
+              >Yearly · {formatPrice(
+                pricing.plans.yearly.unitAmount,
+                pricing.plans.yearly.currency,
+              )}/year</option
+            >
+          {/if}
+        </select>
+        {#if pricing.trialDays > 0}
+          <span class="hint"
+            >Your first {pricing.trialDays} days are free. Your selected plan renews
+            automatically unless you cancel.</span
+          >
+        {/if}
+      </label>
+    {/if}
+
     <button type="submit" disabled={loading} class="btn btn-accent">
-      {loading ? "Creating account..." : "Create Account"}
+      {loading
+        ? "Creating account..."
+        : hasPlans
+          ? "Continue to checkout"
+          : "Create account"}
     </button>
   </form>
 
@@ -136,7 +212,11 @@
     font-size: 0.88rem;
   }
 
-  input {
+  input,
+  select {
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease;
     border: 1px solid var(--border-strong);
     border-radius: var(--br-sm);
     background: var(--surface);
@@ -144,62 +224,59 @@
     color: var(--ink);
     font-weight: 400;
     font-size: 0.96rem;
-    transition:
-      border-color 150ms ease,
-      box-shadow 150ms ease;
 
     &:focus {
       outline: none;
-      border-color: var(--accent);
       box-shadow: 0 0 0 3px var(--accent-ring);
+      border-color: var(--accent);
     }
   }
 
   .username-bar {
     display: flex;
     align-items: stretch;
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease;
     border: 1px solid var(--border-strong);
     border-radius: var(--br-sm);
     background: var(--surface);
     overflow: hidden;
-    transition:
-      border-color 150ms ease,
-      box-shadow 150ms ease;
 
     &:focus-within {
-      border-color: var(--accent);
       box-shadow: 0 0 0 3px var(--accent-ring);
+      border-color: var(--accent);
     }
   }
 
   .username-bar input {
     flex: 1;
-    min-width: 0;
-    border: none;
     box-shadow: none;
+    border: none;
     padding-right: 0.35rem;
+    min-width: 0;
 
     &:focus {
-      border: none;
       box-shadow: none;
+      border: none;
     }
   }
 
   .username-domain {
     display: flex;
-    align-items: center;
     flex-shrink: 0;
+    align-items: center;
     padding-right: 0.75rem;
     color: var(--ink-subtle);
     font-weight: 400;
     font-size: 0.84rem;
-    white-space: nowrap;
     user-select: none;
+    white-space: nowrap;
   }
 
   .btn {
-    width: 100%;
     padding: 0.78rem 1.25rem;
+    width: 100%;
     font-weight: 700;
     font-size: 0.96rem;
   }

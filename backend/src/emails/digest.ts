@@ -184,63 +184,48 @@ export function buildDigestSummaryHtml(options: {
   date: Date;
   frequency?: string;
   digestId: string;
-  emails: { _id: string; subject: string; read?: boolean }[];
+  emailCount: number;
   savedLinkCount: number;
   followedLinkCount: number;
   username: string;
-  linksPublic?: boolean;
 }): string {
-  const { date, frequency, digestId, emails, savedLinkCount, followedLinkCount, username, linksPublic } = options;
+  const { date, frequency, digestId, emailCount, savedLinkCount, followedLinkCount, username } = options;
   const { formattedDate, title } = digestHeading(date, frequency);
-  const emailCount = emails.length;
   const linkCount = savedLinkCount + followedLinkCount;
   const account = encodeURIComponent(username);
   const preferencesUrl = appUrl(`/user/${account}#mail-delivery`);
-  const feedPath = linksPublic ? `/feed/${account}` : "/links";
   return emailLayout(title, `
-    <tr><td style="padding:24px;color:#141414;">
-      <p style="margin:0 0 12px;font-size:14px;color:#525252;">${escapeHtml(formattedDate)}</p>
-      <h1 style="margin:0;font-size:28px;line-height:1.2;">${escapeHtml(title)}</h1>
-      <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="margin:22px 0;background:#f7f7f7;border-radius:8px;">
+    <tr><td bgcolor="#435a72" style="padding:4px;background-color:#435a72;background-image:repeating-linear-gradient(135deg,#a25048 0 9px,#f8f2e6 9px 18px,#435a72 18px 27px,#f8f2e6 27px 36px);">
+      <table width="100%" cellpadding="0" cellspacing="0" role="presentation" bgcolor="#fffcf3" style="width:100%;aspect-ratio:4/3;background-color:#fffcf3;color:#302c25;">
         <tr>
-          <td width="50%" style="padding:16px;border-right:1px solid #e5e5e5;">
-            <strong style="font-size:32px;line-height:1.15;">${emailCount}</strong><br>
-            <span style="font-size:14px;color:#525252;">Email${emailCount === 1 ? "" : "s"}</span>
-          </td>
-          <td width="50%" style="padding:16px;">
-            <strong style="font-size:32px;line-height:1.15;">${linkCount}</strong><br>
-            <span style="font-size:14px;color:#525252;">Link${linkCount === 1 ? "" : "s"}</span>
+          <td valign="top" style="padding:22px 8px 0 22px;font:600 13px/1.5 'Courier New',monospace;text-transform:uppercase;">${escapeHtml(formattedDate)}</td>
+          <td align="right" valign="top" style="padding:22px 22px 0 0;">
+            <table cellpadding="0" cellspacing="0" role="presentation"><tr>
+              <td width="52" height="52" align="center" valign="middle" bgcolor="#12645d" style="width:52px;height:52px;border:2px dotted #fffcf3;background-color:#12645d;color:#fff;font:11px/1.2 'Courier New',monospace;">
+                <strong style="font-size:22px;">${emailCount}</strong><br>
+                Email${emailCount === 1 ? "" : "s"}
+              </td>
+            </tr></table>
           </td>
         </tr>
-      </table>
-      ${followedLinkCount ? `<p style="margin:0 0 22px;font-size:14px;color:#525252;">${savedLinkCount} saved by you &middot; ${followedLinkCount} from feeds you follow</p>` : ""}
-      <table cellpadding="0" cellspacing="0" role="presentation">
-        <tr><td bgcolor="#141414" style="background-color:#141414;border-radius:6px;mso-padding-alt:11px 18px;">
-          <a href="${escapeHtml(appUrl(`/digests/${encodeURIComponent(digestId)}`))}" style="display:block;padding:11px 18px;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;">
-            <span style="color:#ffffff;">View digest</span>
-          </a>
+        <tr><td colspan="2" style="padding:24px 22px;">
+          <h1 style="margin:0;font:600 32px/1.15 Georgia,serif;">${escapeHtml(title)}</h1>
+        </td></tr>
+        <tr><td colspan="2" valign="bottom" style="padding:0 22px 22px;">
+          <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="border-top:1px solid #c8bfad;">
+            <tr>
+              <td style="padding-top:12px;font:13px/1.4 'Courier New',monospace;">${linkCount} Link${linkCount === 1 ? "" : "s"}</td>
+              <td align="right" style="padding-top:12px;">
+                <a href="${escapeHtml(appUrl(`/digests/${encodeURIComponent(digestId)}`))}" style="color:#302c25;font-size:15px;font-weight:600;">View digest &rarr;</a>
+              </td>
+            </tr>
+          </table>
         </td></tr>
       </table>
-      <table width="100%" cellpadding="0" cellspacing="0" role="presentation">
-        ${emails.map(email => {
-          const action = email.read ? "Mark as unread" : "Mark as read";
-          const subject = escapeHtml(email.subject || "(No subject)");
-          const href = appUrl(`/digests/${encodeURIComponent(digestId)}#email-${encodeURIComponent(email._id)}`);
-          return `<tr>
-            <td style="padding:16px 12px 0 0;"><strong>${email.read ? `<s>${subject}</s>` : subject}</strong></td>
-            <td width="22" align="right" style="padding-top:16px;">
-              <a href="${escapeHtml(href)}" aria-label="${action}: ${subject}" title="${action}" style="display:inline-block;width:20px;line-height:20px;border:1px solid #dedede;border-radius:4px;text-align:center;text-decoration:none;color:#666;font-size:11px;">
-                ${email.read ? "&#8630;" : "&#10003;"}
-              </a>
-            </td>
-          </tr>`;
-        }).join("")}
-      </table>
-      <p style="margin:16px 0 0;"><a style="color:#141414;" href="${escapeHtml(appUrl(feedPath))}">${linksPublic ? "View your link feed" : "View your saved links"}</a></p>
-    </td></tr>
-    <tr><td style="border-top:1px solid #e5e5e5;padding:16px 24px;">
+    </td></tr>`, 480, true, `
+    <p style="margin:16px 0 0;text-align:center;">
       <a href="${escapeHtml(preferencesUrl)}" style="color:#525252;font-size:14px;text-decoration:underline;">Update email preferences</a>
-    </td></tr>`, 480);
+    </p>`);
 }
 
 export function buildDigestHtml(
