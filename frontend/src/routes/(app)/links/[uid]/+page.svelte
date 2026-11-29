@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DeleteLinksButton from "$lib/components/DeleteLinksButton.svelte";
   import LinkVisibilityButton from "$lib/components/LinkVisibilityButton.svelte";
   import { auth } from "$lib/stores/auth";
   import { linkApi, type Link } from "$lib/api";
@@ -49,12 +50,17 @@
   }
 
   async function handleDelete() {
-    if (!$auth.token || !uid || !confirm("Delete this link?")) return;
+    if (deleting || !uid) return;
+    if (!$auth.token) {
+      error = "Sign in to delete this link.";
+      return;
+    }
+    error = "";
 
     deleting = true;
     try {
       await linkApi.delete(uid, $auth.token);
-      goto("/links");
+      await goto("/links", { invalidateAll: true });
     } catch (err) {
       error = err instanceof Error ? err.message : "Failed to delete link";
       deleting = false;
@@ -159,9 +165,7 @@
       >
         Open Link
       </a>
-      <button class="btn btn-accent" onclick={handleDelete} disabled={deleting}>
-        {deleting ? "Deleting…" : "Delete"}
-      </button>
+      <DeleteLinksButton {deleting} onconfirm={handleDelete} />
     </div>
 
     <p class="visibility">
