@@ -2,7 +2,8 @@
   import { emailApi, type Email } from "$lib/api";
   import { auth } from "$lib/stores/auth";
   import { invalidateCachedEmails } from "$lib/stores/emailCache";
-  import { invalidateAll } from "$app/navigation";
+  import { page } from "$app/state";
+  import { goto, invalidateAll } from "$app/navigation";
   import { PAGE_SIZE } from "$lib/constants";
   import SEO from "$lib/components/SEO.svelte";
 
@@ -50,7 +51,19 @@
   }
 
   type Filter = "confirmations" | "all";
-  let filter = $state<Filter>("confirmations");
+  let filter = $derived<Filter>(
+    page.url.searchParams.get("filter") === "all" ? "all" : "confirmations",
+  );
+  let returnQuery = $derived(
+    filter === "all" ? "?" + new URLSearchParams({ from: page.url.pathname + page.url.search }) : "",
+  );
+
+  function setFilter(next: Filter) {
+    const url = new URL(page.url);
+    if (next === "all") url.searchParams.set("filter", "all");
+    else url.searchParams.delete("filter");
+    return goto(url, { replaceState: true, noScroll: true, keepFocus: true });
+  }
 
   let filteredEmails = $derived(
     filter === "confirmations"
@@ -160,14 +173,14 @@
         <button
           class="filter-tab"
           class:active={filter === "confirmations"}
-          onclick={() => (filter = "confirmations")}
+          onclick={() => setFilter("confirmations")}
         >
           Confirmations
         </button>
         <button
           class="filter-tab"
           class:active={filter === "all"}
-          onclick={() => (filter = "all")}
+          onclick={() => setFilter("all")}
         >
           All
         </button>
@@ -233,7 +246,7 @@
                 <a href="/sources/{email.senderId}" class="sender">
                   <span>{email.fromName || email.fromEmail}</span>
                 </a>
-                <a href="/inbox/{email._id}" class="email-item">
+                <a href="/inbox/{email._id}{returnQuery}" class="email-item">
                   {email.subject}
                 </a>
                 {#if email.scheduledFor && !email.delivered}

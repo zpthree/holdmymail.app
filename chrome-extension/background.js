@@ -166,7 +166,6 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
       return;
     }
 
-    chrome.tabs.sendMessage(tabId, {type: "REFRESH_PINS"}).catch(() => {});
     updateBadgeForTab(tabId, changeInfo.url);
     return;
   }

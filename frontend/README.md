@@ -328,7 +328,7 @@ Defined in `common/theme.css`:
 | `--offwhite`                        | `oklch(99.06% 0.01 78.28)`            |
 | `--accent`                          | `oklch(47.72% 0.19 23.59)` (deep red) |
 | `--font-serif`                      | Playfair Display, serif               |
-| `--font-sans`                       | Rubik, sans-serif                     |
+| `--font-body`                       | Georgia, serif                        |
 | `--container-width`                 | `768px`                               |
 | `--br-sm` / `--br-lg` / `--br-full` | `0.25rem` / `1rem` / `999px`          |
 

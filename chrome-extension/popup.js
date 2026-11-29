@@ -175,7 +175,12 @@ async function showSave({ token, userId }) {
   try {
     const user = await apiRequest(`/auth/${encodeURIComponent(userId)}`, { token });
     defaultFeedHidden = user.newLinksPublic === false;
-  } catch {
+  } catch (err) {
+    if (isAuthError(err)) {
+      await clearAuth();
+      showLogin();
+      return;
+    }
     defaultFeedHidden = true;
   }
   setFeedHidden(defaultFeedHidden);
@@ -303,6 +308,7 @@ saveForm.addEventListener("submit", async (e) => {
 
   const url = linkUrl.value.trim();
   try {
+    if (!isCheckableUrl(url)) throw new Error("Enter an HTTP or HTTPS page URL.");
     if (originalUrl && !pinScreenshot) throw new Error("Add the marking again to capture its screenshot.");
     const savePath = hideFromFeed ? "/link/hidden" : originalUrl ? "/link/pinned" : "/link";
     const saved = await apiRequest(savePath, {
@@ -321,22 +327,10 @@ saveForm.addEventListener("submit", async (e) => {
       throw new Error("The server didn’t confirm the save. Check your saved links before retrying.");
     }
     if (activeTabId) await runInTab(() => globalThis.hmlPagePin?.clear()).catch(() => {});
-    if (originalUrl !== undefined) {
-      linkUrl.value = originalUrl;
-      resetPin();
-    }
-    savedUrls.add(normalizeUrl(url));
-    renderSavedStatus();
     chrome.runtime.sendMessage({ type: "LINK_STATUS_CHANGED", url, saved: true }).catch(() => {});
-    setFeedHidden(defaultFeedHidden);
-    showBanner("Link saved ✓");
-    // Clear description and tags but keep URL/title for easy editing
-    linkDescription.value = "";
-    linkTags.value = "";
-    countTags(tags);
-    renderTagOptions();
+    window.close();
   } catch (err) {
-    if (err.message === "Token expired") {
+    if (isAuthError(err)) {
       await clearAuth();
       showLogin();
       return;

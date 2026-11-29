@@ -143,7 +143,7 @@
   .resent {
     display: block;
     margin-top: 0.5rem;
-    color: #166534;
+    color: var(--accent);
     font-size: var(--fs-sm);
   }
 

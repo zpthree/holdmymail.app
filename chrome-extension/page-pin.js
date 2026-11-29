@@ -4,8 +4,8 @@
   const delimiter = "|hml-pin=";
   let draft = null;
   let capture;
-  const savedMarkers = new Map();
-  let requestedPin;
+  let restoredPage;
+  let removeRestoredMarker;
   let stopPicker;
   let hideMarker;
 
@@ -200,54 +200,34 @@
     } catch { return null; }
   }
 
-  function showSaved(urls) {
-    if (!document.body) return;
-    const current = new Set(urls);
-    if (requestedPin) current.add(requestedPin);
-    for (const url of current) {
-      const decoded = decodePin(url);
-      if (decoded?.page !== location.href) current.delete(url);
-      else if (!savedMarkers.has(url)) savedMarkers.set(url, display(decoded.pin, false));
-    }
-    for (const [url, remove] of savedMarkers) {
-      if (!current.has(url)) {
-        remove();
-        savedMarkers.delete(url);
-      }
-    }
-  }
-
-  async function refresh() {
-    const {savedPins = []} = await chrome.storage.local.get("savedPins");
-    showSaved(savedPins);
+  function clearRestoredPin() {
+    restoredPage = undefined;
+    removeRestoredMarker?.();
+    removeRestoredMarker = undefined;
   }
 
   function restoreFromUrl() {
-    const url = location.href;
-    const decoded = decodePin(url);
-    requestedPin = decoded ? url : null;
+    clearRestoredPin();
+    const decoded = decodePin(location.href);
     if (!decoded) return;
     history.replaceState(history.state, "", decoded.page);
+    restoredPage = decoded;
     const restore = () => {
-      if (location.href !== decoded.page || requestedPin !== url) return;
-      savedMarkers.get(url)?.();
-      savedMarkers.set(url, display(decoded.pin, true));
+      if (restoredPage === decoded && location.href === decoded.page) {
+        removeRestoredMarker = display(decoded.pin, true);
+      }
     };
     if (document.readyState === "complete") restore();
     else window.addEventListener("load", restore, {once:true});
   }
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && changes.savedPins) showSaved(changes.savedPins.newValue || []);
-  });
+
   window.addEventListener("hashchange", () => {
     clear();
     restoreFromUrl();
-    refresh();
   });
-  chrome.runtime.onMessage.addListener(message => {
-    if (message?.type === "REFRESH_PINS") refresh();
+  window.navigation?.addEventListener("currententrychange", () => {
+    if (restoredPage && location.href !== restoredPage.page) clearRestoredPin();
   });
+  window.addEventListener("pagehide", clearRestoredPin);
   restoreFromUrl();
-  if (document.readyState === "loading") window.addEventListener("DOMContentLoaded", refresh, {once:true});
-  else refresh();
 })();

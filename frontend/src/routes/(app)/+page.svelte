@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import Logo from "$lib/components/Logo.svelte";
+  import Logo from "$lib/components/StampLogo.svelte";
   import SEO from "$lib/components/SEO.svelte";
   import { computeYearlySavingsPercent, formatPrice } from "$lib/billing";
 
@@ -454,23 +454,11 @@
   :global(body:has(.home-page)) {
     background-color: var(--surface);
     color: var(--ink);
-    font-family:
-      "Inter",
-      -apple-system,
-      BlinkMacSystemFont,
-      "Segoe UI",
-      sans-serif;
   }
 
   .home-page {
     background-color: var(--surface);
     color: var(--ink);
-    font-family:
-      "Inter",
-      -apple-system,
-      BlinkMacSystemFont,
-      "Segoe UI",
-      sans-serif;
   }
 
   .shell {
@@ -506,7 +494,7 @@
 
   .brand :global(svg) {
     width: auto;
-    height: 1.75rem;
+    height: 2rem;
     color: currentColor;
   }
 
@@ -562,8 +550,10 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    color: var(--ink);
-    opacity: 0.045;
+    color: light-dark(
+      color-mix(in srgb, var(--ink) 4.5%, transparent),
+      color-mix(in srgb, var(--ink) 7%, transparent)
+    );
     pointer-events: none;
   }
 
@@ -650,12 +640,6 @@
     min-width: 6.5rem;
     color: var(--ink);
     font-size: 0.96rem;
-    font-family:
-      "Inter",
-      -apple-system,
-      BlinkMacSystemFont,
-      "Segoe UI",
-      sans-serif;
   }
 
   .signup-bar input:focus {
@@ -700,12 +684,6 @@
     color: var(--on-accent);
     font-weight: 700;
     font-size: 0.96rem;
-    font-family:
-      "Inter",
-      -apple-system,
-      BlinkMacSystemFont,
-      "Segoe UI",
-      sans-serif;
     white-space: nowrap;
   }
 
@@ -730,12 +708,6 @@
     color: var(--on-accent);
     font-weight: 700;
     font-size: 1rem;
-    font-family:
-      "Inter",
-      -apple-system,
-      BlinkMacSystemFont,
-      "Segoe UI",
-      sans-serif;
     text-decoration: none;
   }
 
@@ -751,14 +723,14 @@
 
   /* How it works banner */
   .info-banner {
-    background: var(--warm-gray);
+    background: var(--digest-background);
     padding-block: clamp(3rem, 5.5vw, 4.5rem);
-    color: var(--on-accent);
+    color: var(--ink);
   }
 
   .info-banner h2 {
     margin: 0;
-    color: var(--on-accent);
+    color: var(--ink);
     font-weight: 700;
     font-size: clamp(1.65rem, 2.8vw, 2.25rem);
     line-height: 1.2;
@@ -770,7 +742,7 @@
     grid-template-columns: 1fr;
     gap: 2rem;
     margin-top: clamp(1.75rem, 3.5vw, 2.5rem);
-    border-top: 1px solid rgba(20, 20, 20, 0.26);
+    border-top: 1px solid var(--border-strong);
     padding-top: clamp(1.5rem, 3vw, 2.25rem);
   }
 
@@ -784,13 +756,13 @@
   .pillar-num {
     display: inline-block;
     margin-bottom: 0.55rem;
-    color: rgba(20, 20, 20, 0.72);
+    color: var(--ink-muted);
     font-size: 0.82rem;
   }
 
   .pillar h3 {
     margin: 0 0 0.55rem;
-    color: var(--on-accent);
+    color: var(--ink);
     font-weight: 700;
     font-size: 1.18rem;
     line-height: 1.3;
@@ -798,7 +770,7 @@
 
   .pillar p {
     margin: 0;
-    color: rgba(20, 20, 20, 0.88);
+    color: var(--ink-muted);
     font-size: 0.95rem;
     line-height: 1.6;
   }
@@ -809,13 +781,13 @@
   }
 
   .pillar a {
-    color: var(--on-accent);
+    color: var(--ink);
     text-decoration: underline;
     text-underline-offset: 2px;
   }
 
   .pillar a:hover {
-    color: rgba(20, 20, 20, 0.82);
+    color: var(--ink-muted);
   }
 
   /* Screenshots Section */
@@ -872,7 +844,7 @@
     cursor: zoom-in;
     border: 1px solid var(--border-hairline);
     border-radius: 10px;
-    background: var(--surface-subtle);
+    background: var(--digest-background);
     padding: 0;
     overflow: hidden;
   }
@@ -959,7 +931,7 @@
 
   .pricing-pill {
     border-radius: 999px;
-    background: var(--surface-subtle);
+    background: var(--digest-background);
     padding: 0.2rem 0.65rem;
     color: var(--ink-muted);
     font-weight: 600;
@@ -1019,18 +991,12 @@
     color: var(--ink);
     font-weight: 700;
     font-size: 1rem;
-    font-family:
-      "Inter",
-      -apple-system,
-      BlinkMacSystemFont,
-      "Segoe UI",
-      sans-serif;
     text-decoration: none;
   }
 
   .pricing-btn-secondary:hover {
     border-color: var(--ink);
-    background: var(--surface-subtle);
+    background: var(--digest-background);
   }
 
   /* Bottom CTA Section */
@@ -1213,12 +1179,6 @@
     color: var(--on-accent);
     font-weight: 700;
     font-size: 0.85rem;
-    font-family:
-      "Inter",
-      -apple-system,
-      BlinkMacSystemFont,
-      "Segoe UI",
-      sans-serif;
   }
 
   .lightbox-close:hover {
@@ -1232,7 +1192,7 @@
     scroll-snap-type: x mandatory;
     overscroll-behavior-x: contain;
     scrollbar-width: none;
-    background: var(--surface-subtle);
+    background: var(--digest-background);
   }
 
   .lightbox-slide {
