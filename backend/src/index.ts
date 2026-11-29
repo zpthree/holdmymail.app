@@ -10,7 +10,7 @@ import { linkRoutes } from "./routes/link";
 import { tagRoutes } from "./routes/tag";
 import { publicRoutes } from "./routes/public";
 import { billingRoutes } from "./routes/billing";
-import { buildDigestHtml, type DigestLink } from "./emails/digest";
+import { buildDigestSummaryHtml } from "./emails/digest";
 import { connectMongo } from "./db";
 import { deliverDueEmails } from "./jobs/deliverDueEmails";
 
@@ -39,74 +39,18 @@ app.get("/ping", (c) => {
 
 // Email template preview (dev only)
 app.get("/preview/digest", (c) => {
-  const sampleEmails = [
-    {
-      subject: "🚀 This Week in JavaScript",
-      fromName: "Syntax.fm",
-      fromEmail: "crew@syntax.fm",
-      date: new Date().toISOString(),
-      tags: ["dev"],
-    },
-    {
-      subject: "Your Weekly Design Digest",
-      fromName: "Sidebar",
-      fromEmail: "newsletter@sidebar.io",
-      date: new Date(Date.now() - 3600000).toISOString(),
-      tags: ["design"],
-    },
-    {
-      subject: "Node.js Security Update",
-      fromName: "Node Weekly",
-      fromEmail: "peter@cooperpress.com",
-      date: new Date(Date.now() - 7200000).toISOString(),
-      tags: ["dev"],
-    },
-    {
-      subject: "Important: Confirm your source",
-      fromName: "Adam Wathan",
-      fromEmail: "adam@tailwindcss.com",
-      date: new Date(Date.now() - 86400000).toISOString(),
-      tags: ["design"],
-    },
-    {
-      subject: "Fwd: Shop cordless tools from Festool",
-      fromName: "Zach Patrick",
-      fromEmail: "zach@example.com",
-      date: new Date(Date.now() - 172800000).toISOString(),
-      tags: [],
-    },
-  ];
-
-  const sampleLinks: DigestLink[] = [
-    {
-      _id: "link1",
-      url: "https://every-layout.dev/layouts/stack/",
-      title: "The Stack Layout",
-      ogSiteName: "Every Layout",
-      favicon: "https://every-layout.dev/favicon.ico",
-      createdAt: Date.now() - 3600000,
-    },
-    {
-      _id: "link2",
-      url: "https://github.com/shadcn-ui/ui",
-      ogTitle: "shadcn/ui – Beautifully designed components",
-      ogSiteName: "GitHub",
-      createdAt: Date.now() - 7200000,
-    },
-    {
-      _id: "link3",
-      url: "https://www.example.com/really-long-url-that-should-get-truncated-in-the-digest-template-display",
-      createdAt: Date.now() - 86400000,
-    },
-  ];
-
-  const html = buildDigestHtml(
-    sampleEmails.map((email, index) => ({ ...email, _id: `sample-email-${index + 1}` })),
-    new Date(),
-    "sample-digest-id",
-    "weekly",
-    sampleLinks,
-  );
+  const html = buildDigestSummaryHtml({
+    date: new Date(),
+    digestId: "sample-digest-id",
+    username: "sample-user",
+    frequency: "weekly",
+    emails: [
+      { _id: "first-email", subject: "This week’s newsletter", read: false },
+      { _id: "second-email", subject: "Your monthly update", read: true },
+    ],
+    savedLinkCount: 3,
+    followedLinkCount: 2,
+  });
   return c.html(html);
 });
 

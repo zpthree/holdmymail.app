@@ -104,6 +104,7 @@ let hideFromFeed = defaultFeedHidden;
 function setFeedHidden(hidden) {
   hideFromFeed = hidden;
   feedVisibility.setAttribute("aria-pressed", String(!hidden));
+  document.getElementById("feed-state").textContent = hidden ? "Hidden from public feed" : "Visible on public feed";
   feedVisibility.title = hidden ? "Show on public feed" : "Hide from public feed";
 }
 
@@ -260,12 +261,14 @@ async function prefillFromActiveTab() {
 
 // ── Login via new tab ──
 
-loginBtn.addEventListener("click", () => {
-  const authUrl = `${APP_BASE}/auth/extension-callback`;
-  chrome.tabs.create({ url: authUrl });
-  // The background service worker watches for the token in the URL,
-  // stores it, and closes the tab. Next time the popup opens, we'll be logged in.
-  window.close();
+loginBtn.addEventListener("click", async () => {
+  loginBtn.disabled = true;
+  const opened = await chrome.runtime.sendMessage({ type: "START_SIGN_IN" }).catch(() => false);
+  if (opened) window.close();
+  else {
+    loginError.textContent = "Couldn’t open sign-in. Try again.";
+    loginBtn.disabled = false;
+  }
 });
 
 // ── Logout ──

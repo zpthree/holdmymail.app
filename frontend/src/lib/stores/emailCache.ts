@@ -1,14 +1,11 @@
 import { browser } from "$app/environment";
-import { digestApi, emailApi, type Digest, type Email } from "$lib/api";
+import { emailApi, type Email } from "$lib/api";
 
 const MAX_CACHED_EMAILS = 50;
-const MAX_CACHED_DIGESTS = 20;
 
 let activeToken: string | null = null;
 const emailCache = new Map<string, Email>();
 const inFlightEmails = new Map<string, Promise<Email>>();
-const digestCache = new Map<string, Digest>();
-const inFlightDigests = new Map<string, Promise<Digest>>();
 
 function syncToken(token: string) {
   if (activeToken !== token) {
@@ -34,8 +31,6 @@ export function clearEmailCache() {
   activeToken = null;
   emailCache.clear();
   inFlightEmails.clear();
-  digestCache.clear();
-  inFlightDigests.clear();
 }
 
 export async function getCachedEmail(
@@ -102,42 +97,4 @@ export function invalidateCachedEmails(ids: string[]): void {
   for (const id of ids) {
     emailCache.delete(id);
   }
-}
-
-export async function getCachedDigest(
-  id: string,
-  token: string,
-  fetchFn?: typeof fetch,
-): Promise<Digest> {
-  if (!browser) {
-    return digestApi.get(id, token, fetchFn);
-  }
-
-  syncToken(token);
-
-  const cached = digestCache.get(id);
-  if (cached) {
-    lruSet(digestCache, id, cached, MAX_CACHED_DIGESTS);
-    return cached;
-  }
-
-  const pending = inFlightDigests.get(id);
-  if (pending) {
-    return pending;
-  }
-
-  const request = digestApi
-    .get(id, token, fetchFn)
-    .then((digest) => {
-      if (activeToken === token) {
-        lruSet(digestCache, id, digest, MAX_CACHED_DIGESTS);
-      }
-      return digest;
-    })
-    .finally(() => {
-      inFlightDigests.delete(id);
-    });
-
-  inFlightDigests.set(id, request);
-  return request;
 }

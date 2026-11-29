@@ -1,0 +1,28 @@
+Hold My Link
+Category: Workflow & Planning
+Language: English
+
+Store description
+Save the current page to your Hold My Mail account. Edit the title, add a note and tags, and choose whether the link appears on your public feed. The toolbar badge shows when you have saved a page before.
+
+To remember a specific spot, place a pin or mark an area. Marking takes a screenshot of the entire visible tab. Preview it before saving it to your account. Reopen a marked link to jump back to that spot. A Hold My Mail account is required.
+
+Single purpose
+Save web pages to Hold My Mail and return to them, optionally with a note, tags or a visual marking.
+
+Permission justifications
+activeTab: Read the URL and title when the user opens the popup and capture the visible tab when they place a marking.
+scripting: Start and remove the page picker and recover its draft for preview and saving.
+storage: Keep credentials, cached saved URLs and markings, and short-lived pending sign-in details.
+tabs: Observe tab URLs for saved-page badges and recognize the callback in the sign-in tab.
+HTTP and HTTPS content script: Restore markings and scroll to the saved spot when a user follows a marked link.
+api.holdmymail.app: Authenticate account requests, retrieve saved links and submit links and optional screenshots.
+Remote code: All executable extension code is packaged in the ZIP.
+
+Privacy declarations to review
+Account identifier, authentication information, web history, user activity (pin clicks and drag coordinates), website content (title, element location, visible-tab screenshot), and user-entered notes and tags. Disclose the public feed visibility option. Review the dashboard certifications against actual service and publisher practices.
+Privacy policy: https://holdmymail.app/chrome-extension-privacy
+Homepage: https://holdmymail.app
+
+Reviewer instructions
+Supply a dedicated test account via the dashboard’s private reviewer instructions. Open an ordinary HTTPS page, click the toolbar icon, sign in, reopen the popup and save a link. Then choose Add marking, click or drag on the page, inspect the screenshot, choose feed visibility and save. Open the saved link in Hold My Mail and follow the marked URL to return to the selected spot.

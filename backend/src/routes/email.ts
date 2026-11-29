@@ -121,6 +121,14 @@ emailRoutes.patch("/:id/read", async (c) => {
   return c.json({ _id: id, read: true });
 });
 
+emailRoutes.patch("/:id/unread", async (c) => {
+  const id = c.req.param("id");
+  if (!(await emails.markUnread(id, c.get("userId")))) {
+    return c.json({ error: "Email not found" }, 404);
+  }
+  return c.json({ _id: id, read: false });
+});
+
 emailRoutes.delete("/bulk", async (c) => {
   const userId = c.get("userId");
   const { ids } = await c.req.json();

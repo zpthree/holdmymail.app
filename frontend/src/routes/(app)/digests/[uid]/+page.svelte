@@ -1,91 +1,77 @@
 <script lang="ts">
   import { auth } from "$lib/stores/auth";
-  import { preloadData, pushState, goto } from "$app/navigation";
+  import { pushState, replaceState, goto } from "$app/navigation";
   import { page } from "$app/state";
-  import type { Digest } from "$lib/api";
-  import { getCachedEmail, prefetchEmail } from "$lib/stores/emailCache";
+  import { refreshUnread } from "$lib/stores/inbox";
+  import { emailApi, type DigestDetail } from "$lib/api";
+  import { getCachedEmail, prefetchEmail, updateCachedEmail } from "$lib/stores/emailCache";
+  import Logo from "$lib/components/Logo.svelte";
   import SEO from "$lib/components/SEO.svelte";
   import Modal from "$lib/components/Modal.svelte";
-  import EmailFrame from "$lib/components/EmailFrame.svelte";
   import InboxUID from "../../inbox/[uid]/+page.svelte";
 
   let {
     data,
   }: {
-    data: { digest: Digest | null };
+    data: { digest: DigestDetail | null };
   } = $props();
 
-  let digest = $derived<Digest | null>(data.digest);
+  let digest = $derived(data.digest);
   const uid = $derived(page.params.uid);
-  let uid_open = $state(false);
+  let requestId = 0;
 
-  const OBJECT_ID_PATH_RE = /^\/inbox\/([a-f0-9]{24})$/i;
+  let overrides = $derived.by((): Record<string, boolean> => {
+    // A freshly loaded digest already contains the latest saved states.
+    void data.digest;
+    return {};
+  });
+  let pending = $state<Record<string, boolean>>({});
+  let errors = $state<Record<string, string>>({});
 
-  function extractInboxEmailId(anchor: HTMLAnchorElement): string | null {
-    if (anchor.origin !== window.location.origin) return null;
-    const match = anchor.pathname.match(OBJECT_ID_PATH_RE);
-    return match ? match[1] : null;
+  function recordRead(id: string, read: boolean) {
+    overrides = { ...overrides, [id]: read };
+    updateCachedEmail(id, { read });
+    void refreshUnread();
   }
 
-  function handleDigestLinkHover(anchor: HTMLAnchorElement) {
+  async function setRead(id: string, read: boolean) {
     const token = $auth.token;
-    if (!token) return;
-    const emailId = extractInboxEmailId(anchor);
-    if (emailId) {
-      prefetchEmail(emailId, token);
+    if (!token || pending[id]) return;
+    pending[id] = true;
+    errors[id] = "";
+    try {
+      await (read ? emailApi.markRead : emailApi.markUnread)(id, token);
+      if ($auth.token === token) recordRead(id, read);
+    } catch {
+      errors[id] = "Couldn’t update this email. Please try again.";
+    } finally {
+      pending[id] = false;
     }
   }
 
-  async function handleDigestLinkClick(
-    anchor: HTMLAnchorElement,
-    clickEvent: MouseEvent,
-  ) {
-    if (anchor.origin !== window.location.origin) {
-      clickEvent.preventDefault();
-      window.open(anchor.href, "_blank", "noopener,noreferrer");
+  async function openEmail(event: MouseEvent, emailId: string) {
+    if (
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      !$auth.token
+    )
       return;
-    }
-
-    clickEvent.preventDefault();
-
-    const { href } = anchor;
-    const emailId = extractInboxEmailId(anchor);
-    const token = $auth.token;
-
-    if (emailId && token) {
-      try {
-        const email = await getCachedEmail(emailId, token);
-        pushState(href, {
-          selected: { email, from: page.url.pathname },
-        });
-        uid_open = true;
-        return;
-      } catch {
-        // Fall through to full navigation if direct fetch fails
-      }
-    }
-
-    const result = await preloadData(href);
-    if (result.type === "loaded" && result.status === 200) {
-      pushState(href, {
-        selected: result.data as App.PageState["selected"],
-      });
-      uid_open = true;
-    } else {
-      goto(href);
+    event.preventDefault();
+    const id = ++requestId;
+    const href = `/inbox/${encodeURIComponent(emailId)}`;
+    const currentUrl = page.url.href;
+    try {
+      const email = await getCachedEmail(emailId, $auth.token);
+      if (id !== requestId || currentUrl !== page.url.href) return;
+      const navigate = page.state.selected ? replaceState : pushState;
+      navigate(href, { selected: { email, from: `/digests/${uid}` } });
+    } catch {
+      if (id === requestId && currentUrl === page.url.href) await goto(href);
     }
   }
 </script>
-
-<Modal bind:isOpen={uid_open} close={() => history.back()}>
-  {#if page.state.selected}
-    <!-- pass page data to the +page.svelte component,
-		     just like SvelteKit would on navigation -->
-    <div class="shallow">
-      <InboxUID data={page.state.selected} shallow={true} />
-    </div>
-  {/if}
-</Modal>
 
 <SEO
   path={`/digests/${uid}`}
@@ -99,18 +85,111 @@
   <nav class="digest-nav">
     <a href="/digests" class="back">← Back to Digests</a>
   </nav>
-
-  {#if digest?.htmlBody}
-    <article>
-      <div class="body">
-        <EmailFrame
-          html={digest.htmlBody}
-          title="Digest content"
-          onLinkClick={handleDigestLinkClick}
-          onLinkHover={handleDigestLinkHover}
-        />
-      </div>
+  {#if digest}
+    <article class="items">
+      <header class="masthead">
+        <div class="digest-logo" role="img" aria-label="Hold My Mail">
+          <Logo />
+        </div>
+        <h1>{digest.subject.split(" – ")[0] || "Hold My Mail Digest"}</h1>
+        <p>
+          {new Intl.DateTimeFormat("en-US", {
+            dateStyle: "full",
+            timeZone: $auth.user?.timezone || "UTC",
+          }).format(digest.sentAt)} ·
+          {digest.emailCount}
+          {digest.emailCount === 1
+            ? "email"
+            : "emails"}{#if digest.links.length}
+            · {digest.links.length}
+            {digest.links.length === 1 ? "link" : "links"}{/if}
+        </p>
+      </header>
+      {#if digest.emailGroups.length}
+        {#each digest.emailGroups as group}
+          {#if group.tag}<h2 class="tag">{group.tag}</h2>{/if}
+          <ul>
+            {#each group.emails as email}
+              {@const read = overrides[email.id] ?? email.read}
+              <li class="email-row" id={`email-${email.id}`}>
+                <a
+                  href={`/inbox/${encodeURIComponent(email.id)}`}
+                  aria-current={page.state.selected?.email?._id === email.id
+                    ? "true"
+                    : undefined}
+                  onclick={(event) => openEmail(event, email.id)}
+                  onpointerenter={() =>
+                    $auth.token && prefetchEmail(email.id, $auth.token)}
+                  onfocus={() =>
+                    $auth.token && prefetchEmail(email.id, $auth.token)}
+                >
+                  <small>{email.sender}</small>
+                  <strong class:read>{email.subject || "(No subject)"}</strong>
+                  {#if email.date}<small class="date">{email.date}</small>{/if}
+                </a>
+                {#if read !== null}
+                  <button type="button" class="read-toggle" disabled={!$auth.token || pending[email.id]}
+                    title={read ? "Mark as unread" : "Mark as read"}
+                    aria-label={`Mark ${email.subject || "this email"} as ${read ? "unread" : "read"}`}
+                    onclick={() => setRead(email.id, !read)}>
+                    <svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      {#if read}
+                        <path d="M8 4 3 9l5 5M3 9h11a6 6 0 0 1 0 12" />
+                      {:else}
+                        <path d="m4 12 5 5L20 6" />
+                      {/if}
+                    </svg>
+                  </button>
+                  {#if errors[email.id]}<span role="alert">{errors[email.id]}</span>{/if}
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        {/each}
+      {/if}
+      {#each [false, true] as followed}
+        {@const links = digest.links.filter(
+          (link) => Boolean(link.followed) === followed,
+        )}
+        {#if links.length}
+          <section class="links">
+            <h2>{followed ? "From feeds you follow" : "Saved Links"}</h2>
+            <ul>
+              {#each links as link}
+                <li>
+                  <a href={link.url} target="_blank" rel="noopener noreferrer">
+                    {#if link.ogImage}
+                      <img
+                        class="link-preview"
+                        src={link.ogImage}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        referrerpolicy="no-referrer"
+                        onerror={(event) =>
+                          event.currentTarget.setAttribute("hidden", "")}
+                      />
+                    {/if}
+                    <strong>{link.title}</strong>
+                    <small>{link.source}</small>
+                    <small class="url">{link.url}</small>
+                    {#if link.date}<small class="date">{link.date}</small>{/if}
+                  </a>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
+      {/each}
+      {#if !digest.links.length && !digest.emailGroups.length}
+        <p>This digest has no emails or links.</p>
+      {/if}
     </article>
+    {#if page.state.selected}
+      <Modal isOpen close={() => history.back()}>
+        <InboxUID data={page.state.selected} onRead={(id) => recordRead(id, true)} shallow />
+      </Modal>
+    {/if}
   {:else}
     <div class="error">Digest not found</div>
   {/if}
@@ -120,7 +199,159 @@
   .digest-container {
     margin: 0 auto;
     padding: clamp(1.5rem, 4vw, 2.5rem) clamp(1rem, 4vw, 2rem) 3.5rem;
-    max-width: var(--container-width);
+    max-width: 50rem;
+  }
+
+  .items {
+    margin: 0 auto;
+    border-radius: var(--br-xl);
+    background: light-dark(var(--warm-gray), var(--surface-subtle));
+    padding: 2rem clamp(2rem, 10vw, 6rem);
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .masthead {
+    margin-bottom: 1.25rem;
+    border-bottom: 2px solid var(--ink);
+    padding-bottom: 1.1rem;
+  }
+  .digest-logo {
+    display: grid;
+    place-items: center;
+    margin: 0 auto 2rem;
+    border-radius: var(--br-sm);
+    background: #000;
+    padding: 0.8rem 1rem;
+    width: fit-content;
+    color: #fff;
+  }
+  .digest-logo :global(svg) {
+    width: 7rem;
+    height: auto;
+  }
+  h1 {
+    margin: 0;
+    font-size: 1.75rem;
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+  }
+  .masthead p {
+    margin: 0.55rem 0 0;
+    color: var(--ink-muted);
+    font-size: 0.875rem;
+  }
+  h2 {
+    margin: 0 0 1rem;
+    font-size: 1.375rem;
+  }
+  .tag {
+    display: table;
+    border-radius: 4px;
+    background: var(--ink);
+    padding: 0.22rem 0.5rem;
+    color: var(--surface);
+    font-size: 0.65rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    padding-bottom: 1.5rem;
+  }
+  .email-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 1rem;
+  }
+  .email-row [role="alert"] {
+    grid-column: 1 / -1;
+  }
+  .read-toggle {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 1.375rem;
+    height: 1.375rem;
+    padding: 0;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--br-sm);
+    background: transparent;
+    color: var(--ink-muted);
+    cursor: pointer;
+  }
+  .read-toggle::after {
+    content: "";
+    position: absolute;
+    inset: -0.6875rem;
+  }
+  .read-toggle:enabled:hover {
+    border-color: var(--ink-muted);
+    color: var(--ink);
+  }
+  .read-toggle:disabled {
+    opacity: 0.55;
+  }
+  li a {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+  }
+  li strong {
+    display: block;
+    font-weight: 600;
+    font-size: 1.125rem;
+    line-height: 1.3;
+  }
+  li a:hover strong,
+  li a:focus-visible strong,
+  li a[aria-current] strong {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+  .email-row strong.read {
+    text-decoration-line: line-through;
+  }
+  .email-row a:is(:hover, :focus-visible, [aria-current]) strong.read {
+    text-decoration-line: underline line-through;
+  }
+  small {
+    display: block;
+    margin: 0.15rem 0;
+    color: var(--ink-muted);
+    font-size: 0.8125rem;
+  }
+  .date,
+  .url {
+    color: var(--ink-subtle);
+    font-size: 0.75rem;
+  }
+  .url {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .links {
+    border-top: 1px solid var(--border-strong);
+    padding-top: 1.1rem;
+  }
+  .links li a {
+    display: flow-root;
+  }
+  .link-preview {
+    float: right;
+    margin-inline-start: 1rem;
+    border-radius: var(--br-sm);
+    aspect-ratio: 3 / 2;
+    width: min(30%, 8rem);
+    object-fit: cover;
+  }
+  .links strong {
+    font-size: 1rem;
   }
 
   .digest-nav {
@@ -142,17 +373,6 @@
       text-decoration: underline;
       text-underline-offset: 2px;
     }
-  }
-
-  article {
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--br-lg);
-    background: var(--surface);
-    overflow: hidden;
-  }
-
-  .body {
-    padding: 0;
   }
 
   .error {

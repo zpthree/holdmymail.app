@@ -13,9 +13,11 @@
   let {
     data,
     shallow = false,
+    onRead,
   }: {
     data: { email: Email | null; from?: string | null };
     shallow?: boolean;
+    onRead?: (id: string) => void;
   } = $props();
   let scheduledOverride = $state<{ id: string; time: number } | null>(null);
   let email = $derived<(Email & { scheduledFor?: number }) | null>(
@@ -44,8 +46,13 @@
   // mark email as read when page actually loads (not during preload)
   $effect(() => {
     if (email && !email.read && $auth.token && uid) {
-      updateCachedEmail(uid, { read: true });
-      emailApi.markRead(uid, $auth.token).catch(() => {});
+      const id = uid;
+      const token = $auth.token;
+      emailApi.markRead(id, token).then(() => {
+        if ($auth.token !== token) return;
+        updateCachedEmail(id, { read: true });
+        onRead?.(id);
+      }).catch(() => {});
     }
   });
 

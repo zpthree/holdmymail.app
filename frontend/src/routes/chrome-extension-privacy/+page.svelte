@@ -18,7 +18,7 @@
 <main class="legal-page">
   <div class="privacy">
     <h1>Hold My Link Privacy Policy</h1>
-    <p class="updated">Last updated: August 20, 2026</p>
+    <p class="updated">Last updated: November 29, 2026</p>
 
     <section>
       <h2>Overview</h2>
@@ -32,88 +32,42 @@
     <section>
       <h2>Data I Collect</h2>
 
-      <h3>Web History</h3>
-      <p>
-        When you click the Hold My Link extension icon, I capture the URL and
-        page title of the current tab. That lets you save links with pre-filled
-        information.
-      </p>
-
-      <h3>Authentication Information</h3>
-      <p>
-        The extension stores your authentication token and user ID in your
-        browser's local storage. This keeps you logged in and allows the
-        extension to authenticate your requests with the Hold My Mail API.
-      </p>
-
-      <h3>User Account Information</h3>
-      <p>
-        Your Hold My Mail user ID is stored to associate saved links with your
-        account. Your email address is managed separately by the Hold My Mail
-        website.
-      </p>
+      <h3>Links and browsing activity</h3>
+      <p>The extension reads tab URLs and compares them locally with your saved
+        links to show a toolbar badge and restore saved markings when you revisit
+        a page. Opening the popup fills in the current URL and page title.
+        Saving sends the URL, title, optional notes and tags, and your feed
+        visibility choice to the Hold My Mail API over HTTPS.</p>
+      <h3>Markings and screenshots</h3>
+      <p>When you place a marking, the extension records its position and the
+        selected element’s location in the page structure in the link fragment.
+        It captures the entire visible tab, including content outside a marked
+        area. You can preview or remove the screenshot before saving. Saving a
+        marked link uploads the screenshot to your account.</p>
+      <h3>Authentication and storage</h3>
+      <p>Hold My Mail provides the extension with a token and account ID at
+        sign-in. The extension stores these in Chrome extension storage and
+        uses the token to authenticate API requests. It also caches saved URLs
+        and marking locations locally. Submitted links and screenshots are
+        stored by Hold My Mail in your account.</p>
     </section>
-
     <section>
-      <h2>How I Use Your Data</h2>
-      <ul>
-        <li>To authenticate you with Hold My Mail</li>
-        <li>To save links you submit to your Hold My Mail account</li>
-        <li>To keep the extension working</li>
-      </ul>
+      <h2>Public feed</h2>
+      <p>The save form shows whether a link will be visible on your public feed.
+        You can change this before saving. Public links can expose the URL,
+        marking location, title, description and tags to feed readers. The
+        screenshot is available in your account’s link detail view and is
+        excluded from public feed results.</p>
     </section>
-
     <section>
-      <h2>Data Storage</h2>
-      <p>
-        Your authentication credentials are stored only in your browser's local
-        storage. No data is stored on your device outside of local storage. When
-        you save a link, it is sent to the Hold My Mail API and stored in the
-        MongoDB database I operate, as described in the Hold My Mail privacy
-        policy.
-      </p>
+      <h2>Permissions</h2>
+      <p>Tab access lets the extension update saved-link badges and recognize
+        its sign-in tab. Active-tab and scripting access let you mark the
+        current page and capture its visible contents. A content script runs on
+        HTTP and HTTPS pages to restore saved markings. Storage keeps your
+        session and saved-link cache. Access to api.holdmymail.app lets the
+        extension retrieve and save your account data.</p>
     </section>
-
-    <section>
-      <h2>What I Don't Collect</h2>
-      <ul>
-        <li>I do not track your browsing history beyond the current tab</li>
-        <li>I do not monitor your keystrokes or mouse movements</li>
-        <li>I do not access page content or website data</li>
-        <li>I do not store your passwords or sensitive data</li>
-        <li>I do not use third-party analytics or tracking</li>
-        <li>I do not share your data with third parties</li>
-      </ul>
-    </section>
-
-    <section>
-      <h2>Permissions Explained</h2>
-
-      <h3>activeTab</h3>
-      <p>
-        Allows the extension to access the URL and title of the current tab when
-        you click the extension icon.
-      </p>
-
-      <h3>tabs</h3>
-      <p>
-        Allows the extension to query information about the currently active tab
-        so I can prefill the link URL and page title.
-      </p>
-
-      <h3>storage</h3>
-      <p>
-        Allows the extension to store your authentication token and user ID in
-        local storage to keep you logged in.
-      </p>
-
-      <h3>host_permissions (https://api.holdmymail.app/*)</h3>
-      <p>
-        Allows the extension to communicate with the Hold My Mail API to
-        authenticate you and save links to your account.
-      </p>
-    </section>
-
     <section>
       <h2>Data Deletion</h2>
       <p>
@@ -203,17 +157,6 @@
     margin: 0 0 0.85rem;
     color: var(--ink-muted);
     font-size: 0.96rem;
-  }
-
-  ul {
-    margin: 0 0 0.85rem;
-    padding-left: 1.25rem;
-    color: var(--ink-muted);
-    font-size: 0.96rem;
-  }
-
-  li {
-    margin-bottom: 0.35rem;
   }
 
   a {
