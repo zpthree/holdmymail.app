@@ -219,14 +219,10 @@
     display: grid;
     place-items: center;
     margin: 0 auto 2rem;
-    border-radius: var(--br-sm);
-    background: #000;
-    padding: 0.8rem 1rem;
     width: fit-content;
-    color: #fff;
   }
   .digest-logo :global(svg) {
-    width: 8rem;
+    width: 4rem;
     height: auto;
   }
   h1 {

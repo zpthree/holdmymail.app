@@ -182,6 +182,7 @@ function digestHeading(date: Date, frequency?: string) {
 
 export function buildDigestSummaryHtml(options: {
   date: Date;
+  timeZone?: string;
   frequency?: string;
   digestId: string;
   emailCount: number;
@@ -190,7 +191,9 @@ export function buildDigestSummaryHtml(options: {
   username: string;
 }): string {
   const { date, frequency, digestId, emailCount, savedLinkCount, followedLinkCount, username } = options;
-  const { formattedDate, title } = digestHeading(date, frequency);
+  const { title } = digestHeading(date, frequency);
+  const month = date.toLocaleDateString("en-US", { month: "short", timeZone: options.timeZone });
+  const day = date.toLocaleDateString("en-US", { day: "numeric", timeZone: options.timeZone });
   const linkCount = savedLinkCount + followedLinkCount;
   const account = encodeURIComponent(username);
   const preferencesUrl = appUrl(`/user/${account}#mail-delivery`);
@@ -198,12 +201,12 @@ export function buildDigestSummaryHtml(options: {
     <tr><td bgcolor="#435a72" style="padding:4px;background-color:#435a72;background-image:repeating-linear-gradient(135deg,#a25048 0 9px,#f8f2e6 9px 18px,#435a72 18px 27px,#f8f2e6 27px 36px);">
       <table width="100%" cellpadding="0" cellspacing="0" role="presentation" bgcolor="#fffcf3" style="width:100%;aspect-ratio:4/3;background-color:#fffcf3;color:#302c25;">
         <tr>
-          <td valign="top" style="padding:22px 8px 0 22px;font:600 13px/1.5 'Courier New',monospace;text-transform:uppercase;">${escapeHtml(formattedDate)}</td>
+          <td valign="top" style="padding:22px 8px 0 22px;font:600 13px/1.5 'Courier New',monospace;text-transform:uppercase;">${emailCount} Email${emailCount === 1 ? "" : "s"}</td>
           <td align="right" valign="top" style="padding:22px 22px 0 0;">
             <table cellpadding="0" cellspacing="0" role="presentation"><tr>
               <td width="52" height="52" align="center" valign="middle" bgcolor="#12645d" style="width:52px;height:52px;border:2px dotted #fffcf3;background-color:#12645d;color:#fff;font:11px/1.2 'Courier New',monospace;">
-                <strong style="font-size:22px;">${emailCount}</strong><br>
-                Email${emailCount === 1 ? "" : "s"}
+                ${month}<br>
+                <strong style="font-size:22px;">${day}</strong>
               </td>
             </tr></table>
           </td>
