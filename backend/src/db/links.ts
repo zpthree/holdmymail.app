@@ -1,11 +1,107 @@
 import { col, paginateByUser, serialize, serializeMany, toId } from "./mongo";
 import type { LinkDoc } from "./types";
 
+const withoutScreenshot = { screenshot: 0 };
 const links = () => col<LinkDoc>("links");
+
+function isHashRoute(hash: string): boolean {
+  return hash.startsWith("#/") || hash.startsWith("#!");
+}
+
+/**
+ * Canonicalize a URL for comparison:
+ * - Lowercases protocol and hostname, drops default ports (handled by URL)
+ * - Strips non-route hash fragments (keeps `#/...` and `#!...`)
+ * - Removes trailing slashes on non-root paths
+ */
+export function normalizeUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return "";
+
+  try {
+    const u = new URL(trimmed);
+    if (u.hash && !isHashRoute(u.hash)) {
+      u.hash = "";
+    }
+    if (u.pathname.length > 1) {
+      u.pathname = u.pathname.replace(/\/+$/, "") || "/";
+    }
+    return u.toString();
+  } catch {
+    return trimmed;
+  }
+}
+
+/**
+ * Build exact URL string candidates for MongoDB lookup so previously stored
+ * URLs match across trailing-slash and non-route hash differences.
+ */
+export function getUrlMatchCandidates(rawUrl: string): string[] {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return [];
+
+  const candidates = new Set<string>([trimmed]);
+
+  try {
+    const parsed = new URL(trimmed);
+    const variants: URL[] = [parsed];
+
+    if (parsed.hash && !isHashRoute(parsed.hash)) {
+      const noHash = new URL(parsed.toString());
+      noHash.hash = "";
+      variants.push(noHash);
+    }
+
+    for (const v of variants) {
+      candidates.add(v.toString());
+
+      if (v.origin === "null") continue;
+
+      if (v.pathname === "/") {
+        // Handle root URLs stored without a trailing slash (e.g. "https://example.com")
+        candidates.add(`${v.origin}${v.search}${v.hash}`);
+      } else {
+        const strippedPath = v.pathname.replace(/\/+$/, "") || "/";
+        candidates.add(`${v.origin}${strippedPath}${v.search}${v.hash}`);
+        if (strippedPath !== "/") {
+          candidates.add(`${v.origin}${strippedPath}/${v.search}${v.hash}`);
+        } else {
+          candidates.add(`${v.origin}${v.search}${v.hash}`);
+        }
+      }
+    }
+  } catch {
+    // Non-parseable URL — fall back to trimmed string only
+  }
+
+  return [...candidates];
+}
+
+export async function findByUserAndUrl(userId: string, url: string) {
+  const candidates = getUrlMatchCandidates(url);
+  if (candidates.length === 0) return null;
+
+  const doc = await links()
+    .find({ userId, url: { $in: candidates } }, { projection: withoutScreenshot })
+    .sort({ _id: -1 })
+    .limit(1)
+    .next();
+  return serialize(doc);
+}
+
+export async function listUrlsByUser(userId: string): Promise<string[]> {
+  const docs = await links()
+    .find({ userId }, { projection: { url: 1, _id: 0 } })
+    .sort({ _id: -1 })
+    .toArray();
+  return docs
+    .map((doc) => doc.url)
+    .filter((u): u is string => typeof u === "string" && u.length > 0);
+}
 
 export async function listByUserSince(userId: string, since: number) {
   const docs = await links()
-    .find({ userId, _creationTime: { $gt: since } })
+    .find({ userId, _creationTime: { $gt: since } }, { projection: withoutScreenshot })
     .sort({ _id: -1 })
     .toArray();
   return serializeMany(docs);
@@ -16,11 +112,11 @@ export async function create(args: Omit<LinkDoc, "_creationTime">) {
     ...args,
     _creationTime: Date.now(),
   });
-  return serialize(await links().findOne({ _id: result.insertedId }));
+  return serialize(await links().findOne({ _id: result.insertedId }, { projection: withoutScreenshot }));
 }
 
 export async function listByUser(userId: string) {
-  const docs = await links().find({ userId }).sort({ _id: -1 }).toArray();
+  const docs = await links().find({ userId }, { projection: withoutScreenshot }).sort({ _id: -1 }).toArray();
   return serializeMany(docs);
 }
 
@@ -50,6 +146,7 @@ export async function paginatedListByUser(
     numItems,
     cursor,
     buildFilter(listFilter),
+    withoutScreenshot,
   );
 }
 
@@ -75,6 +172,15 @@ export async function setHidden(userId: string, ids: string[], hidden: boolean) 
     { $set: { hidden } },
   );
   return result.matchedCount;
+}
+
+export async function getPublicById(userId: string, id: string) {
+  const oid = toId(id);
+  if (!oid) return null;
+  return serialize(await links().findOne(
+    { _id: oid, userId, hidden: { $ne: true } },
+    { projection: withoutScreenshot },
+  ));
 }
 
 export async function getById(id: string) {

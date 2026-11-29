@@ -1,7 +1,7 @@
 import { browser } from "$app/environment";
 
-const PUBLIC_API_URL = import.meta.env.VITE_API_URL || "";
-const INTERNAL_API_URL =
+export const PUBLIC_API_URL = import.meta.env.VITE_API_URL || "";
+export const INTERNAL_API_URL =
   (
     globalThis as typeof globalThis & {
       process?: { env?: Record<string, string | undefined> };
@@ -275,6 +275,7 @@ export const senderApi = {
 
 // Link types
 export interface Link {
+  screenshot?: string;
   _id: string;
   userId: string;
   url: string;
@@ -294,7 +295,7 @@ export interface Link {
 export type LinkTag = Pick<Tag, "_id" | "name" | "color">;
 
 /** Link as returned by the public feed (no owner fields) */
-export type PublicLink = Omit<Link, "userId" | "hidden" | "tags"> & {
+export type PublicLink = Omit<Link, "userId" | "hidden" | "screenshot" | "tags"> & {
   tags: LinkTag[];
 };
 

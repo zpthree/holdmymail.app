@@ -84,7 +84,7 @@
       {/if}
     </div>
   {:else}
-    <LinkList {links} tagHref={(tag) => tagFilterHref(feedPath, [tag.name])} />
+    <LinkList {links} detailsHref={(link) => `${feedPath}/links/${link._id}`} tagHref={(tag) => tagFilterHref(feedPath, [tag.name])} />
 
     {#if hasMore}
       <div class="load-more">

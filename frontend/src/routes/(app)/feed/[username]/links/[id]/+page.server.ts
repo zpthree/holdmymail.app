@@ -1,0 +1,33 @@
+import { error } from "@sveltejs/kit";
+import { INTERNAL_API_URL, PUBLIC_API_URL, type PublicLink } from "$lib/api";
+import type { PageServerLoad } from "./$types";
+
+export const load: PageServerLoad = async ({ params, fetch }) => {
+  const base = INTERNAL_API_URL || PUBLIC_API_URL || (import.meta.env.DEV ? "http://localhost:3000" : "");
+  if (!base) error(500, "API is not configured");
+  const res = await fetch(`${base}/public/${encodeURIComponent(params.username)}/links/${encodeURIComponent(params.id)}`,
+    { credentials: "omit" });
+  if (res.status === 404) error(404, "Link not found");
+  if (!res.ok) error(502, "Could not load shared link");
+
+  const { username, link }: { username: string; link: PublicLink } = await res.json();
+  const feedPath = `/feed/${encodeURIComponent(username)}`;
+  const path = `${feedPath}/links/${link._id}`;
+  let destination: URL;
+  try { destination = new URL(link.url); } catch { error(404, "Link not found"); }
+  if (!["http:", "https:"].includes(destination.protocol)) error(404, "Link not found");
+
+  let image = "";
+  if (link.ogImage) {
+    try {
+      const candidate = new URL(link.ogImage, destination);
+      if (["https:", "http:"].includes(candidate.protocol)) image = candidate.href;
+    } catch { /* Use the site's share image for an invalid source image. */ }
+  }
+  return {
+    username, feedPath, path, url: destination.href, host: destination.hostname,
+    title: link.title || link.ogTitle || destination.hostname,
+    description: link.description || link.ogDescription || `A link from ${destination.hostname}, shared by ${username}.`,
+    image, tags: link.tags,
+  };
+};

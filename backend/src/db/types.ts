@@ -9,6 +9,7 @@ export interface UserDoc {
   digestTime?: string;
   timezone?: string;
   linksPublic?: boolean;
+  newLinksPublic?: boolean;
   _creationTime: number;
 }
 
@@ -66,6 +67,7 @@ export interface DigestDoc {
 }
 
 export interface LinkDoc {
+  screenshot?: string;
   userId: string;
   url: string;
   title?: string;

@@ -1,23 +1,302 @@
-/** @file background.js – service worker that watches for auth callback */
+/** @file background.js – service worker for auth callback and saved-page badge */
 
-chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-  if (!changeInfo.url) return;
+importScripts("shared.js");
+
+const BADGE_SAVED_TEXT = "✓";
+const BADGE_SAVED_COLOR = "#2e7d32";
+const BADGE_SAVED_TEXT_COLOR = "#ffffff";
+const TITLE_DEFAULT = "Hold My Link";
+const TITLE_SAVED = "Hold My Link — Already saved";
+
+let activationEpoch = 0;
+let syncInFlight = null;
+
+// ── Badge helpers ──
+
+async function setTabBadge(tabId, isSaved) {
+  if (typeof tabId !== "number" || tabId < 0) return;
 
   try {
-    const url = new URL(changeInfo.url);
-
-    // Look for the token params that the extension-callback page sets
-    const token = url.searchParams.get("hmm_token");
-    const userId = url.searchParams.get("hmm_user");
-
-    if (token && userId) {
-      // Store the auth credentials
-      chrome.storage.local.set({ token, userId }, () => {
-        // Close the auth tab
-        chrome.tabs.remove(tabId).catch(() => {});
+    if (isSaved) {
+      await chrome.action.setBadgeText({ tabId, text: BADGE_SAVED_TEXT });
+      await chrome.action.setBadgeBackgroundColor({
+        tabId,
+        color: BADGE_SAVED_COLOR,
       });
+      if (typeof chrome.action.setBadgeTextColor === "function") {
+        await chrome.action.setBadgeTextColor({
+          tabId,
+          color: BADGE_SAVED_TEXT_COLOR,
+        });
+      }
+      await chrome.action.setTitle({ tabId, title: TITLE_SAVED });
+    } else {
+      await chrome.action.setBadgeText({ tabId, text: "" });
+      await chrome.action.setTitle({ tabId, title: TITLE_DEFAULT });
     }
   } catch {
-    // URL not parseable — ignore
+    // Tab may have been closed before badge update completed
   }
+}
+
+async function clearAllTabBadges() {
+  try {
+    const tabs = await chrome.tabs.query({});
+    await Promise.all(tabs.map((tab) => setTabBadge(tab.id, false)));
+  } catch {
+    // Ignore errors querying tabs
+  }
+}
+
+// ── Saved URL cache sync ──
+
+async function syncSavedUrls(token, { force = false } = {}) {
+  if (!token) return [];
+
+  const cache = await getSavedUrlsCache();
+  const isFresh =
+    cache.syncedAt > 0 && Date.now() - cache.syncedAt < SAVED_URLS_CACHE_TTL_MS;
+  if (!force && isFresh) {
+    return cache.urls;
+  }
+
+  if (syncInFlight) return syncInFlight;
+
+  syncInFlight = (async () => {
+    try {
+      const urls = await fetchSavedUrls(token);
+      return await setSavedUrlsCache(urls);
+    } catch (err) {
+      if (isAuthError(err)) {
+        await clearAuth();
+        await clearAllTabBadges();
+        return [];
+      }
+      return cache.urls;
+    } finally {
+      syncInFlight = null;
+    }
+  })();
+
+  return syncInFlight;
+}
+
+async function updateBadgeForTab(tabId, tabUrl) {
+  if (typeof tabId !== "number" || tabId < 0) return;
+
+  if (!isCheckableUrl(tabUrl)) {
+    await setTabBadge(tabId, false);
+    return;
+  }
+
+  const auth = await getAuth();
+  if (!auth) {
+    await setTabBadge(tabId, false);
+    return;
+  }
+
+  const cache = await getSavedUrlsCache();
+  await setTabBadge(tabId, isUrlInSavedCache(tabUrl, cache.urls));
+
+  const isStale =
+    !cache.syncedAt || Date.now() - cache.syncedAt >= SAVED_URLS_CACHE_TTL_MS;
+  if (isStale) {
+    const freshUrls = await syncSavedUrls(auth.token);
+    try {
+      const currentTab = await chrome.tabs.get(tabId);
+      if (currentTab?.url && urlsMatch(currentTab.url, tabUrl)) {
+        await setTabBadge(tabId, isUrlInSavedCache(currentTab.url, freshUrls));
+      }
+    } catch {
+      // Tab closed while syncing
+    }
+  }
+}
+
+async function updateActiveTabsBadges() {
+  try {
+    const activeTabs = await chrome.tabs.query({ active: true });
+    await Promise.all(
+      activeTabs.map((tab) => updateBadgeForTab(tab.id, tab.url)),
+    );
+  } catch {
+    // Ignore errors querying active tabs
+  }
+}
+
+// ── Event listeners ──
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if (changeInfo.url) {
+    try {
+      const url = new URL(changeInfo.url);
+
+      // Look for the token params that the extension-callback page sets
+      const token = url.searchParams.get("hmm_token");
+      const userId = url.searchParams.get("hmm_user");
+
+      if (token && userId) {
+        // Store the auth credentials and close the auth tab
+        setAuth(token, userId).then(() => {
+          chrome.tabs.remove(tabId).catch(() => {});
+        });
+        return;
+      }
+    } catch {
+      // URL not parseable — ignore
+    }
+
+    chrome.tabs.sendMessage(tabId, {type: "REFRESH_PINS"}).catch(() => {});
+    updateBadgeForTab(tabId, changeInfo.url);
+    return;
+  }
+
+  if (changeInfo.status === "complete" && tab?.url) {
+    updateBadgeForTab(tabId, tab.url);
+  }
+});
+
+chrome.tabs.onActivated.addListener(({ tabId }) => {
+  activationEpoch++;
+  chrome.tabs
+    .get(tabId)
+    .then((tab) => updateBadgeForTab(tabId, tab.url))
+    .catch(() => {});
+});
+
+chrome.windows.onFocusChanged.addListener((windowId) => {
+  activationEpoch++;
+  if (windowId === chrome.windows.WINDOW_ID_NONE) return;
+  chrome.tabs
+    .query({ active: true, windowId })
+    .then(([tab]) => {
+      if (tab) updateBadgeForTab(tab.id, tab.url);
+    })
+    .catch(() => {});
+});
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== "local") return;
+
+  if (changes.token) {
+    const newToken = changes.token.newValue;
+    if (newToken) {
+      syncSavedUrls(newToken, { force: true }).then(() =>
+        updateActiveTabsBadges(),
+      );
+    } else {
+      clearAllTabBadges();
+    }
+    return;
+  }
+
+  if (changes.savedUrls) {
+    updateActiveTabsBadges();
+  }
+});
+
+async function capturePin(sender) {
+  const tab = sender.tab;
+  if (sender.frameId !== 0 || !tab || !isCheckableUrl(sender.url)) return null;
+  const epoch = activationEpoch;
+  async function stillActive() {
+    const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    return epoch === activationEpoch && active?.id === tab.id && active.url === sender.url;
+  }
+  if (!await stillActive()) return null;
+  const image = await chrome.tabs.captureVisibleTab(tab.windowId, {format: "jpeg", quality: 80});
+  if (!await stillActive()) return null;
+  const bitmap = await createImageBitmap(await (await fetch(image)).blob());
+  try {
+    const scale = Math.min(1, 1440 / Math.max(bitmap.width, bitmap.height));
+    const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)));
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    let blob = await canvas.convertToBlob({type: "image/jpeg", quality: 0.72});
+    if (blob.size > 740_000) blob = await canvas.convertToBlob({type: "image/jpeg", quality: 0.42});
+    if (blob.size > 740_000) return null;
+    const reader = new FileReader();
+    return await new Promise((resolve, reject) => {
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  } finally {
+    bitmap.close();
+  }
+}
+
+async function resumePinSave(tab, viewport) {
+  const parent = await chrome.windows.get(tab.windowId);
+  const url = new URL(chrome.runtime.getURL("popup.html"));
+  url.searchParams.set("sourceTab", String(tab.id));
+
+  // Anchor to the browser that owns the page, in screen coordinates (including
+  // negative coordinates on a secondary monitor).
+  const leftEdge = Math.max(parent.left, viewport?.left ?? parent.left);
+  const rightEdge = Math.min(parent.left + parent.width,
+    viewport ? viewport.left + viewport.width : parent.left + parent.width);
+  const topEdge = Math.max(parent.top, viewport?.top ?? parent.top);
+  const bottomEdge = Math.min(parent.top + parent.height,
+    viewport ? viewport.top + viewport.height : parent.top + parent.height);
+  const width = Math.min(350, Math.max(1, rightEdge - leftEdge));
+  const top = Math.max(topEdge, Math.min(parent.top + 80, bottomEdge - 320));
+  const bounds = {
+    width, height: Math.min(680, Math.max(1, bottomEdge - top)),
+    left: Math.max(leftEdge, rightEdge - width - 8), top,
+  };
+  await chrome.windows.create({url: url.href, type: "popup", focused: true, ...bounds});
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || typeof message !== "object") return;
+
+  if (message.type === "CAPTURE_PIN") {
+    if (sender.frameId !== 0 || !sender.tab || !isCheckableUrl(sender.url)) return;
+    capturePin(sender).then(sendResponse, () => sendResponse(null));
+    return true;
+  }
+
+  if (message.type === "RESUME_PIN_SAVE") {
+    if (sender.frameId !== 0 || !sender.tab || !isCheckableUrl(sender.url)) return;
+    resumePinSave(sender.tab, message.screen)
+      .then(() => sendResponse(true), () => sendResponse(false));
+    return true;
+  }
+
+  if (message.type === "LINK_STATUS_CHANGED") {
+    const { tabId, url, saved } = message;
+    const work = async () => {
+      if (url) {
+        if (saved) {
+          await addSavedUrlToCache(url);
+        } else {
+          await removeSavedUrlFromCache(url);
+        }
+      }
+      if (typeof tabId === "number") {
+        await setTabBadge(tabId, Boolean(saved));
+      }
+      await updateActiveTabsBadges();
+    };
+    work().then(() => sendResponse({ ok: true }));
+    return true;
+  }
+});
+
+async function initialize() {
+  const auth = await getAuth();
+  if (auth) {
+    await syncSavedUrls(auth.token, { force: true });
+    await updateActiveTabsBadges();
+  } else {
+    await clearAllTabBadges();
+  }
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  initialize();
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  initialize();
 });
