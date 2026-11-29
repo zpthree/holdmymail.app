@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LinkVisibilityButton from "$lib/components/LinkVisibilityButton.svelte";
   import type { LinkTag, PublicLink } from "$lib/api";
 
   type ListLink = PublicLink & { hidden?: boolean };
@@ -10,13 +11,17 @@
     selectMode = false,
     selected = new Set<string>(),
     onToggleSelect,
+    onSetHidden,
+    pendingVisibility,
   }: {
     links: ListLink[];
     tagHref: (tag: LinkTag) => string;
-    /** When set, shows a link to the owner-only detail page */
+    /** When set, shows a link to the detail page */
     detailsHref?: (link: ListLink) => string;
     selectMode?: boolean;
     selected?: Set<string>;
+    onSetHidden?: (id: string, hidden: boolean) => void;
+    pendingVisibility?: ReadonlySet<string>;
     onToggleSelect?: (id: string) => void;
   } = $props();
 
@@ -124,7 +129,14 @@
                 <span aria-hidden="true">·</span>
                 <a href={detailsHref(link)} class="link-details">Details</a>
               {/if}
-              {#if link.hidden}
+              {#if onSetHidden && !selectMode}
+                <LinkVisibilityButton
+                  hidden={link.hidden}
+                  linkTitle={link.title || link.ogTitle || link.url}
+                  disabled={pendingVisibility?.has(link._id)}
+                  onclick={() => onSetHidden?.(link._id, !link.hidden)}
+                />
+              {:else if link.hidden}
                 <span class="hidden-badge" title="Hidden from your public feed"
                   >Hidden</span
                 >
@@ -164,116 +176,139 @@
     accent-color: var(--accent);
   }
 
-  .link-item.selected {
-    border-radius: var(--br-lg);
-    background: hsl(from var(--accent) h s l / 0.06);
-  }
-
   .date-group {
-    margin-bottom: 1.5rem;
+    margin-bottom: 1.75rem;
 
     @media screen and (width > 768px) {
       display: flex;
       align-items: flex-start;
-      gap: 0 3rem;
+      gap: 0 2.25rem;
     }
 
     &:not(:last-child) {
-      margin-bottom: 3rem;
+      margin-bottom: 2.5rem;
+      border-bottom: 1px solid var(--border-hairline);
+      padding-bottom: 2.5rem;
     }
   }
 
   .date-label {
-    display: flex;
+    display: inline-flex;
     justify-content: center;
     align-items: center;
-    gap: 0.5rem;
-    margin: 0 0 1rem;
+    gap: 0.45rem;
+    margin: 0 0 1.15rem;
+    border: 1px solid var(--border-hairline);
     border-radius: var(--br-lg);
-    background: var(--text-color);
+    background: var(--surface-subtle);
+    padding: 0.35rem 0.75rem;
     letter-spacing: 0.02em;
     text-align: center;
 
     @media screen and (width > 768px) {
+      display: flex;
       position: sticky;
-      top: 8rem;
+      top: 5.5rem;
       flex-shrink: 0;
       flex-direction: column;
-      gap: 0;
+      gap: 0.1rem;
       margin-bottom: 0;
-      width: 5rem;
-      height: 5rem;
+      padding: 0;
+      width: 4.5rem;
+      height: 4.5rem;
     }
   }
 
   .month {
-    color: var(--bg-color-2);
-    font-weight: 600;
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 0.74rem;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-
-    @media screen and (width > 768px) {
-      font-size: var(--fs-sm);
-    }
   }
 
   .day {
-    color: var(--bg-color-2);
+    color: var(--ink);
     font-weight: 700;
+    font-size: 1rem;
     line-height: 1;
 
     @media screen and (width > 768px) {
-      font-size: var(--fs-lg);
+      font-size: 1.4rem;
     }
   }
 
   .links {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: 1.35rem;
     margin: 0;
     padding: 0;
+    min-width: 0;
     list-style: none;
   }
 
   .link-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    transition: background-color 150ms ease;
+    border-radius: var(--br-lg);
     color: inherit;
     text-decoration: none;
 
     @media screen and (width > 768px) {
-      display: flex;
-      gap: 1rem;
+      flex-direction: row;
+      align-items: flex-start;
+      gap: 1.15rem;
     }
   }
 
-  .link-item a:not(.tag) {
-    color: var(--text-color);
+  .link-item.selected {
+    background: oklch(from var(--accent) l c h / 0.06);
+    padding: 0.65rem;
+    margin: -0.65rem;
   }
 
   .link-nothumb,
   .link-thumb {
     display: block;
     flex-shrink: 0;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--br-md);
+    background: var(--surface-subtle);
     width: 100%;
-    height: 100%;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
 
     @media screen and (width > 768px) {
-      width: 120px;
-      height: 80px;
+      width: 128px;
+      height: 82px;
+      aspect-ratio: auto;
     }
   }
 
   .link-nothumb {
-    border-radius: var(--br-lg);
-    background: hsl(from var(--accent) h s l / 0.1);
+    display: none;
+
+    @media screen and (width > 768px) {
+      display: block;
+      background: var(--surface-subtle);
+    }
+  }
+
+  .link-thumb:hover {
+    border-color: var(--border-strong);
   }
 
   .link-thumb:hover img {
-    scale: 1.05;
+    transform: scale(1.04);
   }
 
   .link-thumb img {
-    transition: scale 200ms ease;
-    border-radius: var(--br-lg);
+    display: block;
+    transition: transform 200ms ease;
     width: 100%;
     height: 100%;
     object-fit: cover;
@@ -281,21 +316,25 @@
 
   .link-info {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: 0.2rem;
+    gap: 0.25rem;
     min-width: 0;
   }
 
   .link-title {
     overflow: hidden;
+    color: var(--ink);
     font-weight: 600;
-    font-size: var(--fs-md);
+    font-size: 1.05rem;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
     text-decoration: none;
     text-overflow: ellipsis;
   }
 
   .link-title:hover {
-    text-decoration: underline;
+    color: var(--accent);
   }
 
   .link-host {
@@ -303,44 +342,51 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.35rem;
-    margin-top: 0.25rem;
-    color: var(--text-color);
-    font-size: var(--fs-sm);
+    color: var(--ink-subtle);
+    font-size: 0.84rem;
   }
 
   .link-details {
+    color: var(--ink-muted);
     font-weight: 500;
+    text-decoration: none;
 
     &:hover {
-      text-decoration: none;
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
     }
   }
 
   .hidden-badge {
-    border: 1px solid hsl(from var(--text-color) h s l / 0.3);
+    border: 1px solid var(--border-hairline);
     border-radius: var(--br-full);
-    padding: 0 0.45rem;
-    color: var(--gray);
-    font-size: var(--fs-xs);
+    background: var(--surface-subtle);
+    padding: 0.05rem 0.5rem;
+    color: var(--ink-subtle);
+    font-weight: 600;
+    font-size: 0.72rem;
   }
 
   .favicon {
-    border-radius: 2px;
+    border-radius: 3px;
   }
 
   .link-desc {
     display: -webkit-box;
+    line-clamp: 2;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    color: var(--text-color);
-    line-height: 1.5;
+    color: var(--ink-muted);
+    font-size: 0.92rem;
+    line-height: 1.55;
   }
 
   .tags {
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
-    margin-top: 0.15rem;
+    margin-top: 0.25rem;
   }
 </style>

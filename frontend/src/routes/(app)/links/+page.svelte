@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SvelteSet } from "svelte/reactivity";
   import { linkApi, type Link } from "$lib/api";
   import { auth } from "$lib/stores/auth";
   import { invalidateAll } from "$app/navigation";
@@ -6,6 +7,7 @@
   import SEO from "$lib/components/SEO.svelte";
   import LinkList from "$lib/components/LinkList.svelte";
   import TagFilter from "$lib/components/TagFilter.svelte";
+  import ShareButton from "$lib/components/ShareButton.svelte";
   import { applyTagFilter, tagFilterHref } from "$lib/tagFilter";
 
   let { data } = $props();
@@ -20,18 +22,25 @@
     cursor = data.cursor;
     hasMore = data.hasMore;
     extraLinks = [];
+    hiddenOverrides = {};
   });
 
+  let hiddenOverrides = $state<Record<string, boolean>>({});
+
   let links = $derived.by<Link[]>(() => {
-    if (extraLinks.length === 0) return data.links;
     const seen = new Set(data.links.map((l) => l._id));
     const unique = extraLinks.filter((l) => !seen.has(l._id));
-    return [...data.links, ...unique];
+    return [...data.links, ...unique].map(link =>
+      link._id in hiddenOverrides ? { ...link, hidden: hiddenOverrides[link._id] } : link
+    );
   });
 
   let filtering = $derived(data.selectedTags.length > 0);
+  // Public feed with the current tag filter applied, so it can be shared as-is
   let feedUrl = $derived(
-    data.user?.linksPublic ? `/feed/${data.user.username}` : null,
+    data.user?.linksPublic
+      ? tagFilterHref(`/feed/${data.user.username}`, data.selectedTags)
+      : null,
   );
 
   async function loadMore() {
@@ -57,7 +66,7 @@
   let selectMode = $state(false);
   let selected = $state<Set<string>>(new Set());
   let deleting = $state(false);
-  let updatingVisibility = $state(false);
+  const pendingVisibility = new SvelteSet<string>();
   let selecting = $derived(selected.size > 0);
 
   function enterSelectMode() {
@@ -103,18 +112,37 @@
     }
   }
 
+  let visibilityError = $state("");
+
+  async function setHidden(id: string, hidden: boolean) {
+    if (pendingVisibility.has(id)) return;
+    visibilityError = "";
+    pendingVisibility.add(id);
+    try {
+      if (!$auth.token) throw new Error("Sign in required");
+      await linkApi.update(id, { hidden }, $auth.token);
+      hiddenOverrides[id] = hidden;
+    } catch {
+      visibilityError = "Couldn’t change this link’s public feed visibility. Please try again.";
+    } finally {
+      pendingVisibility.delete(id);
+    }
+  }
+
   async function bulkSetHidden(hidden: boolean) {
     if (!$auth.token || selected.size === 0) return;
 
-    updatingVisibility = true;
+    if (pendingVisibility.size) return;
+    const ids = [...selected];
+    for (const id of ids) pendingVisibility.add(id);
     try {
-      await linkApi.bulkSetHidden([...selected], hidden, $auth.token);
+      await linkApi.bulkSetHidden(ids, hidden, $auth.token);
       selected = new Set();
       await invalidateAll();
     } catch (err) {
       console.error("Bulk visibility update failed:", err);
     } finally {
-      updatingVisibility = false;
+      for (const id of ids) pendingVisibility.delete(id);
     }
   }
 </script>
@@ -129,7 +157,7 @@
 
 <div class="links-list">
   <header>
-    <h1 style="font-size: var(--fs-xl)">Links</h1>
+    <h1>Links</h1>
     {#if links.length > 0}
       <div class="bulk-actions">
         {#if selectMode}
@@ -140,13 +168,13 @@
             <button
               class="btn btn-white"
               onclick={() => bulkSetHidden(true)}
-              disabled={updatingVisibility}
+              disabled={pendingVisibility.size > 0}
               title="Hide from your public feed">Hide</button
             >
             <button
               class="btn btn-white"
               onclick={() => bulkSetHidden(false)}
-              disabled={updatingVisibility}
+              disabled={pendingVisibility.size > 0}
               title="Show on your public feed">Unhide</button
             >
             <button
@@ -176,7 +204,16 @@
         />
       {/if}
       {#if feedUrl}
-        <a href={feedUrl} class="feed-link">Public feed ↗</a>
+        <div class="feed-actions">
+          <a href={feedUrl} class="feed-link">Public feed ↗</a>
+          <ShareButton
+            path={feedUrl}
+            title={filtering
+              ? `${data.user?.username}'s links tagged ${data.selectedTags.join(", ")}`
+              : `${data.user?.username}'s links`}
+            label={filtering ? "Share filtered feed" : "Share feed"}
+          />
+        </div>
       {/if}
     </div>
   {/if}
@@ -192,6 +229,9 @@
       {/if}
     </div>
   {:else}
+    {#if visibilityError}
+      <p role="alert">{visibilityError}</p>
+    {/if}
     <LinkList
       {links}
       tagHref={(tag) => tagFilterHref("/links", [tag.name])}
@@ -199,6 +239,8 @@
       {selectMode}
       {selected}
       onToggleSelect={toggleSelect}
+      onSetHidden={setHidden}
+      {pendingVisibility}
     />
 
     {#if hasMore}
@@ -214,7 +256,7 @@
 <style>
   .links-list {
     margin: 0 auto;
-    padding: 2rem;
+    padding: clamp(1.75rem, 4vw, 2.75rem) clamp(1.25rem, 4vw, 2rem) 3.5rem;
     max-width: var(--container-width);
   }
 
@@ -225,12 +267,15 @@
     align-items: center;
     gap: 0.75rem;
     margin-bottom: 1.5rem;
+    border-bottom: 1px solid var(--border-hairline);
     padding-bottom: 1rem;
   }
 
   h1 {
     margin: 0;
-    font-size: 1.5rem;
+    font-weight: 700;
+    font-size: var(--fs-xl);
+    letter-spacing: -0.025em;
   }
 
   .toolbar {
@@ -242,20 +287,49 @@
     margin-bottom: 2rem;
   }
 
-  .feed-link {
+  .feed-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
     margin-left: auto;
-    color: var(--text-color);
+  }
+
+  .feed-link {
+    color: var(--ink-muted);
     font-weight: 500;
     font-size: var(--fs-sm);
+    text-decoration: none;
+
+    &:hover {
+      color: var(--ink);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+  }
+
+  .empty {
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--br-lg);
+    background: var(--surface-subtle);
+    padding: 2.5rem 1.5rem;
+    text-align: center;
+  }
+
+  .empty p {
+    margin: 0;
+    color: var(--ink);
+    font-weight: 600;
   }
 
   .empty .hint {
-    margin-top: 0.5rem;
-    font-size: 0.9rem;
+    margin-top: 0.4rem;
+    color: var(--ink-muted);
+    font-weight: 400;
+    font-size: var(--fs-sm);
   }
 
   .empty .hint a {
-    color: var(--text-color);
+    color: var(--accent);
   }
 
   .bulk-actions {
@@ -265,17 +339,14 @@
     gap: 0.5rem;
   }
 
-  .btn {
-    padding-block: 0.35rem;
+  .bulk-actions .btn {
+    padding: 0.42rem 0.85rem;
+    font-size: 0.86rem;
   }
 
   .load-more {
     display: flex;
     justify-content: center;
-    padding: 2rem 0;
-  }
-
-  .btn.btn-black {
-    padding-block: 0.35rem;
+    padding: 1.5rem 0 0;
   }
 </style>

@@ -1,8 +1,10 @@
 <script lang="ts">
+  import LinkVisibilityButton from "$lib/components/LinkVisibilityButton.svelte";
   import { auth } from "$lib/stores/auth";
   import { linkApi, type Link } from "$lib/api";
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
+  import ShareButton from "$lib/components/ShareButton.svelte";
   import SEO from "$lib/components/SEO.svelte";
   import { tagFilterHref } from "$lib/tagFilter";
 
@@ -69,9 +71,23 @@
 />
 
 <div class="link-detail">
-  <nav class="back-nav">
+  <div class="back-nav">
     <a href="/links">← Back to Links</a>
-  </nav>
+    {#if link}
+      <div class="header-actions">
+        {#if linksPublic && !link.hidden && data.user?.username}
+          <ShareButton path={`/feed/${encodeURIComponent(data.user.username)}/links/${link._id}`}
+            title={link.title || link.ogTitle || link.url} label="Share link" />
+        {/if}
+        <LinkVisibilityButton
+          hidden={link.hidden}
+          linkTitle={link.title || link.ogTitle || link.url}
+          disabled={updatingVisibility}
+          onclick={toggleHidden}
+        />
+      </div>
+    {/if}
+  </div>
 
   {#if !link}
     <p class="error">Link not found</p>
@@ -93,7 +109,7 @@
           />
         {/if}
         <a
-          href={`https://${hostname(link.url)}`}
+          href={link.url}
           target="_blank"
           rel="noopener noreferrer"
           class="url"
@@ -104,17 +120,18 @@
       </div>
     </header>
 
-    {#if link.ogImage}
-      <div class="og-image">
+    {#if link.screenshot || link.ogImage}
+      <a class="og-image" href={link.url} target="_blank" rel="noopener noreferrer">
         <img
-          src={link.ogImage}
-          alt={link.ogTitle || link.title || ""}
+          class:screenshot={!!link.screenshot}
+          src={link.screenshot || link.ogImage}
+          alt={link.screenshot ? "Open the pinned spot shown in this screenshot" : link.ogTitle || link.title || "Open link"}
           onerror={(e) => {
             const target = e.currentTarget as HTMLImageElement;
             target.parentElement!.style.display = "none";
           }}
         />
-      </div>
+      </a>
     {/if}
 
     {#if link.tags.length > 0}
@@ -142,13 +159,6 @@
       >
         Open Link
       </a>
-      <button
-        class="btn btn-black"
-        onclick={toggleHidden}
-        disabled={updatingVisibility}
-      >
-        {link.hidden ? "Show on public feed" : "Hide from public feed"}
-      </button>
       <button class="btn btn-accent" onclick={handleDelete} disabled={deleting}>
         {deleting ? "Deleting…" : "Delete"}
       </button>
@@ -174,69 +184,87 @@
 <style>
   .link-detail {
     margin: 0 auto;
-    padding: 2rem;
+    padding: clamp(1.5rem, 4vw, 2.5rem) clamp(1.25rem, 4vw, 2rem) 3.5rem;
     max-width: var(--container-width);
   }
 
+  .header-actions { display: flex; align-items: center; gap: .4rem; }
+
   .back-nav {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .75rem;
     margin-bottom: 1.5rem;
+    border-bottom: 1px solid var(--border-hairline);
+    padding-bottom: 0.9rem;
   }
 
   .back-nav a {
-    color: var(--text-color);
+    color: var(--ink-muted);
     font-weight: 500;
     font-size: var(--fs-sm);
     text-decoration: none;
 
     &:hover {
+      color: var(--ink);
       text-decoration: underline;
+      text-underline-offset: 2px;
     }
   }
 
   header {
-    margin-bottom: 1rem;
+    margin-bottom: 1.25rem;
   }
 
   h1 {
-    margin: 0 0 0.5rem;
+    margin: 0 0 0.65rem;
+    font-weight: 700;
     font-size: var(--fs-xl);
-    line-height: 1.2;
+    line-height: 1.18;
+    letter-spacing: -0.025em;
   }
 
   .meta {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 1rem;
+    gap: 0.6rem 0.9rem;
     font-size: var(--fs-sm);
   }
 
   .favicon {
-    border-radius: 2px;
+    border-radius: 3px;
   }
 
   .url {
-    color: var(--text-color);
+    color: var(--ink);
     font-weight: 500;
     text-decoration: none;
 
     &:hover {
+      color: var(--accent);
       text-decoration: underline;
+      text-underline-offset: 2px;
     }
   }
 
   .url,
   .btn.btn-white {
     &::after {
+      margin-left: 0.2rem;
       content: "↗";
       font-weight: 700;
-      font-size: 0.65em;
+      font-size: 0.8em;
     }
   }
 
   .og-image {
-    margin-bottom: 1.25rem;
-    border: 1px solid var(--light-gray, #e5e5e5);
+    display: block;
+    margin-bottom: 1.5rem;
+    border: 1px solid var(--border-hairline);
     border-radius: var(--br-lg);
+    background: var(--surface-subtle);
     overflow: hidden;
   }
 
@@ -247,21 +275,27 @@
     object-fit: cover;
   }
 
+  .og-image img.screenshot {
+    aspect-ratio: auto;
+    height: auto;
+  }
+
   .date {
-    color: var(--gray);
+    color: var(--ink-subtle);
   }
 
   .tags {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem;
+    gap: 0.4rem;
     margin-bottom: 1.25rem;
   }
 
   .description {
-    margin-bottom: 1.5rem;
-    font-size: var(--fs-md);
-    line-height: 1.5;
+    margin-bottom: 1.75rem;
+    color: var(--ink-muted);
+    font-size: 1.02rem;
+    line-height: 1.65;
   }
 
   .description p {
@@ -271,26 +305,25 @@
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.75rem;
+    gap: 0.65rem;
   }
 
   .visibility {
-    margin-top: 1rem;
-    color: var(--gray);
+    margin-top: 1.15rem;
+    color: var(--ink-subtle);
     font-size: var(--fs-sm);
   }
 
   .visibility a {
-    color: var(--text-color);
-  }
+    color: var(--ink);
+    font-weight: 500;
 
-  .btn {
-    padding-block: 0.25rem;
+    &:hover {
+      color: var(--accent);
+    }
   }
 
   .error {
     margin-top: 1rem;
-    color: #d33;
-    font-size: var(--fs-sm);
   }
 </style>

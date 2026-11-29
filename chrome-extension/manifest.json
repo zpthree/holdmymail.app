@@ -2,10 +2,15 @@
   "manifest_version": 3,
   "name": "Hold My Link",
   "description": "Quickly save links to your Hold My Mail account",
-  "version": "1.0.1",
-  "permissions": ["activeTab", "storage", "tabs"],
+  "version": "1.0.11",
+  "permissions": ["activeTab", "scripting", "storage", "tabs"],
   "host_permissions": ["https://api.holdmymail.app/*"],
   "homepage_url": "https://holdmymail.app",
+  "content_scripts": [{
+    "matches": ["http://*/*", "https://*/*"],
+    "js": ["page-pin.js"],
+    "run_at": "document_start"
+  }],
   "background": {
     "service_worker": "background.js"
   },

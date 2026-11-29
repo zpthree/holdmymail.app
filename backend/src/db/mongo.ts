@@ -4,6 +4,7 @@ import {
   type Collection,
   type Db,
   type Document,
+  type Filter,
   type WithId,
 } from "mongodb";
 
@@ -85,6 +86,7 @@ export async function paginateByUser<T extends Document>(
   numItems: number,
   cursor: string | null,
   extraFilter: Record<string, unknown> = {},
+  projection?: Document,
 ): Promise<{
   page: Serialized<T>[];
   continueCursor: string;
@@ -97,7 +99,7 @@ export async function paginateByUser<T extends Document>(
   }
 
   const docs = await collection
-    .find(filter as Document)
+    .find(filter as Filter<T>, projection ? { projection } : undefined)
     .sort({ _id: -1 })
     .limit(numItems + 1)
     .toArray();

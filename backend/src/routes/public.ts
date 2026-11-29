@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { links, tags, users } from "../db";
-import { hydrateItems, hydrateTags } from "../tags";
+import { hydrateItem, hydrateItems, hydrateTags } from "../tags";
 
 // Unauthenticated routes for users who have made their links feed public.
 export const publicRoutes = new Hono();
@@ -54,4 +54,12 @@ publicRoutes.get("/:username/links", async (c) => {
     cursor: result.continueCursor,
     hasMore: !result.isDone,
   });
+});
+
+publicRoutes.get("/:username/links/:id", async (c) => {
+  const user = await getPublicUser(c.req.param("username"));
+  const link = user && await links.getPublicById(user._id, c.req.param("id"));
+  if (!link) return c.json({ error: "Link not found" }, 404);
+  const { userId, hidden, ...visible } = await hydrateItem(link);
+  return c.json({ username: user.username, link: visible });
 });

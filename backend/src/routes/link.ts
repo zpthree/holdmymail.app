@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { links, tags } from "../db";
+import { links, tags, users } from "../db";
 import { authMiddleware } from "../middleware/auth";
 import {
   resolveTagNames,
@@ -123,13 +123,25 @@ async function fetchOgMetadata(url: string): Promise<OgMetadata> {
 }
 
 // POST /link - Create a new link
-linkRoutes.post("/", async (c) => {
+linkRoutes.on("POST", ["/", "/pinned", "/hidden"], async (c) => {
   const userId = c.get("userId");
-  const { url, title, description, tags = [] } = await c.req.json();
+  const { url, title, description, screenshot, hidden, tags = [] } = await c.req.json();
 
   if (!url) {
     return c.json({ error: "URL is required" }, 400);
   }
+
+  if (c.req.path.endsWith("/pinned") && !screenshot) return c.json({ error: "A pin screenshot is required" }, 400);
+  if (screenshot !== undefined && (
+    typeof screenshot !== "string" || screenshot.length > 1_000_000 ||
+    !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(screenshot)
+  )) return c.json({ error: "Invalid or oversized screenshot" }, 400);
+
+  if (hidden !== undefined && typeof hidden !== "boolean")
+    return c.json({ error: "hidden must be a boolean" }, 400);
+
+  const hideFromFeed = c.req.path.endsWith("/hidden") ||
+    (hidden ?? ((await users.getById(userId))?.newLinksPublic === false));
 
   // Fetch OG metadata from the URL
   const metadata = await fetchOgMetadata(url);
@@ -145,6 +157,8 @@ linkRoutes.post("/", async (c) => {
     description: description || metadata.ogDescription,
     tagIds,
     ...metadata,
+    ...(hideFromFeed ? { hidden: true } : {}),
+    ...(screenshot ? { screenshot } : {}),
   });
 
   return c.json(link ? await hydrateItem(link) : null, 201);
@@ -183,6 +197,29 @@ linkRoutes.get("/tags", async (c) => {
   const tagIds = await links.distinctTagIds(userId);
   const used = await hydrateTags(tagIds);
   return c.json(used.sort((a, b) => a.name.localeCompare(b.name)));
+});
+
+// GET /link/check?url=... - Check whether a URL is already saved for the user
+linkRoutes.get("/check", async (c) => {
+  const userId = c.get("userId");
+  const url = c.req.query("url")?.trim();
+
+  if (!url) {
+    return c.json({ error: "url query parameter is required" }, 400);
+  }
+
+  const link = await links.findByUserAndUrl(userId, url);
+  return c.json({
+    saved: Boolean(link),
+    link: link ? await hydrateItem(link) : null,
+  });
+});
+
+// GET /link/urls - Lightweight list of all saved link URLs for the user
+linkRoutes.get("/urls", async (c) => {
+  const userId = c.get("userId");
+  const urls = await links.listUrlsByUser(userId);
+  return c.json({ urls });
 });
 
 // PATCH /link/bulk/visibility - Hide or show links on the public feed
