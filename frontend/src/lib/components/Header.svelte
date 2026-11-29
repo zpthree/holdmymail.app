@@ -152,7 +152,8 @@
     position: sticky;
     top: 0;
     z-index: 20;
-    background: rgba(32, 32, 32, 0.94);
+    border-bottom: 1px solid light-dark(var(--border-hairline), transparent);
+    background: light-dark(#fff, rgba(32, 32, 32, 0.94));
     backdrop-filter: blur(8px);
   }
 
@@ -174,11 +175,11 @@
   #header-logo {
     display: inline-flex;
     align-items: center;
-    color: #fff;
+    color: light-dark(var(--ink), #fff);
     text-decoration: none;
 
     &:hover {
-      color: #fff;
+      color: light-dark(var(--ink), #fff);
     }
 
     :global(svg) {
@@ -208,19 +209,19 @@
       color 150ms ease;
     border-radius: var(--br-sm);
     padding: 0.42rem 0.8rem;
-    color: #ddd;
+    color: light-dark(var(--ink-muted), #ddd);
     font-weight: 500;
     font-size: 0.94rem;
     text-decoration: none;
 
     &:hover {
-      background-color: #444;
-      color: #fff;
+      background-color: light-dark(var(--surface-subtle), #444);
+      color: light-dark(var(--ink), #fff);
     }
 
     &.selected {
-      background-color: #555;
-      color: #fff;
+      background-color: light-dark(var(--border-hairline), #555);
+      color: light-dark(var(--ink), #fff);
       font-weight: 600;
     }
   }
@@ -236,12 +237,12 @@
   }
 
   .signin-link {
-    color: #ddd;
+    color: light-dark(var(--ink-muted), #ddd);
     font-size: 0.94rem;
     text-decoration: none;
 
     &:hover {
-      color: #fff;
+      color: light-dark(var(--ink), #fff);
     }
   }
 
@@ -264,19 +265,19 @@
     border-radius: var(--br-sm);
     width: 2.25rem;
     height: 2.25rem;
-    color: #ddd;
+    color: light-dark(var(--ink-muted), #ddd);
     text-decoration: none;
 
     &:hover {
       border-color: var(--border-hairline);
-      background-color: #444;
-      color: #fff;
+      background-color: light-dark(var(--surface-subtle), #444);
+      color: light-dark(var(--ink), #fff);
     }
 
     &.selected {
       border-color: oklch(from var(--accent) l c h / 0.2);
-      background-color: #555;
-      color: #fff;
+      background-color: light-dark(var(--border-hairline), #555);
+      color: light-dark(var(--ink), #fff);
     }
 
     svg {

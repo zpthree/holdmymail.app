@@ -1,7 +1,7 @@
 <script lang="ts">
   import { enhance } from "$app/forms";
   import { page } from "$app/state";
-  import { formatPrice } from "$lib/billing";
+  import { computeYearlySavingsPercent, formatPrice } from "$lib/billing";
   import SEO from "$lib/components/SEO.svelte";
 
   let email = $state("");
@@ -146,33 +146,47 @@
     </label>
 
     {#if hasPlans && pricing}
-      <label>
-        Subscription plan
-        <select name="interval">
-          {#if pricing.plans.monthly}
-            <option value="month" selected={!preferYear}
-              >Monthly · {formatPrice(
-                pricing.plans.monthly.unitAmount,
-                pricing.plans.monthly.currency,
-              )}/month</option
-            >
-          {/if}
-          {#if pricing.plans.yearly}
-            <option value="year" selected={Boolean(preferYear)}
-              >Yearly · {formatPrice(
-                pricing.plans.yearly.unitAmount,
-                pricing.plans.yearly.currency,
-              )}/year</option
-            >
-          {/if}
-        </select>
+      {@const savings = computeYearlySavingsPercent(
+        pricing.plans.monthly,
+        pricing.plans.yearly,
+      )}
+      <fieldset>
+        <legend>Subscription plan</legend>
+        <div class="plan-options">
+          {#each ["monthly", "yearly"] as cadence}
+            {@const annual = cadence === "yearly"}
+            {@const plan = annual
+              ? pricing.plans.yearly
+              : pricing.plans.monthly}
+            {#if plan}
+              <label class="plan-option">
+                <span class="plan-title">
+                  <input
+                    type="radio"
+                    name="interval"
+                    value={annual ? "year" : "month"}
+                    checked={annual === Boolean(preferYear)}
+                  />
+                  {annual ? "Yearly" : "Monthly"}
+                </span>
+                <span class="plan-price">
+                  <strong>{formatPrice(plan.unitAmount, plan.currency)}</strong>
+                  /{annual ? "year" : "month"}
+                </span>
+                {#if annual && savings}
+                  <span class="plan-savings">Save {savings}%</span>
+                {/if}
+              </label>
+            {/if}
+          {/each}
+        </div>
         {#if pricing.trialDays > 0}
           <span class="hint"
             >Your first {pricing.trialDays} days are free. Your selected plan renews
             automatically unless you cancel.</span
           >
         {/if}
-      </label>
+      </fieldset>
     {/if}
 
     <button type="submit" disabled={loading} class="btn btn-accent">
@@ -212,8 +226,83 @@
     font-size: 0.88rem;
   }
 
-  input,
-  select {
+  fieldset {
+    margin: 0;
+    border: 0;
+    padding: 0;
+    min-width: 0;
+  }
+
+  legend {
+    margin-bottom: 0.4rem;
+    padding: 0;
+    font-weight: 600;
+    font-size: 0.88rem;
+  }
+
+  .plan-options {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 0.5rem;
+  }
+
+  .plan-option {
+    align-items: flex-start;
+    gap: 0.45rem;
+    cursor: pointer;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--br-sm);
+    padding: 0.7rem;
+  }
+
+  .plan-option:has(:checked) {
+    box-shadow: inset 0 0 0 1px var(--ink);
+    border-color: var(--ink);
+    background: color-mix(in srgb, var(--accent-fill) 9%, var(--surface));
+  }
+
+  .plan-option:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .plan-title {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .plan-title input {
+    margin: 0;
+    accent-color: var(--ink);
+  }
+
+  .plan-price {
+    color: var(--ink-muted);
+    font-weight: 400;
+    font-size: 0.78rem;
+  }
+
+  .plan-price strong {
+    color: var(--ink);
+    font-size: 1.05rem;
+  }
+
+  .plan-savings {
+    border-radius: 999px;
+    background: var(--accent-fill);
+    padding: 0.12rem 0.45rem;
+    color: #171717;
+    font-size: 0.7rem;
+  }
+
+  fieldset .hint {
+    display: block;
+    margin-top: 0.45rem;
+  }
+
+  input:not([type="radio"]) {
     transition:
       border-color 150ms ease,
       box-shadow 150ms ease;
