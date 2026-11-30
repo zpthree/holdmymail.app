@@ -229,7 +229,7 @@
         >
           <input type="hidden" name="source" value="home" />
           <label for="home-username" class="signup-label"
-            >Create your Hold My Mail <em>email</em> address</label
+            >Create your Hold My Mail email address</label
           >
           <div class="signup-bar">
             <input
@@ -269,7 +269,7 @@
       <div class="banner-pillars">
         <div class="pillar">
           <span class="pillar-num">01</span>
-          <h3>Create your Hold My Mail <em>email</em> address</h3>
+          <h3>Create your Hold My Mail email address</h3>
           <p>
             Claim your personal <mark>@inbox.holdmymail.app</mark> address and choose
             the inbox where you want your digests delivered.
@@ -447,7 +447,7 @@
           >
             <input type="hidden" name="source" value="cta" />
             <label for="cta-username" class="hidden-visually"
-              >Create your Hold My Mail <em>email</em> address</label
+              >Create your Hold My Mail email address</label
             >
             <div class="signup-bar cta-signup-bar">
               <input
