@@ -9,7 +9,7 @@
   data={{
     meta_title: "Terms and Conditions",
     meta_description:
-      "Terms and conditions for Hold My Mail — the agreement between you and me.",
+      "The terms you agree to when you use Hold My Mail.",
   }}
 />
 
@@ -18,40 +18,28 @@
 <main class="legal-page">
   <div class="terms">
     <h1>Terms and Conditions</h1>
-    <p class="updated">Last updated: August 20, 2026</p>
+    <p class="updated">Last updated: November 30, 2026</p>
 
     <section>
       <h2>Agreement to Terms</h2>
       <p>
-        Hold My Mail is my personal project. By accessing and using Hold My Mail
-        ("Service"), you accept and agree to be bound by these terms. If you do
-        not agree, please do not use this service.
+        By using Hold My Mail at holdmymail.app, you agree to these terms. If
+        you disagree, please stop using the service.
       </p>
     </section>
 
     <section>
       <h2>Using the Service</h2>
       <p>
-        I grant you a personal, limited, non-transferable permission to use Hold
-        My Mail through holdmymail.app for your own non-commercial use. This is
-        a hosted service, not software I am distributing for you to download or
-        copy. You may not:
+        You’re welcome to copy, modify, and share the
+        <a href="https://github.com/zpthree/holdmymail.app">Hold My Mail source code</a>
+        or run your own instance.
       </p>
-      <ul>
-        <li>Copy, modify, or redistribute the service</li>
-        <li>
-          Use the service for any commercial purpose or for any public display
-        </li>
-        <li>
-          Attempt to decompile, reverse engineer, or otherwise extract the
-          software that runs Hold My Mail
-        </li>
-        <li>Use the service to send spam or harass others</li>
-        <li>
-          Attempt to gain unauthorized access to my systems or other users'
-          accounts
-        </li>
-      </ul>
+      <p>
+        When you use the hosted service at holdmymail.app, you agree to use it
+        for personal, non-commercial purposes and to follow the acceptable use
+        policy below.
+      </p>
     </section>
 
     <section>
@@ -82,49 +70,45 @@
     <section>
       <h2>Disclaimer of Warranties</h2>
       <p>
-        Hold My Mail is provided on an "as is" basis. I make no warranties,
-        expressed or implied, and I disclaim all other warranties including,
-        without limitation, implied warranties or conditions of merchantability,
-        fitness for a particular purpose, or non-infringement of intellectual
-        property or other violation of rights.
+        You understand that Hold My Mail is provided “as is,” without express
+        or implied warranties, including warranties of merchantability,
+        fitness for a particular purpose, or non-infringement.
       </p>
     </section>
 
     <section>
       <h2>Limitations of Liability</h2>
       <p>
-        In no event shall I be liable for any damages (including, without
-        limitation, damages for loss of data or profit, or due to business
-        interruption) arising out of the use or inability to use Hold My Mail,
-        even if I have been notified orally or in writing of the possibility of
-        such damage.
+        To the extent permitted by law, you agree not to hold me liable for
+        damages arising from your use of Hold My Mail or your inability to use
+        it. This includes lost data, lost profits, and business interruption,
+        even if you told me the damage was possible.
       </p>
     </section>
 
     <section>
       <h2>Accuracy of Materials</h2>
       <p>
-        The site may include technical, typographical, or other errors. I do
-        not warrant that anything on holdmymail.app is accurate, complete, or
-        current. I may change the site at any time without notice.
+        You understand that information on the site may contain errors, be
+        incomplete, or fall out of date. The site may change at any time
+        without notice.
       </p>
     </section>
 
     <section>
       <h2>Links</h2>
       <p>
-        I have not reviewed every site linked from Hold My Mail and I am not
-        responsible for the contents of any such linked site. A link is not an
-        endorsement. Use of any linked website is at your own risk.
+        You follow links to other sites at your own risk. A link does not
+        imply endorsement, and you understand that the content of those sites
+        is outside my responsibility.
       </p>
     </section>
 
     <section>
       <h2>Modifications</h2>
       <p>
-        I may revise these terms at any time without notice. By using this
-        website, you agree to be bound by the then-current version of these
-        terms.
+        These terms may change at any time without notice. If you continue
+        using Hold My Mail after a change, you agree to the updated terms.
       </p>
     </section>
 
@@ -149,7 +133,7 @@
           To interfere with the operation of the website or other users' access
         </li>
         <li>To upload viruses or malicious code</li>
-        <li>To attempt unauthorized access to my systems</li>
+        <li>To attempt unauthorized access to the service or anyone else’s account</li>
       </ul>
       <p>
         Violation of this policy may result in immediate termination of your
@@ -160,27 +144,24 @@
     <section>
       <h2>Termination</h2>
       <p>
-        I reserve the right to terminate your account and use of the service at
-        any time, for any reason, with or without notice. Upon termination, your
-        right to use the service will immediately cease, and all data associated
-        with your account will be permanently deleted.
+        You understand that your account and access to the hosted service may
+        be terminated at any time, for any reason, with or without notice. If
+        that happens, your access ends immediately and all data associated
+        with your account is permanently deleted.
       </p>
     </section>
 
     <section>
       <h2>Service Availability</h2>
       <p>
-        Hold My Mail is my personal, self-hosted project, provided as a
-        convenience, not a commercial service. There is no uptime guarantee,
-        service-level agreement, or promise of uninterrupted access. The service
-        may be slow, interrupted, changed, or taken offline at any time —
-        including for maintenance, hardware issues, power or network outages, or
-        because I am unavailable.
+        Hold My Mail runs on my own infrastructure. You understand that
+        there’s no uptime guarantee or service-level agreement. Maintenance,
+        outages, or time away can interrupt access or delay mail. The service
+        may change or go offline at any time.
       </p>
       <p>
-        I am not liable for any damages resulting from downtime, delayed email
-        delivery, or data loss. You should not rely on Hold My Mail as your only
-        copy of important mail.
+        Please keep another copy of important mail. You agree that the limits
+        on liability above apply to downtime, delayed delivery, and data loss.
       </p>
     </section>
 
