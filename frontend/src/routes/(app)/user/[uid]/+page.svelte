@@ -89,13 +89,12 @@
       window.removeEventListener("scroll", updateActiveSection);
       window.removeEventListener("resize", updateActiveSection);
       observer.disconnect();
-      clearTimeout(mailCopyTimer);
+      clearTimeout(noticeTimer);
     };
   });
 
   let avatarFailed = $state(false);
-  let mailCopyNotice = $state("");
-  let mailCopyTimer: ReturnType<typeof setTimeout>;
+  let noticeTimer: ReturnType<typeof setTimeout>;
   let profileEmail = $state(initialEmail);
 
   // Account fields
@@ -116,7 +115,6 @@
   let linksPublic = $state(Boolean(loadedUser?.linksPublic));
   let newLinksPublic = $state(loadedUser?.newLinksPublic ?? true);
   let savingSharing = $state(false);
-  let copied = $state(false);
   const feedPath = `/feed/${username}`;
   let feedUrl = $state(feedPath);
 
@@ -159,7 +157,8 @@
   function showMessage(msg: string) {
     message = msg;
     error = "";
-    setTimeout(() => (message = ""), 3000);
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => (message = ""), 3000);
   }
 
   function showError(msg: string) {
@@ -301,20 +300,16 @@
   async function copyMailAddress() {
     try {
       await navigator.clipboard.writeText(mailAddress);
-      clearTimeout(mailCopyTimer);
-      mailCopyNotice = "Copied to clipboard";
-      mailCopyTimer = setTimeout(() => (mailCopyNotice = ""), 3000);
+      showMessage("Copied to clipboard");
     } catch {
-      clearTimeout(mailCopyTimer);
-      mailCopyNotice = "Could not copy email address";
+      showError("Could not copy email address");
     }
   }
 
   async function copyFeedUrl() {
     try {
       await navigator.clipboard.writeText(feedUrl);
-      copied = true;
-      setTimeout(() => (copied = false), 2000);
+      showMessage("Link copied to clipboard");
     } catch {
       showError("Could not copy link");
     }
@@ -360,12 +355,13 @@
 <div class="user-page">
   <h1>Account Settings</h1>
 
-  {#if message}
-    <div class="toast success">{message}</div>
-  {/if}
-  {#if error}
-    <div class="toast error">{error}</div>
-  {/if}
+  <div class="toast" class:visible={Boolean(message || error)} class:failure={Boolean(error)}>
+    <span role="status">{message}</span>
+    <span role="alert">{error}</span>
+    {#if error}
+      <button type="button" aria-label="Dismiss notification" onclick={() => (error = "")}>×</button>
+    {/if}
+  </div>
 
   <div class="settings-layout">
     <nav aria-label="Account settings">
@@ -407,17 +403,14 @@
             <dd class="mail-address">
               <span>{mailAddress || "—"}</span>
               {#if mailAddress}
-                <span class="mail-copy">
-                  <button type="button" class="btn btn-white" onclick={copyMailAddress}
-                    aria-label="Copy email address" title="Copy email address">
-                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
-                      <path d="M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
-                      <rect x="8" y="2" width="8" height="6" rx="2" />
-                    </svg>
-                  </button>
-                  <span role="status">{mailCopyNotice}</span>
-                </span>
+                <button type="button" class="btn btn-white" onclick={copyMailAddress}
+                  aria-label="Copy email address" title="Copy email address">
+                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"
+                    fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+                    <path d="M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
+                    <rect x="8" y="2" width="8" height="6" rx="2" />
+                  </svg>
+                </button>
               {/if}
             </dd>
             <dt>Member Since</dt>
@@ -551,7 +544,7 @@
                 >{feedUrl}</a
               >
               <button type="button" class="btn btn-white" onclick={copyFeedUrl}>
-                {copied ? "Copied" : "Copy link"}
+                Copy link
               </button>
             </div>
           {/if}
@@ -761,17 +754,36 @@
   }
 
   .toast {
-    margin-bottom: 1.25rem;
-    border-radius: var(--br-sm);
-    padding: 0.75rem 1rem;
-    font-weight: 500;
+    position: fixed;
+    z-index: 100;
+    right: 1rem;
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    max-width: calc(100% - 2rem);
+    display: flex;
+    align-items: center;
     font-size: var(--fs-sm);
   }
 
-  .toast.error {
-    border: 1px solid var(--accent-border);
-    background: var(--accent-tint);
-    color: var(--accent);
+  .toast.visible {
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--br-sm);
+    background: var(--accent-fill);
+    color: var(--on-accent);
+    box-shadow: 0 4px 18px rgb(0 0 0 / 18%);
+    padding: 0.75rem 1rem;
+  }
+
+  .toast.failure {
+    border-color: var(--accent-border);
+  }
+
+  .toast button {
+    margin-left: 0.75rem;
+    background: transparent;
+    border: 0;
+    color: inherit;
+    font-size: 1.25rem;
+    cursor: pointer;
   }
 
   .settings-content { display: grid; gap: 1.5rem; min-width: 0; }
@@ -944,12 +956,6 @@
     overflow-wrap: anywhere;
   }
 
-  .mail-copy {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
   .mail-address .btn {
     display: inline-grid;
     place-items: center;
@@ -993,6 +999,10 @@
 
   .delete-button:hover:not(:disabled) {
     background: light-dark(#fff1f1, #412424);
+  }
+
+  .danger-zone {
+    background: color-mix(in srgb, red 5%, var(--surface));
   }
 
   .danger-zone p {
