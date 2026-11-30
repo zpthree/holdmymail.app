@@ -297,6 +297,14 @@
       box-shadow: 0 3px 10px #34251540;
     }
 
+    @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+      transition: transform 180ms ease, box-shadow 180ms ease;
+
+      &:hover {
+        transform: scale(1.025);
+      }
+    }
+
     &:focus-visible {
       outline: 3px solid var(--accent);
       outline-offset: 3px;
