@@ -23,7 +23,7 @@
       <a class="footer-brand" href={homeHref} aria-label="Hold My Mail home">
         <Logo />
       </a>
-      <span>Created by <a href="https://zachpatrick.com" target="_blank" rel="noopener noreferrer">Zach Patrick</a></span>
+      <span>Created by <a href="https://zachpatrick.com" rel="noopener noreferrer">Zach Patrick</a></span>
     </div>
     <nav class="footer-links" aria-label="Footer links">
       {#if !username}

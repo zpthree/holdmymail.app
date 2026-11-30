@@ -25,6 +25,13 @@ export const authRoutes = new Hono<Env>();
 
 const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
 
+// Pin the policy text so previously sent receipts keep their original wording.
+const policyArchive = "https://github.com/zpthree/holdmymail.app/blob/22753991d339ffaa932998206e02f21a2047f6ae/policies";
+const policyLinks = [
+  { label: "Terms and Conditions", url: `${policyArchive}/terms-and-conditions.md` },
+  { label: "Privacy Policy", url: `${policyArchive}/privacy.md` },
+];
+
 async function sendVerificationEmail(email: string, token: string) {
   const postmarkToken = process.env.POSTMARK_SERVER_TOKEN;
   if (!postmarkToken) {
@@ -53,7 +60,13 @@ async function sendVerificationEmail(email: string, token: string) {
         "Verify email",
         verifyUrl,
         "This link expires in 24 hours. If you didn’t create an account, you can ignore this email.",
+        policyLinks,
       ),
+      TextBody: [
+        `Verify your Hold My Mail account: ${verifyUrl}`,
+        "This link expires in 24 hours. If you didn’t create an account, you can ignore this email.",
+        ...policyLinks.map(link => `${link.label}: ${link.url}`),
+      ].join("\n\n"),
       MessageStream: "outbound",
     }),
   });
