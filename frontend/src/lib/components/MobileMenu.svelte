@@ -133,18 +133,20 @@
       color 150ms ease;
     border-radius: var(--br-sm);
     padding: 0.75rem 1rem;
-    color: var(--ink);
+    color: var(--ink-muted);
     font-weight: 600;
     font-size: 1.15rem;
-    text-decoration: none;
-
-    &:hover {
-      background-color: var(--surface-subtle);
-    }
+    text-decoration-line: none;
 
     &.active {
       background-color: oklch(from var(--accent) l c h / 0.08);
       color: var(--accent);
+    }
+
+    &:hover {
+      text-decoration-line: underline;
+      color: var(--ink);
+      background-color: var(--surface-subtle);
     }
   }
 </style>

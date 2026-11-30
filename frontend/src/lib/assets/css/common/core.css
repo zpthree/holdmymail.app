@@ -71,9 +71,12 @@ a:not(.btn) {
   --link-color: var(--accent);
   transition: color 150ms ease;
   color: var(--link-color);
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: var(--accent-fill);
 
   &:hover {
-    --link-color: var(--ink);
+    --link-color: var(--accent-fill);
   }
 }
 

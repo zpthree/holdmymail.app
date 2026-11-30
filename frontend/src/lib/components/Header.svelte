@@ -49,6 +49,7 @@
         aria-label="Hold My Mail home"
       >
         <Logo />
+        <span class="brand-name">Hold My Mail</span>
       </a>
     </div>
 
@@ -175,6 +176,7 @@
   #header-logo {
     display: inline-flex;
     align-items: center;
+    gap: 0.5rem;
     color: light-dark(var(--ink), #fff);
     text-decoration: none;
 
@@ -186,6 +188,16 @@
       width: auto;
       height: 2rem;
       color: currentColor;
+    }
+  }
+
+  .brand-name {
+    font-size: 1.125rem;
+    font-weight: 700;
+    white-space: nowrap;
+
+    @media screen and (width <= 768px) {
+      display: none;
     }
   }
 
@@ -212,17 +224,18 @@
     color: light-dark(var(--ink-muted), #ddd);
     font-weight: 500;
     font-size: 0.94rem;
-    text-decoration: none;
-
-    &:hover {
-      background-color: light-dark(var(--surface-subtle), #444);
-      color: light-dark(var(--ink), #fff);
-    }
+    text-decoration-line: none;
 
     &.selected {
       background-color: light-dark(var(--border-hairline), #555);
       color: light-dark(var(--ink), #fff);
       font-weight: 600;
+    }
+
+    &:hover {
+      text-decoration-line: underline;
+      background-color: light-dark(var(--surface-subtle), #444);
+      color: light-dark(var(--ink), #fff);
     }
   }
 
@@ -239,9 +252,10 @@
   .signin-link {
     color: light-dark(var(--ink-muted), #ddd);
     font-size: 0.94rem;
-    text-decoration: none;
+    text-decoration-line: none;
 
     &:hover {
+      text-decoration-line: underline;
       color: light-dark(var(--ink), #fff);
     }
   }
