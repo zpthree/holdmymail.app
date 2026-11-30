@@ -110,10 +110,18 @@
 {#snippet screenshot(shot: ScreenshotItem)}
   <picture>
     <source
-      media="(prefers-color-scheme: dark)"
-      srcset={`/screenshots/${shot.filename}-dark.webp`}
+      media="(width < 768px) and (prefers-color-scheme: dark)"
+      srcset={`/screenshots/${shot.filename}-mobile-dark.webp`}
     />
-    <img src={`/screenshots/${shot.filename}.webp`} alt={shot.alt} loading="lazy" />
+    <source
+      media="(width < 768px)"
+      srcset={`/screenshots/${shot.filename}-mobile.webp`}
+    />
+    <source
+      media="(prefers-color-scheme: dark)"
+      srcset={`/screenshots/${shot.filename}-dark.webp?v=20261130-2`}
+    />
+    <img src={`/screenshots/${shot.filename}.webp?v=20261130-2`} alt={shot.alt} loading="lazy" />
   </picture>
 {/snippet}
 
