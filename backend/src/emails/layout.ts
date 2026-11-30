@@ -31,7 +31,7 @@ export function emailLayout(title: string, rows: string, width: number, framed =
 </body></html>`;
 }
 
-export function accountEmail(title: string, message: string, label: string, url: string, notice: string): string {
+export function accountEmail(title: string, message: string, label: string, url: string, notice: string, links: ReadonlyArray<{ label: string; url: string }> = []): string {
   return emailLayout(title, `<tr><td style="padding:28px;">
     <h1 style="margin:0;font-size:26px;line-height:1.2;letter-spacing:-0.025em;">${escapeHtml(title)}</h1>
     <p style="margin:12px 0 22px;color:#525252;line-height:1.55;">${escapeHtml(message)}</p>
@@ -39,5 +39,6 @@ export function accountEmail(title: string, message: string, label: string, url:
     <p style="margin:24px 0 4px;font-size:14px;color:#525252;">You can also open this link in your browser.</p>
     <a href="${escapeHtml(url)}" style="font-size:14px;color:#141414;word-break:break-all;">${escapeHtml(url)}</a>
     <p style="border-top:1px solid #e5e5e5;padding-top:16px;margin:20px 0 0;font-size:13px;line-height:1.5;color:#525252;">${escapeHtml(notice)}</p>
+    ${links.length ? `<p style="font-size:14px;">${links.map(link => `<a href="${escapeHtml(link.url)}">${escapeHtml(link.label)}</a>`).join(" · ")}</p>` : ""}
   </td></tr>`, 440);
 }

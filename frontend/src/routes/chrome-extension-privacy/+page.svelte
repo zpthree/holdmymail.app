@@ -9,7 +9,7 @@
   data={{
     meta_title: "Hold My Link Privacy Policy",
     meta_description:
-      "Privacy policy for the Hold My Link Chrome extension — what data I collect and how I handle it.",
+      "Privacy policy for the Hold My Link Chrome extension — how the extension handles your data.",
   }}
 />
 
@@ -18,19 +18,19 @@
 <main class="legal-page">
   <div class="privacy">
     <h1>Hold My Link Privacy Policy</h1>
-    <p class="updated">Last updated: November 29, 2026</p>
+    <p class="updated">Last updated: November 30, 2026</p>
 
     <section>
       <h2>Overview</h2>
       <p>
         Hold My Link is a Chrome extension that lets you quickly save web links
-        to your Hold My Mail account. This privacy policy explains what data I
-        collect and how I handle it.
+        to your Hold My Mail account. This policy explains what stays in your browser and
+        what the extension sends to your account.
       </p>
     </section>
 
     <section>
-      <h2>Data I Collect</h2>
+      <h2>Data the Extension Handles</h2>
 
       <h3>Links and browsing activity</h3>
       <p>The extension reads tab URLs and compares them locally with your saved
@@ -91,9 +91,9 @@
     <section>
       <h2>Changes to This Policy</h2>
       <p>
-        I may update this privacy policy from time to time. Changes will be
-        posted here with an updated "Last updated" date. Continued use of the
-        extension constitutes acceptance of the updated policy.
+        You can find changes to this policy here, along with the updated date.
+        By continuing to use the extension after a change, you accept the
+        updated policy.
       </p>
     </section>
 
