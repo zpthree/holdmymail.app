@@ -1311,15 +1311,16 @@
 
   @media (width < 768px) {
     .gallery-screenshot {
-      display: grid;
-      place-items: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       aspect-ratio: 4 / 3;
       background: var(--digest-background);
     }
 
     .gallery-screenshot img {
       /* The 4:3 mobile assets center a 390 × 600 app viewport. */
-      width: 44%;
+      width: 38%;
       aspect-ratio: 390 / 600;
       object-fit: cover;
       border-radius: 9% / 6%;
