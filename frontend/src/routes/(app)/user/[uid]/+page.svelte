@@ -89,10 +89,13 @@
       window.removeEventListener("scroll", updateActiveSection);
       window.removeEventListener("resize", updateActiveSection);
       observer.disconnect();
+      clearTimeout(mailCopyTimer);
     };
   });
 
   let avatarFailed = $state(false);
+  let mailCopyNotice = $state("");
+  let mailCopyTimer: ReturnType<typeof setTimeout>;
   let profileEmail = $state(initialEmail);
 
   // Account fields
@@ -298,9 +301,12 @@
   async function copyMailAddress() {
     try {
       await navigator.clipboard.writeText(mailAddress);
-      showMessage("Email address copied");
+      clearTimeout(mailCopyTimer);
+      mailCopyNotice = "Copied to clipboard";
+      mailCopyTimer = setTimeout(() => (mailCopyNotice = ""), 3000);
     } catch {
-      showError("Could not copy email address");
+      clearTimeout(mailCopyTimer);
+      mailCopyNotice = "Could not copy email address";
     }
   }
 
@@ -401,9 +407,17 @@
             <dd class="mail-address">
               <span>{mailAddress || "—"}</span>
               {#if mailAddress}
-                <button type="button" class="btn btn-white" onclick={copyMailAddress}>
-                  Copy email
-                </button>
+                <span class="mail-copy">
+                  <button type="button" class="btn btn-white" onclick={copyMailAddress}
+                    aria-label="Copy email address" title="Copy email address">
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+                      <path d="M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
+                      <rect x="8" y="2" width="8" height="6" rx="2" />
+                    </svg>
+                  </button>
+                  <span role="status">{mailCopyNotice}</span>
+                </span>
               {/if}
             </dd>
             <dt>Member Since</dt>
@@ -930,7 +944,18 @@
     overflow-wrap: anywhere;
   }
 
-  .mail-address .btn,
+  .mail-copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .mail-address .btn {
+    display: inline-grid;
+    place-items: center;
+    padding: 0.4rem;
+  }
+
   .share-url .btn {
     padding: 0.35rem 0.75rem;
     font-size: 0.84rem;
