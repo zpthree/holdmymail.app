@@ -59,6 +59,13 @@ async function sendVerificationEmail(email: string, token: string) {
   });
 }
 
+authRoutes.get("/username-availability", async (c) => {
+  const username = c.req.query("username")?.trim();
+  if (!username) return c.json({ error: "Username required" }, 400);
+  c.header("Cache-Control", "no-store");
+  return c.json({ available: await users.isUsernameAvailable(username) });
+});
+
 // POST /auth/register
 authRoutes.post("/register", async (c) => {
   const { email, password, username, interval } = await c.req.json();

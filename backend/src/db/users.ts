@@ -18,6 +18,10 @@ function now() {
   return Date.now();
 }
 
+export async function isUsernameAvailable(username: string): Promise<boolean> {
+  return !(await users().findOne({ username }, { projection: { _id: 1 } }));
+}
+
 export async function register(args: {
   email: string;
   passwordHash: string;
@@ -26,8 +30,7 @@ export async function register(args: {
   const existingEmail = await users().findOne({ email: args.email });
   if (existingEmail) throw new Error("Email already exists");
 
-  const existingUsername = await users().findOne({ username: args.username });
-  if (existingUsername) throw new Error("Username already taken");
+  if (!(await isUsernameAvailable(args.username))) throw new Error("Username already taken");
 
   const result = await users().insertOne({
     email: args.email,

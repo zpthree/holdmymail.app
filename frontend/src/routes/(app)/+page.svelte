@@ -1,13 +1,14 @@
 <script lang="ts">
-  import { goto } from "$app/navigation";
+  import { enhance } from "$app/forms";
+  import type { SubmitFunction } from "@sveltejs/kit";
   import Logo from "$lib/components/StampLogo.svelte";
   import SEO from "$lib/components/SEO.svelte";
   import { computeYearlySavingsPercent, formatPrice } from "$lib/billing";
 
-  let { data } = $props();
+  let { data, form } = $props();
 
-  let username = $state("");
-  let ctaUsername = $state("");
+  let checking = $state<"home" | "cta" | null>(null);
+  let showClaimError = $state(true);
   const plans = $derived(data.plans);
   const yearlySavings = $derived(
     computeYearlySavingsPercent(plans.plans.monthly, plans.plans.yearly),
@@ -82,14 +83,18 @@
     activeIndex = next;
   }
 
-  function handleSignupSubmit(event: SubmitEvent, rawUsername: string) {
-    event.preventDefault();
-    const cleaned = rawUsername.trim().replace(/@.*$/, "").replace(/\s+/g, "");
-    const target = cleaned
-      ? `/auth/register?username=${encodeURIComponent(cleaned)}`
-      : "/auth/register";
-    goto(target);
-  }
+  const checkAddress: SubmitFunction = ({ formData, cancel }) => {
+    if (checking) return cancel();
+    showClaimError = true;
+    checking = formData.get("source") === "cta" ? "cta" : "home";
+    return async ({ update }) => {
+      try {
+        await update({ reset: false });
+      } finally {
+        checking = null;
+      }
+    };
+  };
 
   function handleWindowKeydown(event: KeyboardEvent) {
     if (!preview?.open) return;
@@ -209,11 +214,12 @@
 
         <form
           id="signup"
-          method="GET"
-          action="/auth/register"
+          method="POST"
+          action="?/claim"
           class="hero-signup"
-          onsubmit={(event) => handleSignupSubmit(event, username)}
+          use:enhance={checkAddress}
         >
+          <input type="hidden" name="source" value="home" />
           <label for="home-username" class="signup-label"
             >Create your Hold My Mail address</label
           >
@@ -222,7 +228,9 @@
               id="home-username"
               type="text"
               name="username"
-              bind:value={username}
+              value={form?.source === "home" ? form.username : ""}
+              readonly={checking !== null}
+              oninput={() => { if (form?.source === "home") showClaimError = false; }}
               placeholder="yourname"
               autocomplete="username"
               autocapitalize="none"
@@ -232,8 +240,11 @@
             <span class="signup-domain" aria-hidden="true"
               >@inbox.holdmymail.app</span
             >
-            <button type="submit" class="signup-submit">Claim</button>
+            <button disabled={checking !== null} type="submit" class="signup-submit">{checking === "home" ? "Checking…" : "Claim"}</button>
           </div>
+          {#if showClaimError && !checking && form?.source === "home"}
+            <p class="claim-alert" role="alert">{form.error}</p>
+          {/if}
         </form>
       </div>
     </div>
@@ -421,11 +432,12 @@
           </p>
 
           <form
-            method="GET"
-            action="/auth/register"
+            method="POST"
+            action="?/claim"
             class="cta-signup"
-            onsubmit={(event) => handleSignupSubmit(event, ctaUsername)}
+            use:enhance={checkAddress}
           >
+            <input type="hidden" name="source" value="cta" />
             <label for="cta-username" class="hidden-visually"
               >Create your Hold My Mail address</label
             >
@@ -434,7 +446,9 @@
                 id="cta-username"
                 type="text"
                 name="username"
-                bind:value={ctaUsername}
+                value={form?.source === "cta" ? form.username : ""}
+                readonly={checking !== null}
+                oninput={() => { if (form?.source === "cta") showClaimError = false; }}
                 placeholder="yourname"
                 autocomplete="username"
                 autocapitalize="none"
@@ -444,10 +458,13 @@
               <span class="signup-domain" aria-hidden="true"
                 >@inbox.holdmymail.app</span
               >
-              <button type="submit" class="signup-submit cta-signup-submit"
-                >Claim</button
+              <button disabled={checking !== null} type="submit" class="signup-submit cta-signup-submit"
+                >{checking === "cta" ? "Checking…" : "Claim"}</button
               >
             </div>
+            {#if showClaimError && !checking && form?.source === "cta"}
+              <p class="claim-alert" role="alert">{form.error}</p>
+            {/if}
           </form>
         </div>
       </div>
@@ -627,8 +644,27 @@
   }
 
   /* Bottom-right email signup bar */
-  .hero-signup {
+  .hero-signup,
+  .cta-signup {
+    position: relative;
     width: 100%;
+  }
+
+  .claim-alert {
+    position: absolute;
+    inset-block-start: calc(100% + 0.75rem);
+    inset-inline-start: 0;
+    box-sizing: border-box;
+    inline-size: max-content;
+    max-inline-size: 100%;
+    margin: 0;
+    border: 1px solid var(--on-accent);
+    border-radius: 6px;
+    background: var(--accent-fill);
+    padding: 0.3rem 0.65rem;
+    color: var(--on-accent);
+    font-size: 0.875rem;
+    line-height: 1.25;
   }
 
   .signup-label {
@@ -1066,10 +1102,6 @@
     color: rgba(20, 20, 20, 0.9);
     font-size: clamp(0.95rem, 1.1vw, 1.05rem);
     line-height: 1.6;
-  }
-
-  .cta-signup {
-    width: 100%;
   }
 
   .cta-signup-bar {
