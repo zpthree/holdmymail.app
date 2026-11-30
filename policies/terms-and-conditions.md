@@ -1,6 +1,6 @@
 # Terms and Conditions
 
-Last updated: November 30, 2026
+Last updated: November 29, 2026
 
 ## Agreement to Terms
 

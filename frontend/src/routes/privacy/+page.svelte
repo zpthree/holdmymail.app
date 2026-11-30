@@ -18,7 +18,7 @@
 <main class="legal-page">
   <div class="privacy">
     <h1>Privacy Policy</h1>
-    <p class="updated">Last updated: November 30, 2026</p>
+    <p class="updated">Last updated: November 29, 2026</p>
 
     <section>
       <h2>Introduction</h2>
