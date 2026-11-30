@@ -885,13 +885,18 @@
 
   .screenshots-grid {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: clamp(1.75rem, 3vw, 2.5rem);
   }
 
-  @media (min-width: 768px) {
+  @media (width < 768px) {
     .screenshots-grid {
-      grid-template-columns: repeat(2, 1fr);
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: 86%;
+      gap: 1rem;
+      overflow-x: auto;
+      padding: 0.25rem;
     }
   }
 
