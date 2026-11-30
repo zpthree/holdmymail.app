@@ -35,6 +35,7 @@
     username = "",
     createdAt = 0,
   } = loadedUser ?? {};
+  const mailAddress = username ? `${username}@inbox.holdmymail.app` : "";
   const seoUserId = loadedUser?.id || uid;
   const seoTitle = loadedUser?.username || "Account Settings";
 
@@ -294,6 +295,15 @@
     }
   }
 
+  async function copyMailAddress() {
+    try {
+      await navigator.clipboard.writeText(mailAddress);
+      showMessage("Email address copied");
+    } catch {
+      showError("Could not copy email address");
+    }
+  }
+
   async function copyFeedUrl() {
     try {
       await navigator.clipboard.writeText(feedUrl);
@@ -388,7 +398,14 @@
             <dt>Username</dt>
             <dd>{username || "—"}</dd>
             <dt>Mail Address</dt>
-            <dd>{username || "user"}@inbox.holdmymail.app</dd>
+            <dd class="mail-address">
+              <span>{mailAddress || "—"}</span>
+              {#if mailAddress}
+                <button type="button" class="btn btn-white" onclick={copyMailAddress}>
+                  Copy email
+                </button>
+              {/if}
+            </dd>
             <dt>Member Since</dt>
             <dd>
               {createdAt
@@ -905,6 +922,15 @@
     }
   }
 
+  .mail-address {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    overflow-wrap: anywhere;
+  }
+
+  .mail-address .btn,
   .share-url .btn {
     padding: 0.35rem 0.75rem;
     font-size: 0.84rem;
