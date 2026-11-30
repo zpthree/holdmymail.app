@@ -65,6 +65,11 @@
     }
 
     function updateActiveSection() {
+      const page = document.documentElement;
+      if (window.scrollY > 0 && window.scrollY + page.clientHeight >= page.scrollHeight - 1) {
+        activeSection = sections[sections.length - 1].id;
+        return;
+      }
       const top = parseFloat(getComputedStyle(sections[0]).scrollMarginTop) + 1;
       let current = sections[0];
       for (const section of sections) {
@@ -76,10 +81,12 @@
 
     updateActiveSection();
     window.addEventListener("scroll", updateActiveSection, { passive: true });
+    window.addEventListener("resize", updateActiveSection);
     const observer = new ResizeObserver(updateActiveSection);
     sections.forEach(section => observer.observe(section));
     return () => {
       window.removeEventListener("scroll", updateActiveSection);
+      window.removeEventListener("resize", updateActiveSection);
       observer.disconnect();
     };
   });
@@ -611,7 +618,7 @@
           <h2>Delete account</h2>
           <p>Permanently delete your account and all associated data.</p>
           <button
-            class="btn btn-accent"
+            class="btn delete-button"
             onclick={deleteAccount}
             disabled={deletingAccount}
           >
@@ -738,7 +745,6 @@
 
   .settings-content { display: grid; gap: 1.5rem; min-width: 0; }
   .settings-content section { scroll-margin-top: var(--anchor-offset); }
-  .settings-content section:last-child { min-height: calc(100dvh - var(--anchor-offset)); }
 
   .card {
     border-radius: var(--br-lg);
@@ -928,12 +934,14 @@
     padding-inline: 1.25rem;
   }
 
-  .danger-zone {
-    background: oklch(from var(--accent) l c h / 0.02);
+  .delete-button {
+    color: light-dark(#a32121, #ffabab);
+    border-color: currentColor;
+    background: transparent;
   }
 
-  .danger-zone h2 {
-    color: var(--accent);
+  .delete-button:hover:not(:disabled) {
+    background: light-dark(#fff1f1, #412424);
   }
 
   .danger-zone p {
