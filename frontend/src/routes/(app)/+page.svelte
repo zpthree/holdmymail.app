@@ -108,12 +108,20 @@
 <svelte:window onkeydown={handleWindowKeydown} />
 
 {#snippet screenshot(shot: ScreenshotItem)}
-  <picture>
+  <picture class="gallery-screenshot">
+    <source
+      media="(width < 768px) and (prefers-color-scheme: dark)"
+      srcset={`/screenshots/${shot.filename}-mobile-dark.webp?v=390x844`}
+    />
+    <source
+      media="(width < 768px)"
+      srcset={`/screenshots/${shot.filename}-mobile.webp?v=390x844`}
+    />
     <source
       media="(prefers-color-scheme: dark)"
-      srcset={`/screenshots/${shot.filename}-dark.webp`}
+      srcset={`/screenshots/${shot.filename}-dark.webp?v=20261130-2`}
     />
-    <img src={`/screenshots/${shot.filename}.webp`} alt={shot.alt} loading="lazy" />
+    <img src={`/screenshots/${shot.filename}.webp?v=20261130-2`} alt={shot.alt} loading="lazy" />
   </picture>
 {/snippet}
 
@@ -877,13 +885,18 @@
 
   .screenshots-grid {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: clamp(1.75rem, 3vw, 2.5rem);
   }
 
-  @media (min-width: 768px) {
+  @media (width < 768px) {
     .screenshots-grid {
-      grid-template-columns: repeat(2, 1fr);
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: 86%;
+      gap: 1rem;
+      overflow-x: auto;
+      padding: 0.25rem;
     }
   }
 
@@ -1294,5 +1307,27 @@
     border-radius: 6px;
     max-width: 100%;
     height: auto;
+  }
+
+  @media (width < 768px) {
+    .gallery-screenshot {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      aspect-ratio: 1;
+      background: var(--digest-background);
+    }
+
+    .gallery-screenshot img {
+      /* The 4:3 mobile assets center a 390 × 844 app viewport. */
+      width: 36%;
+      aspect-ratio: 390 / 844;
+      object-fit: cover;
+      border-radius: 10% / 4.6%;
+      box-shadow:
+        0 0 0 3px #232428,
+        0 0 0 4px #77797e,
+        0 4px 8px rgb(0 0 0 / 22%);
+    }
   }
 </style>
