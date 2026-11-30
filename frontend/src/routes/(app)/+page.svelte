@@ -166,13 +166,12 @@
     <div class="shell masthead-inner">
       <a class="brand" href="/" aria-label="Hold My Mail home">
         <Logo />
+        <span class="brand-name">Hold My Mail</span>
       </a>
       <div class="masthead-links">
         <a href="#how-it-works">How it works</a>
         <a href="#screenshots">Screenshots</a>
-        {#if plans.configured}
-          <a href="#pricing">Pricing</a>
-        {/if}
+        <a href="#pricing">Pricing</a>
         <a href="/auth/login">Sign in</a>
         <a href="/auth/register" class="masthead-cta">Get started</a>
       </div>
@@ -322,27 +321,29 @@
     </div>
   </section>
 
-  {#if plans.configured}
-    <section
-      id="pricing"
-      class="pricing-section"
-      aria-labelledby="pricing-heading"
-    >
-      <div class="shell">
-        <div class="section-header">
-          <h2 id="pricing-heading">Simple, honest pricing.</h2>
-          <p class="section-lead">
-            {#if plans.trialDays > 0}
-              Every plan starts with a {plans.trialDays}-day free trial and
-              includes your personal Hold My Mail address, digests, per-sender
-              schedules, and saved links.
-            {:else}
-              One membership includes your personal Hold My Mail address,
-              digests, per-sender schedules, and saved links.
-            {/if}
-          </p>
-        </div>
+  <section
+    id="pricing"
+    class="pricing-section"
+    aria-labelledby="pricing-heading"
+  >
+    <div class="shell">
+      <div class="section-header">
+        <h2 id="pricing-heading">Simple, honest pricing.</h2>
+        <p class="section-lead">
+          {#if !plans.configured}
+            Plan pricing is currently unavailable.
+          {:else if plans.trialDays > 0}
+            Every plan starts with a {plans.trialDays}-day free trial and
+            includes your personal Hold My Mail address, digests, per-sender
+            schedules, and saved links.
+          {:else}
+            One membership includes your personal Hold My Mail address,
+            digests, per-sender schedules, and saved links.
+          {/if}
+        </p>
+      </div>
 
+      {#if plans.configured}
         <div class="pricing-grid">
           {#if plans.plans.monthly}
             {@const monthly = plans.plans.monthly}
@@ -401,9 +402,9 @@
             </div>
           {/if}
         </div>
-      </div>
-    </section>
-  {/if}
+      {/if}
+    </div>
+  </section>
 
   <section class="cta-section" aria-labelledby="cta-heading">
     <div class="shell">
@@ -453,7 +454,7 @@
 
       <p class="cta-footnote">
         Already have a Hold My Mail address?
-        <a href="/auth/login">Sign in &rarr;</a>
+        <a href="/auth/login">Sign in</a>
       </p>
     </div>
   </section>
@@ -494,12 +495,23 @@
   .brand {
     display: inline-flex;
     align-items: center;
+    gap: 0.5rem;
     color: var(--ink);
     text-decoration: none;
   }
 
   .brand:hover {
     color: var(--accent);
+  }
+
+  .brand-name {
+    font-size: 1.125rem;
+    font-weight: 700;
+    white-space: nowrap;
+
+    @media screen and (width <= 768px) {
+      display: none;
+    }
   }
 
   .brand :global(svg) {
@@ -517,10 +529,11 @@
 
   .masthead-links a {
     color: var(--ink-muted);
-    text-decoration: none;
+    text-decoration-line: none;
   }
 
-  .masthead-links a:hover {
+  .masthead-links a:not(.masthead-cta):hover {
+    text-decoration-line: underline;
     color: var(--ink);
   }
 
@@ -792,12 +805,11 @@
 
   .pillar a {
     color: var(--ink);
-    text-decoration: underline;
     text-underline-offset: 2px;
   }
 
   .pillar a:hover {
-    color: var(--ink-muted);
+    color: var(--accent-fill);
   }
 
   /* Screenshots Section */
@@ -1111,13 +1123,12 @@
   .cta-footnote a {
     color: var(--ink);
     font-weight: 500;
-    text-decoration: underline;
     text-decoration-thickness: 1px;
     text-underline-offset: 4px;
   }
 
   .cta-footnote a:hover {
-    color: var(--accent);
+    color: var(--accent-fill);
   }
 
   /* Screenshot Lightbox */

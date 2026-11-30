@@ -99,8 +99,15 @@
 
   .footer-attribution span a:hover,
   .footer-links a:hover {
-    color: var(--accent);
     text-decoration: underline;
     text-underline-offset: 2px;
+  }
+
+  .footer-attribution span a:hover {
+    color: var(--accent-fill);
+  }
+
+  .footer-links a:hover {
+    color: var(--ink);
   }
 </style>
