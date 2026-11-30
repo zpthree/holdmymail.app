@@ -111,11 +111,11 @@
   <picture class="gallery-screenshot">
     <source
       media="(width < 768px) and (prefers-color-scheme: dark)"
-      srcset={`/screenshots/${shot.filename}-mobile-dark.webp`}
+      srcset={`/screenshots/${shot.filename}-mobile-dark.webp?v=390x844`}
     />
     <source
       media="(width < 768px)"
-      srcset={`/screenshots/${shot.filename}-mobile.webp`}
+      srcset={`/screenshots/${shot.filename}-mobile.webp?v=390x844`}
     />
     <source
       media="(prefers-color-scheme: dark)"
@@ -1314,16 +1314,16 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      aspect-ratio: 4 / 3;
+      aspect-ratio: 1;
       background: var(--digest-background);
     }
 
     .gallery-screenshot img {
-      /* The 4:3 mobile assets center a 390 × 600 app viewport. */
-      width: 38%;
-      aspect-ratio: 390 / 600;
+      /* The 4:3 mobile assets center a 390 × 844 app viewport. */
+      width: 36%;
+      aspect-ratio: 390 / 844;
       object-fit: cover;
-      border-radius: 9% / 6%;
+      border-radius: 10% / 4.6%;
       box-shadow:
         0 0 0 3px #232428,
         0 0 0 4px #77797e,
