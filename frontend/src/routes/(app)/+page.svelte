@@ -108,7 +108,7 @@
 <svelte:window onkeydown={handleWindowKeydown} />
 
 {#snippet screenshot(shot: ScreenshotItem)}
-  <picture>
+  <picture class="gallery-screenshot">
     <source
       media="(width < 768px) and (prefers-color-scheme: dark)"
       srcset={`/screenshots/${shot.filename}-mobile-dark.webp`}
@@ -1307,5 +1307,26 @@
     border-radius: 6px;
     max-width: 100%;
     height: auto;
+  }
+
+  @media (width < 768px) {
+    .gallery-screenshot {
+      display: grid;
+      place-items: center;
+      aspect-ratio: 4 / 3;
+      background: var(--digest-background);
+    }
+
+    .gallery-screenshot img {
+      /* The 4:3 mobile assets center a 390 × 600 app viewport. */
+      width: 44%;
+      aspect-ratio: 390 / 600;
+      object-fit: cover;
+      border-radius: 9% / 6%;
+      box-shadow:
+        0 0 0 3px #232428,
+        0 0 0 4px #77797e,
+        0 4px 8px rgb(0 0 0 / 22%);
+    }
   }
 </style>
