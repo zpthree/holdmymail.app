@@ -138,15 +138,10 @@
     font-size: 1.15rem;
     text-decoration-line: none;
 
-    &.active {
-      background-color: oklch(from var(--accent) l c h / 0.08);
-      color: var(--accent);
-    }
-
+    &.active,
     &:hover {
       text-decoration-line: underline;
       color: var(--ink);
-      background-color: var(--surface-subtle);
     }
   }
 </style>

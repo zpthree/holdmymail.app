@@ -52,8 +52,17 @@
           style:--fallback-ink={contrastInk(color)}
         >
           <a href="/sources/{sender._id}">
-            <div class="sender-avatar" aria-hidden="true">
-              {(sender.name.trim() || sender.email).charAt(0).toUpperCase()}
+            <div class="sender-header">
+              <div class="sender-avatar" aria-hidden="true">
+                {(sender.name.trim() || sender.email).charAt(0).toUpperCase()}
+              </div>
+              {#if sender.tags.length > 0}
+                <div class="sender-tags">
+                  {#each sender.tags as tag}
+                    <span class="tag">{tag.name}</span>
+                  {/each}
+                </div>
+              {/if}
             </div>
             <div class="sender-info">
               <span class="sender-name"
@@ -61,13 +70,6 @@
               >
               <span class="sender-email">{sender.email}</span>
             </div>
-            {#if sender.tags.length > 0}
-              <div class="sender-tags">
-                {#each sender.tags as tag}
-                  <span class="tag">{tag.name}</span>
-                {/each}
-              </div>
-            {/if}
           </a>
         </li>
       {/each}
@@ -178,6 +180,14 @@
     text-decoration: none;
   }
 
+  .sender-header {
+    display: flex;
+    align-self: stretch;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
   .sender-avatar {
     display: flex;
     flex-shrink: 0;
@@ -220,7 +230,8 @@
 
   .sender-tags {
     display: flex;
-    flex-shrink: 0;
+    min-width: 0;
+    justify-content: flex-end;
     flex-wrap: wrap;
     gap: 0.35rem;
     max-width: 100%;

@@ -181,7 +181,7 @@
     text-decoration: none;
 
     &:hover {
-      color: light-dark(var(--ink), #fff);
+      color: var(--accent);
     }
 
     :global(svg) {
@@ -226,16 +226,14 @@
     font-size: 0.94rem;
     text-decoration-line: none;
 
-    &.selected {
-      background-color: light-dark(var(--border-hairline), #555);
-      color: light-dark(var(--ink), #fff);
-      font-weight: 600;
-    }
-
+    &.selected,
     &:hover {
       text-decoration-line: underline;
-      background-color: light-dark(var(--surface-subtle), #444);
       color: light-dark(var(--ink), #fff);
+    }
+
+    &.selected {
+      font-weight: 600;
     }
   }
 
