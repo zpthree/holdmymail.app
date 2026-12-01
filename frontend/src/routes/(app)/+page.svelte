@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lockDialogScroll } from "$lib/modalScrollLock";
   import { enhance } from "$app/forms";
   import type { SubmitFunction } from "@sveltejs/kit";
   import Logo from "$lib/components/StampLogo.svelte";
@@ -125,7 +126,7 @@
   </picture>
 {/snippet}
 
-<dialog bind:this={preview} class="lightbox" aria-label="Screenshot gallery">
+<dialog bind:this={preview} use:lockDialogScroll class="lightbox" aria-label="Screenshot gallery">
   <button type="button" class="lightbox-backdrop" tabindex="-1"
     aria-label="Close screenshot preview" onclick={() => preview.close()}></button>
   <div class="lightbox-dialog">

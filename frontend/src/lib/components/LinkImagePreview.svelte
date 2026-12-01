@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { lockDialogScroll } from "$lib/modalScrollLock";
+
   let { src, alt, cropped = false }: {
     src: string;
     alt: string;
@@ -34,6 +36,7 @@
 
   <dialog
     bind:this={dialog}
+    use:lockDialogScroll
     class="image-preview"
     aria-label="Enlarged link image"
     onclose={() => trigger?.focus({ preventScroll: true })}
@@ -87,10 +90,6 @@
     width: 100%;
     aspect-ratio: 120 / 63;
     object-fit: cover;
-  }
-
-  :global(html):has(.image-preview[open]) {
-    overflow: hidden;
   }
 
   .image-preview {

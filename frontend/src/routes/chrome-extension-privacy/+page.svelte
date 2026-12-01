@@ -55,9 +55,10 @@
       <h2>Public feed</h2>
       <p>The save form shows whether a link will be visible on your public feed.
         You can change this before saving. Public links can expose the URL,
-        marking location, title, description and tags to feed readers. The
-        screenshot is available in your account’s link detail view and is
-        excluded from public feed results.</p>
+        marking location, title, description and tags to feed readers.
+        Anyone who opens a public link’s share page can see its saved
+        screenshot. Private link screenshots are available in your account’s
+        link detail view.</p>
     </section>
     <section>
       <h2>Permissions</h2>

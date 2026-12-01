@@ -4,6 +4,7 @@
   import ShareButton from "$lib/components/ShareButton.svelte";
   import { tagFilterHref } from "$lib/tagFilter";
   let { data } = $props();
+  let previewImage = $derived(data.screenshot || data.image);
 </script>
 
 <SEO path={data.path} data={{
@@ -19,9 +20,12 @@
   </header>
   <h1>{data.title}</h1>
   <p>{data.description}</p>
-  {#if data.image}
-    {#key data.image}
-      <LinkImagePreview src={data.image} alt="" />
+  {#if previewImage}
+    {#key previewImage}
+      <LinkImagePreview
+        src={previewImage}
+        alt={data.screenshot ? "Screenshot of the marked page" : ""}
+      />
     {/key}
   {/if}
   {#if data.tags.length}
