@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LinkImagePreview from "$lib/components/LinkImagePreview.svelte";
   import SEO from "$lib/components/SEO.svelte";
   import ShareButton from "$lib/components/ShareButton.svelte";
   import { tagFilterHref } from "$lib/tagFilter";
@@ -19,7 +20,9 @@
   <h1>{data.title}</h1>
   <p>{data.description}</p>
   {#if data.image}
-    <img src={data.image} alt="" />
+    {#key data.image}
+      <LinkImagePreview src={data.image} alt="" />
+    {/key}
   {/if}
   {#if data.tags.length}
     <nav aria-label="Tags">
@@ -37,6 +40,5 @@
   article { max-width: var(--container-width); margin: 2rem auto; padding: 0 1.25rem; display: grid; gap: 1rem; overflow-wrap: anywhere; }
   header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
   header > a, nav a { color: var(--ink-muted); }
-  img { max-width: 100%; max-height: 28rem; border-radius: var(--br-md); }
   nav, .actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
 </style>
