@@ -189,7 +189,6 @@ export async function getPublicById(userId: string, id: string) {
   if (!oid) return null;
   return serialize(await links().findOne(
     { _id: oid, userId, hidden: { $ne: true } },
-    { projection: withoutScreenshot },
   ));
 }
 

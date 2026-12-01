@@ -2,7 +2,8 @@ import { error } from "@sveltejs/kit";
 import { INTERNAL_API_URL, PUBLIC_API_URL, type PublicLink } from "$lib/api";
 import type { PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = async ({ params, fetch }) => {
+export const load: PageServerLoad = async ({ params, fetch, setHeaders }) => {
+  setHeaders({ "cache-control": "no-store" });
   const base = INTERNAL_API_URL || PUBLIC_API_URL || (import.meta.env.DEV ? "http://localhost:3000" : "");
   if (!base) error(500, "API is not configured");
   const res = await fetch(`${base}/public/${encodeURIComponent(params.username)}/links/${encodeURIComponent(params.id)}`,
@@ -10,7 +11,7 @@ export const load: PageServerLoad = async ({ params, fetch }) => {
   if (res.status === 404) error(404, "Link not found");
   if (!res.ok) error(502, "Could not load shared link");
 
-  const { username, link }: { username: string; link: PublicLink } = await res.json();
+  const { username, link }: { username: string; link: PublicLink & { screenshot?: string } } = await res.json();
   const feedPath = `/feed/${encodeURIComponent(username)}`;
   const path = `${feedPath}/links/${link._id}`;
   let destination: URL;
@@ -28,6 +29,7 @@ export const load: PageServerLoad = async ({ params, fetch }) => {
     username, feedPath, path, url: destination.href, host: destination.hostname,
     title: link.title || link.ogTitle || destination.hostname,
     description: link.description || link.ogDescription || `A link from ${destination.hostname}, shared by ${username}.`,
-    image, tags: link.tags,
+    image, screenshot: link.screenshot?.startsWith("data:image/jpeg;base64,") ? link.screenshot : undefined,
+    tags: link.tags,
   };
 };
