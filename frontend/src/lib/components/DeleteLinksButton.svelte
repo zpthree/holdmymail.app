@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { lockDialogScroll } from "$lib/modalScrollLock";
+
   let { count = 1, bulk = false, deleting, onconfirm }: {
     count?: number;
     bulk?: boolean;
@@ -18,7 +20,7 @@
   {deleting ? "Deleting…" : bulk ? `Delete (${count})` : "Delete"}
 </button>
 
-<dialog bind:this={dialog} aria-label="Confirm link deletion">
+<dialog bind:this={dialog} use:lockDialogScroll aria-label="Confirm link deletion">
   <p>{count === 1 ? "Delete this link?" : `Delete ${count} links?`}</p>
   <form method="dialog">
     <button class="btn btn-white">Cancel</button>

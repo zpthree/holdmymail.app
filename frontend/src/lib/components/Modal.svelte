@@ -2,14 +2,17 @@
   import { fly } from "svelte/transition";
   import { trapFocus } from "$lib/trapFocus";
   import { portal } from "$lib/actions.js";
+  import { isTopScrollLockedModal, lockModalScroll } from "$lib/modalScrollLock";
 
-  function initTrapFocus(e: KeyboardEvent): void {
-    trapFocus(e, "modal");
-  }
+  let modal = $state<HTMLDivElement>();
 
-  function closeWithEscape(e: KeyboardEvent): void {
-    if (e.key === "Escape") {
+  function handleKeydown(e: KeyboardEvent): void {
+    if (!isOpen || !modal || !isTopScrollLockedModal(modal)) return;
+
+    if (e.key === "Escape" && !e.repeat) {
       closeModal();
+    } else {
+      trapFocus(e, "modal");
     }
   }
 
@@ -37,14 +40,15 @@
   } = $props();
 </script>
 
-<svelte:window onkeydown={initTrapFocus} onkeyup={closeWithEscape} />
+<svelte:window onkeydown={handleKeydown} />
 
 {#if isOpen}
   <div
     role="dialog"
     id="modal"
     class={classes}
-    class:window-noscroll={isOpen}
+    bind:this={modal}
+    use:lockModalScroll
     use:portal={"modals"}
   >
     <div id="modal-overlay" aria-hidden="true" onclick={closeModal}></div>
@@ -92,10 +96,6 @@
     border-left: 1px solid var(--border-hairline);
     box-shadow: 0 28px 64px rgba(0, 0, 0, 0.24);
     background: var(--surface);
-  }
-
-  :global(html:has(.window-noscroll), html:has(.window-noscroll) body) {
-    overflow: hidden;
   }
 
   .modal-close {
