@@ -1,5 +1,6 @@
 <script lang="ts">
   import DeleteLinksButton from "$lib/components/DeleteLinksButton.svelte";
+  import LinkImagePreview from "$lib/components/LinkImagePreview.svelte";
   import LinkVisibilityButton from "$lib/components/LinkVisibilityButton.svelte";
   import { auth } from "$lib/stores/auth";
   import { linkApi, type Link } from "$lib/api";
@@ -11,6 +12,7 @@
 
   let { data } = $props();
   let link = $derived<Link | null>(data.link);
+  let image = $derived(link?.screenshot || link?.ogImage);
   let error = $state("");
   let deleting = $state(false);
   let updatingVisibility = $state(false);
@@ -126,18 +128,16 @@
       </div>
     </header>
 
-    {#if link.screenshot || link.ogImage}
-      <a class="og-image" href={link.url} target="_blank" rel="noopener noreferrer">
-        <img
-          class:screenshot={!!link.screenshot}
-          src={link.screenshot || link.ogImage}
-          alt={link.screenshot ? "Open the pinned spot shown in this screenshot" : link.ogTitle || link.title || "Open link"}
-          onerror={(e) => {
-            const target = e.currentTarget as HTMLImageElement;
-            target.parentElement!.style.display = "none";
-          }}
-        />
-      </a>
+    {#if image}
+      <div class="link-image">
+        {#key image}
+          <LinkImagePreview
+            src={image}
+            alt={link.screenshot ? "Screenshot of the pinned spot" : link.ogTitle || link.title || "Link preview"}
+            cropped={!link.screenshot}
+          />
+        {/key}
+      </div>
     {/if}
 
     {#if link.tags.length > 0}
@@ -263,25 +263,8 @@
     }
   }
 
-  .og-image {
-    display: block;
+  .link-image:not(:empty) {
     margin-bottom: 1.5rem;
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--br-lg);
-    background: var(--surface-subtle);
-    overflow: hidden;
-  }
-
-  .og-image img {
-    display: block;
-    aspect-ratio: 120 / 63;
-    width: 100%;
-    object-fit: cover;
-  }
-
-  .og-image img.screenshot {
-    aspect-ratio: auto;
-    height: auto;
   }
 
   .date {
