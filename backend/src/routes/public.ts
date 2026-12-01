@@ -87,6 +87,7 @@ publicRoutes.get("/:username/links", async (c) => {
 });
 
 publicRoutes.get("/:username/links/:id", async (c) => {
+  c.header("Cache-Control", "no-store");
   const user = await getPublicUser(c.req.param("username"));
   const link = user && await links.getPublicById(user._id, c.req.param("id"));
   if (!link) return c.json({ error: "Link not found" }, 404);

@@ -18,8 +18,8 @@
   </header>
   <h1>{data.title}</h1>
   <p>{data.description}</p>
-  {#if data.image}
-    <img src={data.image} alt="" />
+  {#if data.screenshot || data.image}
+    <img src={data.screenshot || data.image} alt={data.screenshot ? "Screenshot of the marked page" : ""} />
   {/if}
   {#if data.tags.length}
     <nav aria-label="Tags">
