@@ -27,7 +27,7 @@ const HTTP_URL_RE = /^https?:\/\//i;
 const DANGEROUS_PROTOCOL_RE = /^(?:javascript|vbscript|data):/i;
 const STYLE_URL_HINT_RE = /url\s*\(|@import/i;
 const STYLE_URL_RE = /url\(\s*(['"]?)(.*?)\1\s*\)/gi;
-const STYLE_IMPORT_RE = /@import\s+(?:url\([^)]*\)|['"][^'"]*['"])[^;]*;?/gi;
+const STYLE_IMPORT_RE = /@import\s*(?:url\([^)]*\)|['"][^'"]*['"])[^;]*;?/gi;
 
 const REMOVE_TAGS = new Set([
   "SCRIPT",
@@ -95,7 +95,7 @@ function sanitizeStyleUrls(style: string): string {
   return style
     .replace(STYLE_IMPORT_RE, "")
     .replace(STYLE_URL_RE, (fullMatch, quote, rawUrl) => {
-      const normalized = String(rawUrl || "").trim();
+      const normalized = String(rawUrl || "").trim().replace(/^\/\//, "https://");
       if (!normalized) return fullMatch;
       if (isDangerousUrl(normalized)) return "none";
       if (!isHttpUrl(normalized)) return fullMatch;
@@ -124,7 +124,7 @@ function cleanSrcset(srcset: string): string {
       const [rawUrl, descriptor] = entry.split(/\s+/, 2);
       if (!rawUrl || isDangerousUrl(rawUrl)) return "";
       try {
-        const parsed = new URL(rawUrl);
+        const parsed = new URL(rawUrl.replace(/^\/\//, "https://"));
         if (isLikelyTrackingUrl(parsed)) return "";
         const cleanedUrl = stripTrackingParams(parsed).toString();
         return descriptor ? `${cleanedUrl} ${descriptor}` : cleanedUrl;
@@ -175,7 +175,7 @@ export function sanitizeEmailHtml(html: string): string {
   // Strip HTML comments before checking for an <html> root so a comment like
   // `<!-- <html> -->` cannot trick linkedom into using a dangerous tag as root.
   const withoutComments = preCleaned.replace(/<!--[\s\S]*?-->/g, "");
-  const hasHtmlTag = /<html\b/i.test(withoutComments);
+  const hasHtmlTag = /^\s*(?:<!doctype\s+html[^>]*>\s*)?<html(?:\s|>)/i.test(withoutComments);
   const parseInput = hasHtmlTag
     ? preCleaned
     : `<html><body>${preCleaned}</body></html>`;
@@ -266,15 +266,15 @@ export function sanitizeEmailHtml(html: string): string {
         continue;
       }
 
-      const src = el.getAttribute("src");
+      const src = el.getAttribute("src")?.trim();
       if (src) {
-        if (isDangerousUrl(src)) {
+        if (isDangerousUrl(src) && !/^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/]+=*$/i.test(src)) {
           el.remove();
           continue;
         }
-        if (isHttpUrl(src)) {
+        if (isHttpUrl(src) || src.trim().startsWith("//")) {
           try {
-            const parsed = new URL(src);
+            const parsed = new URL(src.trim().replace(/^\/\//, "https://"));
             if (isLikelyTrackingUrl(parsed)) {
               el.remove();
               continue;

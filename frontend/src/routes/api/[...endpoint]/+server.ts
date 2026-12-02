@@ -1,0 +1,42 @@
+import { error } from "@sveltejs/kit";
+import { INTERNAL_API_URL, PUBLIC_API_URL } from "$lib/api";
+import { AUTH_TOKEN_COOKIE, AUTH_USER_ID_COOKIE } from "$lib/auth-cookies";
+import type { RequestHandler } from "./$types";
+
+const proxy: RequestHandler = async ({ request, url, cookies, fetch }) => {
+  const session = cookies.get(AUTH_TOKEN_COOKIE) ?? cookies.get("hmm_token");
+  const userId = cookies.get(AUTH_USER_ID_COOKIE);
+  if (!session || !userId || request.headers.get("x-session-user") !== userId) error(401);
+  const origin = request.headers.get("origin");
+  if (origin && origin !== url.origin) error(403);
+
+  const path = url.pathname.slice("/api".length);
+  if (!/^\/[a-zA-Z0-9/_-]+$/.test(path)) error(404);
+  const account = /^\/auth\/(?:[a-f0-9]{24}|users|logout)$/i.test(path);
+  const adminMail = path === "/mail/replay" || path === "/mail/deliver-digests";
+  if (!account && !adminMail && !/^\/(billing|public|sender|email|tag|digest|link)(\/|$)/.test(path)) error(404);
+  const base = INTERNAL_API_URL || PUBLIC_API_URL || (import.meta.env.DEV ? "http://localhost:3000" : "");
+  if (!base) error(503);
+  const logout = request.method === "POST" && path === "/auth/logout";
+  if (logout) {
+    cookies.delete(AUTH_TOKEN_COOKIE, { path: "/" });
+    cookies.delete("hmm_token", { path: "/" });
+  }
+  const upstream = await fetch(base.replace(/\/+$/, "") + path + url.search, {
+    method: request.method,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${session}` },
+    body: request.body,
+    duplex: "half",
+    credentials: "omit",
+    redirect: "error",
+    signal: request.signal,
+  } as RequestInit);
+  const headers = { "content-type": "application/json", "cache-control": "private, no-store" };
+  if (upstream.status !== 204 && !upstream.headers.get("content-type")?.includes("application/json")) {
+    await upstream.body?.cancel();
+    error(502, "API unavailable");
+  }
+  return new Response(upstream.body, { status: upstream.status, headers });
+};
+
+export { proxy as GET, proxy as POST, proxy as PUT, proxy as PATCH, proxy as DELETE };

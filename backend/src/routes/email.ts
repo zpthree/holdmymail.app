@@ -1,3 +1,4 @@
+import { isDuplicateKey } from "../db/mongo";
 import { Hono } from "hono";
 import { emails, senders, tags } from "../db";
 import { authMiddleware } from "../middleware/auth";
@@ -114,23 +115,30 @@ emailRoutes.post("/", async (c) => {
   const sanitizedHtmlBody =
     typeof htmlBody === "string" && htmlBody ? sanitizeEmailHtml(htmlBody) : "";
 
-  const email = await emails.create({
-    userId,
-    senderId: validatedSenderId,
-    fromEmail,
-    fromName: typeof fromName === "string" ? fromName : "",
-    to: typeof to === "string" ? to : "",
-    subject,
-    textBody: typeof textBody === "string" ? textBody : "",
-    htmlBody: sanitizedHtmlBody,
-    date: typeof date === "string" && date ? date : new Date().toISOString(),
-    messageId:
-      typeof messageId === "string" && messageId
-        ? messageId
-        : crypto.randomUUID(),
-  });
+  try {
+    const email = await emails.create({
+      userId,
+      senderId: validatedSenderId,
+      fromEmail,
+      fromName: typeof fromName === "string" ? fromName : "",
+      to: typeof to === "string" ? to : "",
+      subject,
+      textBody: typeof textBody === "string" ? textBody : "",
+      htmlBody: sanitizedHtmlBody,
+      date: typeof date === "string" && date ? date : new Date().toISOString(),
+      messageId:
+        typeof messageId === "string" && messageId
+          ? messageId
+          : crypto.randomUUID(),
+    });
 
-  return c.json(email, 201);
+    return c.json(email, 201);
+  } catch (err) {
+    if (isDuplicateKey(err)) {
+      return c.json({ error: "Message already exists" }, 409);
+    }
+    throw err;
+  }
 });
 
 // GET /email - List emails for the user

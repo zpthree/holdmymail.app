@@ -5,6 +5,7 @@ import { comments, links, tags, users } from "../db";
 import { authMiddleware } from "../middleware/auth";
 import { subscriptionMiddleware } from "../middleware/subscription";
 import {
+  validTagNames,
   resolveTagNames,
   hydrateItem,
   hydrateItems,
@@ -58,56 +59,33 @@ function isPrivateOrReservedIp(ip: string): boolean {
   if (version === 4) {
     const parts = normalized.split(".").map(Number);
     if (parts.length !== 4) return true;
-    const [a, b] = parts;
+    const [a, b, c] = parts;
     if (a === 0 || a === 10 || a === 127) return true;
     if (a === 169 && b === 254) return true;
     if (a === 172 && b >= 16 && b <= 31) return true;
     if (a === 192 && b === 168) return true;
     if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a === 192 && ((b === 0 && (c === 0 || c === 2)) || (b === 88 && c === 99))) return true;
+    if (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) return true;
+    if (a === 203 && b === 0 && c === 113) return true;
     if (a >= 224) return true;
     return false;
   }
   if (version === 6) {
-    if (
-      normalized === "::" ||
-      normalized === "::1" ||
-      normalized.startsWith("fc") ||
-      normalized.startsWith("fd") ||
-      normalized.startsWith("fe8") ||
-      normalized.startsWith("fe9") ||
-      normalized.startsWith("fea") ||
-      normalized.startsWith("feb") ||
-      normalized.startsWith("ff")
-    ) {
-      return true;
-    }
-    return false;
+    // Only ordinary global unicast addresses, excluding transition and reserved prefixes.
+    return !/^[23][a-f0-9]{3}:/.test(normalized) ||
+      /^(?:2001:(?:[0-1]?[a-f0-9]{1,2}|db8):|2001::|2002:|3fff:)/.test(normalized);
   }
   return true;
 }
 
-async function isSafePublicUrl(url: URL): Promise<boolean> {
-  if (url.protocol !== "http:" && url.protocol !== "https:") return false;
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (
-    !host ||
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host.endsWith(".local") ||
-    host.endsWith(".internal")
-  ) {
-    return false;
-  }
-  if (isIP(host)) {
-    return !isPrivateOrReservedIp(host);
-  }
-  try {
-    const records = await lookup(host, { all: true });
-    if (records.length === 0) return false;
-    return records.every((r) => !isPrivateOrReservedIp(r.address));
-  } catch {
-    return false;
-  }
+async function publicAddress(url: URL): Promise<string | null> {
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (!host || url.username || url.password || /(?:^|\.)(localhost|local|internal)$/.test(host)) return null;
+  if (isIP(host)) return isPrivateOrReservedIp(host) ? null : host;
+  const records = await lookup(host, { all: true });
+  if (!records.length || records.some(record => isPrivateOrReservedIp(record.address))) return null;
+  return records[0].address;
 }
 
 async function readLimitedText(res: Response, maxBytes: number): Promise<string> {
@@ -150,14 +128,22 @@ function resolveSafeHttpUrl(href: string, base: URL): string | undefined {
 
 async function fetchOgMetadata(url: string): Promise<OgMetadata> {
   try {
-    let current = parseHttpUrl(url);
-    if (!current) return {};
+    const initial = parseHttpUrl(url);
+    if (!initial) return {};
+    let current: URL = initial;
 
     let res: Response | null = null;
     for (let hops = 0; hops <= MAX_OG_REDIRECTS; hops++) {
-      if (!(await isSafePublicUrl(current))) return {};
-      res = await fetch(current.toString(), {
+      const address = await publicAddress(current);
+      if (!address) return {};
+      const endpoint = new URL(current);
+      endpoint.hostname = isIP(address) === 6 ? `[${address}]` : address;
+      res = await fetch(endpoint, {
+        proxy: "",
+        keepalive: false,
+        tls: { serverName: current.hostname.replace(/^\[|\]$/g, "") },
         headers: {
+          Host: current.host,
           "User-Agent":
             "Mozilla/5.0 (compatible; HoldMyLinkBot/1.0; +https://holdmylink.app)",
           Accept: "text/html",
@@ -178,7 +164,10 @@ async function fetchOgMetadata(url: string): Promise<OgMetadata> {
       break;
     }
 
-    if (!res || !res.ok) return {};
+    if (!res?.ok) {
+      await res?.body?.cancel();
+      return {};
+    }
 
     const contentType = (res.headers.get("content-type") || "").toLowerCase();
     if (
@@ -291,15 +280,9 @@ linkRoutes.on("POST", ["/", "/pinned", "/hidden"], async (c) => {
   const hideFromFeed = c.req.path.endsWith("/hidden") ||
     (hidden ?? ((await users.getById(userId))?.newLinksPublic === false));
 
-  // Fetch OG metadata from the URL
+  if (!validTagNames(rawTags)) return c.json({ error: "Invalid tags" }, 400);
   const metadata = await fetchOgMetadata(safeUrl);
-
-  // Resolve tag names to IDs
-  const tagList = Array.isArray(rawTags)
-    ? rawTags.filter((t): t is string => typeof t === "string")
-    : [];
-  const tagIds =
-    tagList.length > 0 ? await resolveTagNames(userId, tagList) : undefined;
+  const tagIds = rawTags.length ? await resolveTagNames(userId, rawTags) : undefined;
 
   const link = await links.create({
     userId,
@@ -380,9 +363,9 @@ linkRoutes.get("/urls", async (c) => {
 // PATCH /link/bulk/visibility - Hide or show links on the public feed
 linkRoutes.patch("/bulk/visibility", async (c) => {
   const userId = c.get("userId");
-  const { ids, hidden } = await c.req.json();
+  const { ids, hidden } = (await c.req.json().catch(() => null)) ?? {};
 
-  if (!ids || !Array.isArray(ids) || ids.length === 0) {
+  if (!Array.isArray(ids) || !ids.length || ids.length > 200 || ids.some(id => typeof id !== "string" || !/^[a-f0-9]{24}$/i.test(id))) {
     return c.json({ error: "ids array is required" }, 400);
   }
   if (typeof hidden !== "boolean") {
@@ -501,12 +484,8 @@ linkRoutes.put("/:id", async (c) => {
   }
 
   // Resolve tag names to IDs if provided
-  const tagIds = Array.isArray(body.tags)
-    ? await resolveTagNames(
-        userId,
-        body.tags.filter((t: unknown): t is string => typeof t === "string"),
-      )
-    : undefined;
+  if (body.tags !== undefined && !validTagNames(body.tags)) return c.json({ error: "Invalid tags" }, 400);
+  const tagIds = body.tags ? await resolveTagNames(userId, body.tags) : undefined;
 
   const link = await links.update(id, {
     url: typeof body.url === "string" ? body.url.trim() : undefined,

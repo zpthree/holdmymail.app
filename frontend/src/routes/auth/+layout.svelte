@@ -6,7 +6,7 @@
 
   let { children, data } = $props();
 
-  const SKIP_REDIRECT = ["/auth/logout", "/auth/extension-callback"];
+  const SKIP_REDIRECT = ["/auth/logout", "/auth/extension-callback", "/auth/verify-email"];
   const hasAuthToken = $derived(Boolean($auth.token || data.token));
 
   // Redirect to home if already logged in (skip for logout & extension callback)
@@ -22,7 +22,7 @@
 </script>
 
 <main id="auth">
-  {#if $auth.loading || (hasAuthToken && !SKIP_REDIRECT.includes(page.url.pathname))}
+  {#if hasAuthToken && !SKIP_REDIRECT.includes(page.url.pathname)}
     <div class="loading"></div>
   {:else}
     <div class="auth-layout">

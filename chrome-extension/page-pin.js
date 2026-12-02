@@ -87,11 +87,15 @@
     hint.textContent = "Click to pin · Drag to mark an area · Esc to cancel";
     layer.append(hint);
     document.documentElement.append(layer);
+    function cancelPicker() {
+      clear();
+      chrome.runtime.sendMessage({ type: "CANCEL_PIN", attempt: fields.attempt }).catch(() => {});
+    }
     function cancel(event) {
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopImmediatePropagation();
-        stopPicker();
+        cancelPicker();
       }
     }
     stopPicker = () => {
@@ -131,7 +135,7 @@
       });
     });
     layer.addEventListener("pointercancel", event => {
-      if (origin?.id === event.pointerId) stopPicker();
+      if (origin?.id === event.pointerId) cancelPicker();
     });
     layer.addEventListener("pointerup", event => {
       if (!event.isTrusted || origin?.id !== event.pointerId) return;
@@ -155,12 +159,12 @@
       capture = (async () => {
         // Let the crosshair disappear and the marker paint before taking the snapshot.
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        placed.screenshot = await chrome.runtime.sendMessage({type: "CAPTURE_PIN"}).catch(() => null);
+        placed.screenshot = await chrome.runtime.sendMessage({type: "CAPTURE_PIN", attempt: fields.attempt}).catch(() => null);
       })();
       capture.then(async () => {
         if (draft !== placed || location.href !== placed.url) return;
         const opened = await chrome.runtime.sendMessage({
-          type: "RESUME_PIN_SAVE",
+          type: "RESUME_PIN_SAVE", attempt: fields.attempt,
           screen: {left: screen.availLeft, top: screen.availTop, width: screen.availWidth, height: screen.availHeight},
         }).catch(() => false);
         if (!opened && draft === placed) {

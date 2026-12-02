@@ -6,6 +6,8 @@ services:
       - "127.0.0.1:2910:2910"
     environment:
       NODE_ENV: production
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-}
+      CHROME_EXTENSION_ID: ${CHROME_EXTENSION_ID:-afnocnphhpklmalefkmocoofjpkmfdca}
       MONGODB_URI: ${MONGODB_URI:-mongodb://mongodb:27017/holdmymail}
       FRONTEND_URL: ${FRONTEND_URL:-https://holdmymail.app}
       POSTMARK_SERVER_TOKEN: ${POSTMARK_SERVER_TOKEN}
@@ -43,6 +45,7 @@ services:
     ports:
       - "127.0.0.1:2911:2911"
     environment:
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-}
       HOST: 0.0.0.0
       PORT: "2911"
       ORIGIN: ${FRONTEND_URL:-https://holdmymail.app}

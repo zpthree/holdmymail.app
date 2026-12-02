@@ -1,3 +1,4 @@
+import { isDuplicateKey } from "../db/mongo";
 import { users, senders, emails } from "../db";
 import { sanitizeEmailHtml } from "../emails/sanitizeEmailHtml";
 
@@ -253,20 +254,10 @@ export async function ingestInboundEmail(
   const fromEmail = typeof payload.From === "string" ? payload.From : "";
   const fromName = typeof payload.FromName === "string" ? payload.FromName : "";
 
-  let sender = fromEmail
-    ? await senders.getByUserAndEmail(user._id, fromEmail)
+  const sender = fromEmail
+    ? await senders.getOrCreateInbound(user._id, fromEmail, fromName || fromEmail)
     : null;
-  let senderId: string | undefined;
-  if (!sender && fromEmail) {
-    const newSender = await senders.create({
-      userId: user._id,
-      email: fromEmail,
-      name: fromName || fromEmail,
-    });
-    senderId = newSender?._id;
-  } else {
-    senderId = sender?._id;
-  }
+  const senderId = sender?._id;
 
   const scheduledFor = computeScheduledFor(
     prefsForEmail(user, sender ?? undefined),
@@ -283,22 +274,30 @@ export async function ingestInboundEmail(
     }
   }
 
-  const email = await emails.create({
-    userId: user._id,
-    senderId,
-    fromEmail,
-    fromName,
-    to: payload.OriginalRecipient,
-    subject: typeof payload.Subject === "string" ? payload.Subject : "",
-    textBody: typeof payload.TextBody === "string" ? payload.TextBody : "",
-    htmlBody: sanitizedHtmlBody,
-    date:
-      typeof payload.Date === "string" && payload.Date
-        ? payload.Date
-        : new Date().toISOString(),
-    messageId: payload.MessageID,
-    ...(scheduledFor !== undefined ? { scheduledFor } : {}),
-  });
+  try {
+    const email = await emails.create({
+      userId: user._id,
+      senderId,
+      fromEmail,
+      fromName,
+      to: payload.OriginalRecipient,
+      subject: typeof payload.Subject === "string" ? payload.Subject : "",
+      textBody: typeof payload.TextBody === "string" ? payload.TextBody : "",
+      htmlBody: sanitizedHtmlBody,
+      date:
+        typeof payload.Date === "string" && payload.Date
+          ? payload.Date
+          : new Date().toISOString(),
+      messageId: payload.MessageID,
+      ...(scheduledFor !== undefined ? { scheduledFor } : {}),
+    });
 
-  return { status: "stored", emailId: email?._id || "" };
+    return { status: "stored", emailId: email?._id || "" };
+  } catch (err) {
+    if (isDuplicateKey(err)) {
+      const duplicate = await emails.getByMessageId(payload.MessageID, user._id);
+      if (duplicate) return { status: "duplicate", emailId: duplicate._id };
+    }
+    throw err;
+  }
 }

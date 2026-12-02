@@ -3,7 +3,7 @@ import type { Actions } from "./$types";
 import { authApi } from "$lib/api";
 
 export const actions: Actions = {
-  default: async ({ request }) => {
+  default: async ({ request, fetch }) => {
     const formData = await request.formData();
     const email = String(formData.get("email") || "").trim();
 
@@ -14,7 +14,7 @@ export const actions: Actions = {
     }
 
     try {
-      await authApi.forgotPassword(email);
+      await authApi.forgotPassword(email, fetch);
       return {
         submitted: true,
         email,

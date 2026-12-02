@@ -29,7 +29,8 @@ function setAuthCookies(
     httpOnly: false,
   };
 
-  cookies.set(AUTH_TOKEN_COOKIE, values.token, opts);
+  cookies.set(AUTH_TOKEN_COOKIE, values.token, { ...opts, httpOnly: true });
+  cookies.delete("hmm_token", { path: "/" });
   cookies.set(AUTH_USER_ID_COOKIE, values.userId, opts);
   cookies.set(AUTH_EMAIL_COOKIE, values.email, opts);
   cookies.set(AUTH_USERNAME_COOKIE, values.username, opts);
@@ -37,7 +38,7 @@ function setAuthCookies(
 }
 
 export const actions: Actions = {
-  login: async ({ request, url, cookies }) => {
+  login: async ({ request, url, cookies, fetch }) => {
     const formData = await request.formData();
     const email = String(formData.get("email") || "").trim();
     const password = String(formData.get("password") || "");
@@ -58,10 +59,10 @@ export const actions: Actions = {
     let userId: string;
 
     try {
-      const loginResult = await authApi.login(email, password);
+      const loginResult = await authApi.login(email, password, fetch);
       token = loginResult.token;
       userId = loginResult.userId;
-      const user = await authApi.getUser(userId, token);
+      const user = await authApi.getUser(userId, token, fetch);
 
       setAuthCookies(cookies, {
         token,
@@ -83,7 +84,7 @@ export const actions: Actions = {
 
     throw redirect(303, safeNext);
   },
-  resendVerification: async ({ request }) => {
+  resendVerification: async ({ request, fetch }) => {
     const formData = await request.formData();
     const email = String(formData.get("email") || "").trim();
     const next = String(formData.get("next") || "").trim();
@@ -97,7 +98,7 @@ export const actions: Actions = {
     }
 
     try {
-      await authApi.resendVerification(email);
+      await authApi.resendVerification(email, fetch);
       return {
         resent: true,
         unverified: true,

@@ -3,19 +3,19 @@ import { publicApi } from "$lib/api";
 import { PAGE_SIZE } from "$lib/constants";
 import type { PageLoad } from "./$types";
 
-export const load: PageLoad = async ({ params, url, parent }) => {
+export const load: PageLoad = async ({ params, url, parent, fetch }) => {
   const selectedTags = url.searchParams.getAll("tag");
 
   try {
     const [feed, result] = await Promise.all([
-      publicApi.getFeed(params.username),
-      publicApi.listLinks(params.username, PAGE_SIZE, undefined, selectedTags),
+      publicApi.getFeed(params.username, fetch),
+      publicApi.listLinks(params.username, PAGE_SIZE, undefined, selectedTags, fetch),
     ]);
     const { token, user } = await parent();
     const canFollow = token && user?.subscription?.hasAccess && user.username !== feed.username;
     const status = canFollow
       ? await publicApi
-          .followStatus(feed.username, token, selectedTags)
+          .followStatus(feed.username, token, selectedTags, fetch)
           .catch(() => null)
       : null;
     return {

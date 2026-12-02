@@ -1,8 +1,13 @@
+import { building } from "$app/environment";
+import { clientAddress } from "$lib/server/clientAddress";
 import type { Handle, HandleFetch } from "@sveltejs/kit";
 import { INTERNAL_API_URL, PUBLIC_API_URL } from "$lib/api";
 
 export const handle: Handle = async ({ event, resolve }) => {
-  const response = await resolve(event);
+  const response = await resolve(event, { filterSerializedResponseHeaders: name => name === "content-type" });
+  if (event.cookies.get("hmm_session") || event.cookies.get("hmm_token")) {
+    response.headers.set("Cache-Control", "private, no-store");
+  }
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("X-Frame-Options", "DENY");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -11,7 +16,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 // Load functions call the API by its public URL (so SSR responses can be
 // reused on hydration); on the server, route those calls over the internal network.
-export const handleFetch: HandleFetch = ({ request, fetch }) => {
+export const handleFetch: HandleFetch = ({ event, request, fetch }) => {
   if (INTERNAL_API_URL && PUBLIC_API_URL) {
     try {
       const publicUrl = new URL(PUBLIC_API_URL);
@@ -30,6 +35,11 @@ export const handleFetch: HandleFetch = ({ request, fetch }) => {
     } catch {
       // Ignore malformed URLs and pass request through unchanged
     }
+  }
+  const backend = INTERNAL_API_URL || PUBLIC_API_URL || (import.meta.env.DEV ? "http://localhost:3000" : "");
+  if (!building && backend && new URL(request.url).origin === new URL(backend).origin &&
+      new URL(request.url).origin !== event.url.origin) {
+    request.headers.set("CF-Connecting-IP", clientAddress(event));
   }
   return fetch(request);
 };

@@ -1,5 +1,6 @@
+import { ObjectId } from "mongodb";
 import { emails, users, senders, tags, links, digests } from "../db";
-import type { FollowedFeed } from "../db/types";
+import type { DigestDoc, FollowedFeed } from "../db/types";
 import { buildDigestHtml, buildDigestSummaryHtml, type DigestLink } from "../emails/digest";
 import { hasActiveSubscription } from "../billing/subscription";
 
@@ -54,6 +55,10 @@ export async function collectFollowedLinks(
 
 let digestQueue: Promise<unknown> = Promise.resolve();
 
+export async function drainDigestQueue() {
+  await digestQueue.catch(() => {});
+}
+
 export function deliverDueEmails(): Promise<{
   due: number;
   delivered: number;
@@ -64,6 +69,34 @@ export function deliverDueEmails(): Promise<{
   );
   digestQueue = run;
   return run;
+}
+
+async function sendPreparedDigest(
+  digest: Pick<DigestDoc, "emailIds" | "subject" | "summaryHtml" | "deliveryState"> & { _id: ObjectId },
+  to: string,
+  token: string,
+) {
+  const { _id: id, emailIds, subject, summaryHtml } = digest;
+  if (digest.deliveryState !== "accepted") {
+    if (!summaryHtml) throw new Error("Missing digest summary");
+    const response = await fetch("https://api.postmarkapp.com/email", {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "X-Postmark-Server-Token": token,
+      },
+      signal: AbortSignal.timeout(15_000),
+      body: JSON.stringify({
+        From: "Hold My Mail <digest@holdmymail.app>", To: to,
+        Subject: subject, HtmlBody: summaryHtml, MessageStream: "outbound",
+      }),
+    });
+    if (!response.ok) throw new Error(`Postmark send failed (${response.status}): ${await response.text()}`);
+    await digests.markAccepted(id);
+  }
+  await emails.markEmailsDelivered(emailIds);
+  await digests.finishDelivery(id);
 }
 
 async function deliverDueEmailsInner(): Promise<{
@@ -88,7 +121,6 @@ async function deliverDueEmailsInner(): Promise<{
   let totalDelivered = 0;
 
   for (const [userId, userEmails] of byUser) {
-    let createdDigestId: string | null = null;
     try {
       const user = await users.getById(userId);
       if (!user) continue;
@@ -104,6 +136,17 @@ async function deliverDueEmailsInner(): Promise<{
         `[digest] sending ${userEmails.length} email(s) for user ${userId} to ${to}`,
       );
 
+      const pending = await digests.pendingByUser(userId);
+      if (pending) {
+        const dueIds = new Set(userEmails.map(email => email._id));
+        if (pending.deliveryState === "accepted" || pending.emailIds.every(id => dueIds.has(id))) {
+          await sendPreparedDigest(pending, to, postmarkToken);
+          totalDelivered += pending.emailIds.filter(id => dueIds.has(id)).length;
+          continue;
+        }
+        // A deletion or schedule change invalidated the unsent batch.
+        await digests.supersede(pending._id);
+      }
       const senderIds = [
         ...new Set(userEmails.map((e) => e.senderId).filter(Boolean)),
       ] as string[];
@@ -164,28 +207,10 @@ async function deliverDueEmailsInner(): Promise<{
 
       const subject = `Your ${freqCap}Hold My Mail Digest – ${userEmails.length} email${userEmails.length === 1 ? "" : "s"} waiting`;
 
-      const digest = await digests.create({
-        userId,
-        emailIds: userEmails.map((e) => e._id),
-        subject,
-        htmlBody: "",
-        sentAt,
-        emailCount: userEmails.length,
-      });
-
-      if (!digest?._id) {
-        throw new Error("Failed to create digest record");
-      }
-      createdDigestId = digest._id;
-
-      const digestHtml = buildDigestHtml(
-        digestEmails,
-        new Date(sentAt),
-        digest._id,
-        freq,
-        digestLinks,
-        followedLinks,
-      );
+      const id = new ObjectId();
+      const digestId = id.toHexString();
+      const emailIds = userEmails.map(email => email._id);
+      const htmlBody = buildDigestHtml(digestEmails, new Date(sentAt), digestId, freq, digestLinks, followedLinks);
 
       let safeTimeZone: string | undefined;
       if (user.timezone) {
@@ -197,45 +222,16 @@ async function deliverDueEmailsInner(): Promise<{
         }
       }
 
-      const postmarkRes = await fetch("https://api.postmarkapp.com/email", {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-          "X-Postmark-Server-Token": postmarkToken,
-        },
-        signal: AbortSignal.timeout(15_000),
-        body: JSON.stringify({
-          From: "Hold My Mail <digest@holdmymail.app>",
-          To: to,
-          Subject: subject,
-          HtmlBody: buildDigestSummaryHtml({
-            date: new Date(sentAt),
-            timeZone: safeTimeZone,
-            frequency: freq,
-            digestId: digest._id,
-            emailCount: digestEmails.length,
-            savedLinkCount: digestLinks.length,
-            followedLinkCount: followedLinks.length,
-            username: user.username,
-          }),
-          MessageStream: "outbound",
-        }),
+      const summaryHtml = buildDigestSummaryHtml({
+        date: new Date(sentAt), timeZone: safeTimeZone, frequency: freq, digestId,
+        emailCount: digestEmails.length, savedLinkCount: digestLinks.length,
+        followedLinkCount: followedLinks.length, username: user.username,
       });
-
-      if (!postmarkRes.ok) {
-        const body = await postmarkRes.text();
-        throw new Error(`Postmark send failed (${postmarkRes.status}): ${body}`);
-      }
-
-      await digests.updateHtmlBody(digest._id, digestHtml);
-      createdDigestId = null;
-      await emails.markEmailsDelivered(userEmails.map((e) => e._id));
+      const archive = { _id: id, userId, emailIds, subject, htmlBody, summaryHtml, sentAt, emailCount: emailIds.length };
+      await digests.prepare(id, archive);
+      await sendPreparedDigest(archive, to, postmarkToken);
       totalDelivered += userEmails.length;
     } catch (err) {
-      if (createdDigestId) {
-        await digests.remove(createdDigestId).catch(() => {});
-      }
       console.error(`[digest] Failed to deliver digest for user ${userId}:`, err);
     }
   }

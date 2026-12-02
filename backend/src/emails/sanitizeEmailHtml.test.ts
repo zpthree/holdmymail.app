@@ -140,3 +140,18 @@ describe("hono compress middleware compatibility", () => {
     expect(bigRes.headers.get("content-encoding")).toBe("gzip");
   });
 });
+
+it("preserves fragment siblings and embedded raster images", () => {
+  const fragment = '<div title="<html>">First</div><p>Second</p><img src="data:image/png;base64,aGVsbG8=">';
+  const result = sanitizeEmailHtml(fragment);
+  expect(result).toContain("First");
+  expect(result).toContain("Second");
+  expect(result).toContain("data:image/png;base64,aGVsbG8=");
+});
+
+it("cleans protocol-relative tracking resources and compact CSS imports", () => {
+  const result = sanitizeEmailHtml('<style>@import"theme.css";</style><img src="//cdn.example.org/photo.png?utm_source=mail" srcset="//tracking.example.org/open 1x">');
+  expect(result).toContain('src="https://cdn.example.org/photo.png"');
+  expect(result).not.toContain("theme.css");
+  expect(result).not.toContain("tracking.example.org");
+});

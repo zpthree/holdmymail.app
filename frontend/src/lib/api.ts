@@ -39,7 +39,8 @@ export async function api<T>(
 
   const publicBaseUrl =
     PUBLIC_API_URL || (import.meta.env.DEV ? DEFAULT_DEV_API_URL : "");
-  const baseUrl =
+  const sessionUser = token?.startsWith("session:") ? token.slice("session:".length) : null;
+  const baseUrl = sessionUser ? "/api" :
     browser || (options.fetch && publicBaseUrl)
       ? publicBaseUrl
       : INTERNAL_API_URL || publicBaseUrl;
@@ -54,12 +55,15 @@ export async function api<T>(
     "Content-Type": "application/json",
   };
 
-  if (token) {
+  if (sessionUser) {
+    headers["X-Session-User"] = sessionUser;
+  } else if (token) {
     headers["Authorization"] = `Bearer ${token}`;
   }
 
   const res = await fetchFn(`${baseUrl}${endpoint}`, {
     method,
+    credentials: sessionUser ? "same-origin" : "omit",
     cache: options.cache,
     headers,
     body: body ? JSON.stringify(body) : undefined,
@@ -73,15 +77,6 @@ export async function api<T>(
   let data: unknown = null;
   if (contentType.includes("application/json")) {
     data = await res.json().catch(() => null);
-  } else {
-    const text = await res.text().catch(() => "");
-    if (text) {
-      try {
-        data = JSON.parse(text);
-      } catch {
-        data = { error: text };
-      }
-    }
   }
 
   if (!res.ok) {
@@ -148,14 +143,16 @@ export interface BillingPlansResponse {
 
 // Auth API
 export const authApi = {
-  register: (email: string, password: string, username: string, interval?: BillingInterval) =>
+  register: (email: string, password: string, username: string, interval?: BillingInterval, fetch?: typeof globalThis.fetch) =>
     api<{ id: string; email: string; username: string; checkoutUrl?: string; checkoutUnavailable?: boolean }>("/auth/register", {
+      fetch,
       method: "POST",
       body: { email, password, username, interval },
     }),
 
-  login: (email: string, password: string) =>
+  login: (email: string, password: string, fetch?: typeof globalThis.fetch) =>
     api<{ token: string; userId: string }>("/auth/login", {
+      fetch,
       method: "POST",
       body: { email, password },
     }),
@@ -166,7 +163,7 @@ export const authApi = {
       token,
     }),
 
-  getUser: (id: string, token: string) =>
+  getUser: (id: string, token: string, fetch?: typeof globalThis.fetch) =>
     api<{
       id: string;
       email: string;
@@ -182,7 +179,7 @@ export const authApi = {
       createdAt: number;
       isAdmin: boolean;
       subscription: SubscriptionInfo;
-    }>(`/auth/${id}`, { token }),
+    }>(`/auth/${encodeURIComponent(id)}`, { token, fetch }),
 
   updateUser: (
     id: string,
@@ -201,21 +198,14 @@ export const authApi = {
     },
     token: string,
   ) =>
-    api<{ id: string; email: string }>(`/auth/${id}`, {
+    api<{ id: string; email: string }>(`/auth/${encodeURIComponent(id)}`, {
       method: "PUT",
       body: data,
       token,
     }),
 
   deleteUser: (id: string, token: string) =>
-    api<{ message: string }>(`/auth/${id}`, { method: "DELETE", token }),
-
-  /** Mint a new independent token using an existing valid token */
-  mintToken: (token: string) =>
-    api<{ token: string; userId: string }>("/auth/token", {
-      method: "POST",
-      token,
-    }),
+    api<{ message: string }>(`/auth/${encodeURIComponent(id)}`, { method: "DELETE", token }),
 
   verifyEmail: (token: string) =>
     api<{ message: string }>("/auth/verify-email", {
@@ -223,14 +213,16 @@ export const authApi = {
       body: { token },
     }),
 
-  resendVerification: (email: string) =>
+  resendVerification: (email: string, fetch?: typeof globalThis.fetch) =>
     api<{ message: string }>("/auth/resend-verification", {
+      fetch,
       method: "POST",
       body: { email },
     }),
 
-  forgotPassword: (email: string) =>
+  forgotPassword: (email: string, fetch?: typeof globalThis.fetch) =>
     api<{ message: string }>("/auth/forgot-password", {
+      fetch,
       method: "POST",
       body: { email },
     }),
@@ -314,19 +306,19 @@ export const emailApi = {
     api<{ count: number }>("/email/unread-count", { token }),
 
   get: (id: string, token: string, fetch?: typeof globalThis.fetch) =>
-    api<Email>(`/email/${id}`, { token, fetch }),
+    api<Email>(`/email/${encodeURIComponent(id)}`, { token, fetch }),
 
   delete: (id: string, token: string) =>
-    api<{ message: string }>(`/email/${id}`, { method: "DELETE", token }),
+    api<{ message: string }>(`/email/${encodeURIComponent(id)}`, { method: "DELETE", token }),
 
   markRead: (id: string, token: string) =>
-    api<{ _id: string; read: true }>(`/email/${id}/read`, {
+    api<{ _id: string; read: true }>(`/email/${encodeURIComponent(id)}/read`, {
       method: "PATCH",
       token,
     }),
 
   markUnread: (id: string, token: string) =>
-    api<{ _id: string; read: false }>(`/email/${id}/unread`, { method: "PATCH", token }),
+    api<{ _id: string; read: false }>(`/email/${encodeURIComponent(id)}/unread`, { method: "PATCH", token }),
 
   schedule: (emailIds: string[], scheduledFor: string, token: string) =>
     api<{ scheduled: number }>("/email/schedule", {
@@ -354,13 +346,13 @@ export interface EmailSummary {
 
 // Sender API
 export const senderApi = {
-  list: (token: string) => api<Sender[]>("/sender", { token }),
+  list: (token: string, fetch?: typeof globalThis.fetch) => api<Sender[]>("/sender", { token, fetch }),
 
   get: (id: string, token: string, fetch?: typeof globalThis.fetch) =>
-    api<Sender>(`/sender/${id}`, { token, fetch }),
+    api<Sender>(`/sender/${encodeURIComponent(id)}`, { token, fetch }),
 
   listEmails: (id: string, token: string, fetch?: typeof globalThis.fetch) =>
-    api<EmailSummary[]>(`/sender/${id}/emails`, { token, fetch }),
+    api<EmailSummary[]>(`/sender/${encodeURIComponent(id)}/emails`, { token, fetch }),
 
   create: (
     data: { email: string; name: string; tags?: string[] },
@@ -379,10 +371,10 @@ export const senderApi = {
       digestTime?: string;
     },
     token: string,
-  ) => api<Sender>(`/sender/${id}`, { method: "PUT", body: data, token }),
+  ) => api<Sender>(`/sender/${encodeURIComponent(id)}`, { method: "PUT", body: data, token }),
 
   delete: (id: string, token: string) =>
-    api<{ message: string }>(`/sender/${id}`, { method: "DELETE", token }),
+    api<{ message: string }>(`/sender/${encodeURIComponent(id)}`, { method: "DELETE", token }),
 };
 
 // Link types
@@ -431,23 +423,24 @@ function linkListQuery(limit: number, cursor?: string, tags: string[] = []) {
 
 // Link API
 export const linkApi = {
-  list: (token: string) => api<Link[]>("/link", { token }),
+  list: (token: string, fetch?: typeof globalThis.fetch) => api<Link[]>("/link", { token, fetch }),
 
   listPaginated: (
     token: string,
     limit = 25,
     cursor?: string,
     tags: string[] = [],
+    fetch?: typeof globalThis.fetch,
   ) =>
     api<PaginatedResponse<Link>>(
       `/link?${linkListQuery(limit, cursor, tags)}`,
-      { token, cache: "no-store" },
+      { token, fetch, cache: "no-store" },
     ),
 
   /** Tags used across the user's links */
-  listTags: (token: string) => api<LinkTag[]>("/link/tags", { token }),
+  listTags: (token: string, fetch?: typeof globalThis.fetch) => api<LinkTag[]>("/link/tags", { token, fetch }),
 
-  get: (id: string, token: string) => api<Link>(`/link/${id}`, { token }),
+  get: (id: string, token: string, fetch?: typeof globalThis.fetch) => api<Link>(`/link/${encodeURIComponent(id)}`, { token, fetch }),
 
   create: (
     data: {
@@ -469,7 +462,7 @@ export const linkApi = {
       hidden?: boolean;
     },
     token: string,
-  ) => api<Link>(`/link/${id}`, { method: "PUT", body: data, token }),
+  ) => api<Link>(`/link/${encodeURIComponent(id)}`, { method: "PUT", body: data, token }),
 
   bulkSetHidden: (ids: string[], hidden: boolean, token: string) =>
     api<{ updated: number }>("/link/bulk/visibility", {
@@ -479,7 +472,7 @@ export const linkApi = {
     }),
 
   delete: (id: string, token: string) =>
-    api<{ message: string }>(`/link/${id}`, { method: "DELETE", token }),
+    api<{ message: string }>(`/link/${encodeURIComponent(id)}`, { method: "DELETE", token }),
 
   bulkDelete: (ids: string[], token: string) =>
     api<{ deleted: number }>("/link/bulk", {
@@ -489,7 +482,7 @@ export const linkApi = {
     }),
 
   listComments: (id: string, token: string, fetch?: typeof globalThis.fetch) =>
-    api<{ comments: LinkComment[] }>(`/link/${id}/comments`, {
+    api<{ comments: LinkComment[] }>(`/link/${encodeURIComponent(id)}/comments`, {
       token,
       fetch,
       cache: "no-store",
@@ -500,14 +493,14 @@ export const linkApi = {
     data: { body: string; parentId?: string },
     token: string,
   ) =>
-    api<LinkComment>(`/link/${id}/comments`, {
+    api<LinkComment>(`/link/${encodeURIComponent(id)}/comments`, {
       method: "POST",
       body: data,
       token,
     }),
 
   deleteComment: (id: string, commentId: string, token: string) =>
-    api<{ deletedIds: string[] }>(`/link/${id}/comments/${commentId}`, {
+    api<{ deletedIds: string[] }>(`/link/${encodeURIComponent(id)}/comments/${encodeURIComponent(commentId)}`, {
       method: "DELETE",
       token,
     }),
@@ -529,10 +522,10 @@ function followQuery(tags: string[] = []): string {
 
 // Public (shared) links feed API — no auth required
 export const publicApi = {
-  followStatus: (username: string, token: string, tags: string[] = []) =>
+  followStatus: (username: string, token: string, tags: string[] = [], fetch?: typeof globalThis.fetch) =>
     api<FollowStatus>(
       `/public/${encodeURIComponent(username)}/follow${followQuery(tags)}`,
-      { token },
+      { token, fetch },
     ),
   setFollowing: (
     username: string,
@@ -547,9 +540,9 @@ export const publicApi = {
         token,
       },
     ),
-  getFeed: (username: string) =>
+  getFeed: (username: string, fetch?: typeof globalThis.fetch) =>
     api<{ username: string; tags: LinkTag[] }>(
-      `/public/${encodeURIComponent(username)}`,
+      `/public/${encodeURIComponent(username)}`, { fetch },
     ),
 
   listLinks: (
@@ -557,9 +550,10 @@ export const publicApi = {
     limit = 25,
     cursor?: string,
     tags: string[] = [],
+    fetch?: typeof globalThis.fetch,
   ) =>
     api<PaginatedResponse<PublicLink>>(
-      `/public/${encodeURIComponent(username)}/links?${linkListQuery(limit, cursor, tags)}`,
+      `/public/${encodeURIComponent(username)}/links?${linkListQuery(limit, cursor, tags)}`, { fetch },
     ),
 
   listComments: (
@@ -606,10 +600,10 @@ export const tagApi = {
     id: string,
     data: Partial<Pick<Tag, "name" | "color">>,
     token: string,
-  ) => api<Tag>(`/tag/${id}`, { method: "PUT", body: data, token }),
+  ) => api<Tag>(`/tag/${encodeURIComponent(id)}`, { method: "PUT", body: data, token }),
 
   delete: (id: string, token: string) =>
-    api<{ message: string }>(`/tag/${id}`, { method: "DELETE", token }),
+    api<{ message: string }>(`/tag/${encodeURIComponent(id)}`, { method: "DELETE", token }),
 };
 
 // Digest types
@@ -649,7 +643,7 @@ export const digestApi = {
     ),
 
   get: (id: string, token: string, fetch?: typeof globalThis.fetch) =>
-    api<DigestDetail>(`/digest/${id}?view=grouped-items`, { token, fetch }),
+    api<DigestDetail>(`/digest/${encodeURIComponent(id)}?view=grouped-items`, { token, fetch }),
 };
 
 export interface ReplaySummary {
@@ -707,7 +701,7 @@ export const billingApi = {
 };
 
 export const adminApi = {
-  listUsers: (token: string) => api<AdminUser[]>("/auth/users", { token }),
+  listUsers: (token: string, fetch?: typeof globalThis.fetch) => api<AdminUser[]>("/auth/users", { token, fetch }),
 
   replayInbound: (
     token: string,

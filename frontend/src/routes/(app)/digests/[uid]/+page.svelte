@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { safeHttpUrl } from "$lib/safeUrl";
   import { auth } from "$lib/stores/auth";
   import { pushState, replaceState, goto } from "$app/navigation";
   import { page } from "$app/state";
@@ -166,11 +167,11 @@
             <ul>
               {#each links as link}
                 <li>
-                  <a href={link.url} target="_blank" rel="noopener noreferrer">
-                    {#if link.ogImage}
+                  <a href={safeHttpUrl(link.url) ?? undefined} target="_blank" rel="noopener noreferrer">
+                    {#if safeHttpUrl(link.ogImage)}
                       <img
                         class="link-preview"
-                        src={link.ogImage}
+                        src={safeHttpUrl(link.ogImage) ?? undefined}
                         alt=""
                         loading="lazy"
                         decoding="async"

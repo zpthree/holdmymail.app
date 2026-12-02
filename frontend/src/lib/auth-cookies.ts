@@ -1,6 +1,6 @@
 import { browser } from "$app/environment";
 
-export const AUTH_TOKEN_COOKIE = "hmm_token";
+export const AUTH_TOKEN_COOKIE = "hmm_session";
 export const AUTH_USER_ID_COOKIE = "hmm_user_id";
 export const AUTH_EMAIL_COOKIE = "hmm_email";
 export const AUTH_USERNAME_COOKIE = "hmm_username";
@@ -13,23 +13,6 @@ function shouldUseSecureCookie(): boolean {
 
 function encodeCookieValue(value: string): string {
   return encodeURIComponent(value);
-}
-
-export function readCookie(name: string): string | null {
-  if (!browser) return null;
-
-  const token = `${name}=`;
-  const found = document.cookie
-    .split(";")
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(token));
-
-  if (!found) return null;
-  try {
-    return decodeURIComponent(found.slice(token.length));
-  } catch {
-    return null;
-  }
 }
 
 export function writeCookie(

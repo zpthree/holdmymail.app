@@ -23,6 +23,7 @@
     void data.emails;
     void data.selectedTags;
     loadMoreVersion++;
+    loadingMore = false;
     extraEmails = [];
     selected = new Set();
   });

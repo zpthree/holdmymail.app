@@ -52,9 +52,12 @@
   let extraLinks = $state<PublicLink[]>([]);
   let cursor = $state<string | null>(null);
   let hasMore = $state(false);
+  let loadMoreVersion = 0;
   let loadingMore = $state(false);
 
   $effect(() => {
+    loadMoreVersion++;
+    loadingMore = false;
     cursor = data.cursor;
     hasMore = data.hasMore;
     extraLinks = [];
@@ -79,6 +82,7 @@
 
   async function loadMore() {
     if (!cursor || loadingMore) return;
+    const version = loadMoreVersion;
     loadingMore = true;
     try {
       const result = await publicApi.listLinks(
@@ -87,13 +91,14 @@
         cursor,
         data.selectedTags,
       );
+      if (version !== loadMoreVersion) return;
       extraLinks = [...extraLinks, ...result.items];
       cursor = result.hasMore ? result.cursor : null;
       hasMore = result.hasMore;
     } catch (err) {
       console.error("Failed to load more:", err);
     } finally {
-      loadingMore = false;
+      if (version === loadMoreVersion) loadingMore = false;
     }
   }
 </script>

@@ -43,17 +43,19 @@
   <div class="actions">
     <a class="btn btn-black" href={data.url} target="_blank" rel="noopener noreferrer">Open {data.host}</a>
   </div>
-  <LinkComments
-    comments={data.comments}
-    currentUsername={data.user?.username ?? null}
-    isLinkOwner={Boolean(data.user && data.user.username === data.username)}
-    canComment={Boolean(data.token && data.user)}
-    loginHref={`/auth/login?next=${encodeURIComponent(data.path)}`}
-    onCreate={(body, parentId) =>
-      publicApi.createComment(data.username, data.linkId, { body, parentId }, data.token!)}
-    onDelete={async (commentId) =>
-      (await publicApi.deleteComment(data.username, data.linkId, commentId, data.token!)).deletedIds}
-  />
+  {#key data.linkId}
+    <LinkComments
+      comments={data.comments}
+      currentUsername={data.user?.username ?? null}
+      isLinkOwner={Boolean(data.user && data.user.username === data.username)}
+      canComment={Boolean(data.token && data.user)}
+      loginHref={`/auth/login?next=${encodeURIComponent(data.path)}`}
+      onCreate={(body, parentId) =>
+        publicApi.createComment(data.username, data.linkId, { body, parentId }, data.token!)}
+      onDelete={async (commentId) =>
+        (await publicApi.deleteComment(data.username, data.linkId, commentId, data.token!)).deletedIds}
+    />
+  {/key}
 </article>
 
 <style>

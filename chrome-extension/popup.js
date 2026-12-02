@@ -135,6 +135,8 @@ function runInTab(func, args = []) {
 
 pinBtn.addEventListener("click", async () => {
   pinBtn.disabled = true;
+  const attempt = crypto.randomUUID();
+  let pickerStarted = false;
   try {
     if (originalUrl !== undefined) {
       await runInTab(() => globalThis.hmlPagePin?.clear());
@@ -145,22 +147,26 @@ pinBtn.addEventListener("click", async () => {
     }
     const url = linkUrl.value.trim();
     if (!isCheckableUrl(url)) throw new Error();
-    await chrome.runtime.sendMessage({
+    const started = await chrome.runtime.sendMessage({
       type: "START_PIN_SESSION",
+      attempt, url,
       tabId: activeTabId,
     });
+    if (!started) throw new Error("Page changed");
     await chrome.scripting.executeScript({target: {tabId: activeTabId}, files: ["page-pin.js"]});
     const [frame] = await runInTab(fields => globalThis.hmlPagePin.start(fields), [{
-      url, title: linkTitle.value, description: linkDescription.value, tags: linkTags.value, hidden: hideFromFeed,
+      attempt, url, title: linkTitle.value, description: linkDescription.value, tags: linkTags.value, hidden: hideFromFeed,
     }]);
     if (!frame?.result) {
       pinHint.textContent = "Use the current page’s URL to add a marking.";
       return;
     }
+    pickerStarted = true;
     window.close();
   } catch {
     pinHint.textContent = "Chrome couldn’t start marking on this page.";
   } finally {
+    if (!pickerStarted) await chrome.runtime.sendMessage({ type: "CANCEL_PIN", tabId: activeTabId, attempt }).catch(() => {});
     pinBtn.disabled = false;
   }
 });

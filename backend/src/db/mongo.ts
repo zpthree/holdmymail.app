@@ -25,6 +25,16 @@ export async function connectMongo(): Promise<Db> {
   return db;
 }
 
+export async function closeMongo() {
+  await client?.close();
+  client = null;
+  db = null;
+}
+
+export function isDuplicateKey(err: unknown): boolean {
+  return typeof err === "object" && err !== null && "code" in err && err.code === 11000;
+}
+
 export function getDb(): Db {
   if (!db) {
     throw new Error("MongoDB is not connected. Call connectMongo() first.");
@@ -123,13 +133,18 @@ async function ensureIndexes(database: Db) {
   await database
     .collection("stripeWebhookEvents")
     .createIndex({ eventId: 1 }, { unique: true });
-  await database.collection("tokens").createIndex({ token: 1 }, { unique: true });
-  await database
-    .collection("verificationTokens")
-    .createIndex({ token: 1 }, { unique: true });
-  await database
-    .collection("passwordResetTokens")
-    .createIndex({ token: 1 }, { unique: true });
+  for (const name of ["tokens", "verificationTokens", "passwordResetTokens"]) {
+    const collection = database.collection(name);
+    await collection.createIndexes([
+      { key: { token: 1 }, unique: true },
+      { key: { userId: 1 } },
+      { key: { expireDate: 1 }, expireAfterSeconds: 0 },
+    ]);
+    await collection.updateMany(
+      { expireDate: { $exists: false }, expiresAt: { $type: "number" } },
+      [{ $set: { expireDate: { $toDate: "$expiresAt" } } }],
+    );
+  }
   await database.collection("tags").createIndexes([
     { key: { userId: 1 } },
     { key: { userId: 1, name: 1 }, unique: true },
@@ -137,6 +152,8 @@ async function ensureIndexes(database: Db) {
   await database.collection("senders").createIndexes([
     { key: { userId: 1 } },
     { key: { userId: 1, email: 1 } },
+    // Legacy senders can share an address and have distinct user-managed settings.
+    { key: { email: 1, userId: 1 }, unique: true, partialFilterExpression: { inboundManaged: true } },
     { key: { userId: 1, tagIds: 1 } },
   ]);
   await database.collection("emails").createIndexes([
@@ -147,8 +164,16 @@ async function ensureIndexes(database: Db) {
     { key: { userId: 1, senderId: 1 } },
     { key: { userId: 1, fromEmail: 1 } },
     { key: { delivered: 1, scheduledFor: 1 } },
-    { key: { userId: 1, messageId: 1 }, unique: true, sparse: true },
+    // Reversed key order lets the replacement build alongside the legacy indexes.
+    { key: { messageId: 1, userId: 1 }, unique: true, partialFilterExpression: { messageId: { $type: "string" } } },
   ]);
+  for (const name of ["messageId_1", "userId_1_messageId_1"]) {
+    try {
+      await database.collection("emails").dropIndex(name);
+    } catch (err) {
+      if (!(err && typeof err === "object" && "code" in err && err.code === 27)) throw err;
+    }
+  }
   await database.collection("digests").createIndexes([
     { key: { userId: 1 } },
     { key: { userId: 1, _id: -1 } },

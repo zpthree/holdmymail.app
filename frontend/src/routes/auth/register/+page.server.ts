@@ -26,7 +26,7 @@ export const load: PageServerLoad = async ({ fetch, url, cookies }) => {
 };
 
 export const actions: Actions = {
-  register: async ({ request, cookies }) => {
+  register: async ({ request, cookies, fetch }) => {
     const formData = await request.formData();
     const email = String(formData.get("email") || "").trim();
     const username = String(formData.get("username") || "").trim();
@@ -51,6 +51,7 @@ export const actions: Actions = {
         password,
         username,
         interval ?? undefined,
+        fetch,
       );
       checkoutUrl = account.checkoutUrl;
       if (!checkoutUrl) {
@@ -77,7 +78,7 @@ export const actions: Actions = {
     cookies.set("signup_checkout", checkoutUrl, options);
     redirect(303, checkoutUrl);
   },
-  resendVerification: async ({ request }) => {
+  resendVerification: async ({ request, fetch }) => {
     const formData = await request.formData();
     const email = String(formData.get("email") || "").trim();
 
@@ -88,7 +89,7 @@ export const actions: Actions = {
     }
 
     try {
-      await authApi.resendVerification(email);
+      await authApi.resendVerification(email, fetch);
       return {
         registered: true,
         resent: true,

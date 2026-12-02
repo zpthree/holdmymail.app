@@ -19,9 +19,8 @@ function isSubscriptionExemptRoute(pathname: string): boolean {
   );
 }
 
-export const load: LayoutServerLoad = async ({ cookies, url, parent }) => {
-  const { token: parentToken, user } = await parent();
-  const token = parentToken ?? cookies.get("hmm_token");
+export const load: LayoutServerLoad = async ({ url, parent }) => {
+  const { token, user } = await parent();
 
   const isPublicFeed = url.pathname.startsWith("/feed/");
 

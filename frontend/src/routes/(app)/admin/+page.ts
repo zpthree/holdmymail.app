@@ -2,7 +2,7 @@ import { redirect } from "@sveltejs/kit";
 import { adminApi, type AdminUser } from "$lib/api";
 import type { PageLoad } from "./$types";
 
-export const load: PageLoad = async ({ parent }) => {
+export const load: PageLoad = async ({ parent, fetch }) => {
   const { token, user } = await parent();
   if (!token || !user) {
     throw redirect(302, "/auth/login");
@@ -13,7 +13,7 @@ export const load: PageLoad = async ({ parent }) => {
 
   try {
     return {
-      users: await adminApi.listUsers(token),
+      users: await adminApi.listUsers(token, fetch),
       usersError: "",
     };
   } catch (error) {

@@ -19,15 +19,13 @@ function isAuthorizedInboundRequest(c: Context): boolean {
   const expectedPass = process.env.POSTMARK_INBOUND_PASS?.trim();
   const expectedSecret = process.env.POSTMARK_INBOUND_SECRET?.trim();
 
-  // If no inbound webhook credentials are configured, allow with a warning so
-  // existing deployments do not break before configuring Postmark Basic Auth.
   if (!expectedUser && !expectedPass && !expectedSecret) {
-    return true;
+    return process.env.NODE_ENV !== "production";
   }
 
   if (expectedSecret) {
     const provided =
-      c.req.header("X-Postmark-Webhook-Secret") ?? c.req.query("secret") ?? "";
+      c.req.header("X-Postmark-Webhook-Secret") ?? "";
     if (provided && safeCompare(provided, expectedSecret)) {
       return true;
     }

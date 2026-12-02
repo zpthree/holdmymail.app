@@ -226,7 +226,7 @@ export async function syncSubscriptionObject(
   sub: Stripe.Subscription,
   fallbackUserId?: string,
 ): Promise<Serialized<UserDoc> | null> {
-  const user = await resolveUserForSubscription(sub, fallbackUserId);
+  let user = await resolveUserForSubscription(sub, fallbackUserId);
   if (!user) {
     console.warn(
       `[billing] Could not resolve user for Stripe subscription ${sub.id}`,
@@ -234,6 +234,20 @@ export async function syncSubscriptionObject(
     return null;
   }
 
+  // Read Stripe after observing the database revision. A concurrent commit forces
+  // a fresh Stripe read, so a delayed response cannot overwrite newer state.
+  const stripe = getStripe();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const latest = await stripe.subscriptions.retrieve(sub.id);
+    const updated = await applySubscriptionSnapshot(latest, user);
+    if (updated) return updated;
+    user = await users.getById(user._id);
+    if (!user) return null;
+  }
+  throw new Error("Subscription changed during reconciliation. Please retry.");
+}
+
+async function applySubscriptionSnapshot(sub: Stripe.Subscription, user: Serialized<UserDoc>) {
   const customerId = getStringId(sub.customer) || user.stripeCustomerId;
   const priceId = sub.items?.data?.[0]?.price?.id ?? null;
   const interval = extractInterval(sub, priceId);
@@ -251,7 +265,7 @@ export async function syncSubscriptionObject(
   if (
     user.stripeSubscriptionId &&
     user.stripeSubscriptionId !== sub.id &&
-    (status === "canceled" || status === "incomplete_expired") &&
+    (status !== "active" && status !== "trialing") &&
     (user.subscriptionStatus === "active" ||
       user.subscriptionStatus === "trialing")
   ) {
@@ -268,7 +282,7 @@ export async function syncSubscriptionObject(
     subscriptionTrialEnd: trialEnd,
     subscriptionCancelAtPeriodEnd: Boolean(sub.cancel_at_period_end),
     hasHadTrial,
-  });
+  }, user.subscriptionRevision ?? 0);
 }
 
 const STATUS_PRIORITY: Record<string, number> = {
@@ -484,8 +498,8 @@ export async function handleStripeWebhook(
     webhookSecret,
   );
 
-  const isNew = await users.recordStripeWebhookEvent(event.id, event.type);
-  if (!isNew) {
+  const leaseId = crypto.randomUUID();
+  if (!await users.claimStripeEvent(event.id, event.type, leaseId)) {
     return { received: true, duplicate: true, type: event.type };
   }
 
@@ -515,10 +529,7 @@ export async function handleStripeWebhook(
       case "customer.subscription.updated":
       case "customer.subscription.deleted": {
         const eventSub = event.data.object as Stripe.Subscription;
-        const latestSub = await stripe.subscriptions
-          .retrieve(eventSub.id)
-          .catch(() => eventSub);
-        await syncSubscriptionObject(latestSub);
+        await syncSubscriptionObject(eventSub);
         break;
       }
 
@@ -536,9 +547,9 @@ export async function handleStripeWebhook(
       default:
         break;
     }
+    await users.completeStripeEvent(event.id, leaseId);
   } catch (err) {
-    // Allow Stripe retries to reprocess if a transient error occurred
-    await users.deleteStripeWebhookEvent(event.id).catch(() => {});
+    await users.releaseStripeEvent(event.id, leaseId).catch(() => {});
     throw err;
   }
 
