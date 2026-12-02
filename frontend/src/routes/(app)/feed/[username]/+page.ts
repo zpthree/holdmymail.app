@@ -23,6 +23,8 @@ export const load: PageLoad = async ({ params, url, parent, fetch }) => {
       followingAll: status?.followingAll ?? false,
       followedViews: status?.followedViews ?? [],
       username: feed.username,
+      firstName: feed.firstName || feed.username,
+      avatarUrl: feed.avatarUrl ?? null,
       tags: feed.tags,
       selectedTags,
       links: result.items,

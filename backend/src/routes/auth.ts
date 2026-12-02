@@ -35,6 +35,18 @@ function validEmail(value: unknown): value is string {
 
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_LENGTH = 128;
+const MAX_NAME_LENGTH = 100;
+
+function parseName(value: unknown): { ok: true; value: string } | { ok: false; error: string } {
+  if (typeof value !== "string") {
+    return { ok: false, error: "Name must be a string" };
+  }
+  const normalized = value.trim().replace(/\s+/g, " ");
+  if (normalized.length > MAX_NAME_LENGTH) {
+    return { ok: false, error: `Name must be at most ${MAX_NAME_LENGTH} characters` };
+  }
+  return { ok: true, value: normalized };
+}
 const VALID_DIGEST_FREQUENCIES = new Set([
   "none",
   "realtime",
@@ -137,7 +149,7 @@ authRoutes.post("/register", async (c) => {
   if (!body || typeof body !== "object") {
     return c.json({ error: "Invalid request body" }, 400);
   }
-  const { email, password, username, interval } = body as Record<string, unknown>;
+  const { email, password, username, name, interval } = body as Record<string, unknown>;
 
   if (
     typeof email !== "string" ||
@@ -148,6 +160,13 @@ authRoutes.post("/register", async (c) => {
     !username.trim()
   ) {
     return c.json({ error: "Email, password, and username required" }, 400);
+  }
+
+  let normalizedName: string | undefined;
+  if (name !== undefined && name !== null && name !== "") {
+    const parsedName = parseName(name);
+    if (!parsedName.ok) return c.json({ error: parsedName.error }, 400);
+    normalizedName = parsedName.value || undefined;
   }
 
   if (password.length < MIN_PASSWORD_LENGTH) {
@@ -187,6 +206,7 @@ authRoutes.post("/register", async (c) => {
       email,
       passwordHash,
       username,
+      name: normalizedName,
     });
 
     // Create verification token and send email
@@ -537,6 +557,7 @@ authRoutes.get("/users", authMiddleware, async (c) => {
       id: user._id,
       email: user.email,
       username: user.username,
+      name: user.name || "",
       deliveryEmail: user.deliveryEmail || "",
       emailVerified: Boolean(user.emailVerified),
       digestFrequency: user.digestFrequency || "none",
@@ -566,6 +587,7 @@ authRoutes.get("/:id", authMiddleware, async (c) => {
     id: user._id,
     email: user.email,
     username: user.username,
+    name: user.name || "",
     deliveryEmail: user.deliveryEmail || "",
     digestFrequency: user.digestFrequency || "none",
     digestDay: user.digestDay || "monday",
@@ -650,6 +672,14 @@ authRoutes.put("/:id", authMiddleware, async (c) => {
     }
     updates.passwordHash = await Bun.password.hash(body.password);
     passwordChanged = true;
+  }
+
+  if (body.name !== undefined) {
+    const parsedName = parseName(body.name);
+    if (!parsedName.ok) {
+      return c.json({ error: parsedName.error }, 400);
+    }
+    updates.name = parsedName.value;
   }
 
   if (body.theme !== undefined) {
@@ -764,7 +794,7 @@ authRoutes.put("/:id", authMiddleware, async (c) => {
     }
   }
 
-  return c.json({ id: user._id, email: user.email });
+  return c.json({ id: user._id, email: user.email, name: user.name || "" });
 });
 
 // DELETE /auth/:id

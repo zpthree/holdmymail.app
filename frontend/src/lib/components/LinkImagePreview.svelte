@@ -136,6 +136,7 @@
   .close-btn {
     display: grid;
     place-items: center;
+    border-radius: var(--br-circle);
     padding: 0;
     width: 2.25rem;
     height: 2.25rem;

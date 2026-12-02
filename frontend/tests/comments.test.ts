@@ -8,6 +8,7 @@ function makeComment(
   return {
     linkId: "link-1",
     username: "alice",
+    firstName: "Alice",
     body: "hello",
     _creationTime: 1_700_000_000_000,
     isLinkOwner: false,

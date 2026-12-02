@@ -11,6 +11,7 @@ const app = new Hono()
 const user = {
   _id: new ObjectId(),
   username: "share-test",
+  name: "Zach Patrick",
   email: "share-test@example.test",
   linksPublic: true,
   subscriptionStatus: "active",
@@ -51,7 +52,10 @@ function mockCollections({
   spyOn(mongo, "col").mockImplementation(((name: string) => {
     const collections = {
       users: { findOne: () => ({ ...user, linksPublic }) },
-      links: { findOne: findLink },
+      links: {
+        findOne: findLink,
+        distinct: async () => [],
+      },
       tokens: {
         findOne: ({ token }: { token: string }) => ({
           _id: new ObjectId(),
@@ -71,12 +75,26 @@ function mockCollections({
 
 afterEach(() => mock.restore());
 
-test("a logged-out visitor receives the screenshot for a public link", async () => {
+test("a logged-out visitor receives the screenshot, firstName, and avatarUrl for a public link and feed", async () => {
   mockCollections();
+  const feedResponse = await app.request(`/public/${user.username}`);
+  expect(feedResponse.status).toBe(200);
+  const feedBody = await feedResponse.json();
+  expect(feedBody.firstName).toBe("Zach");
+  expect(feedBody.avatarUrl).toMatch(
+    /^https:\/\/www\.gravatar\.com\/avatar\/[a-f0-9]{64}\?d=404&s=160$/,
+  );
+  expect(feedBody.email).toBeUndefined();
+
   const response = await app.request(publicPath);
   expect(response.status).toBe(200);
   expect(response.headers.get("Cache-Control")).toBe("no-store");
-  expect((await response.json()).link.screenshot).toBe(screenshot);
+  const body = await response.json();
+  expect(body.firstName).toBe("Zach");
+  expect(body.avatarUrl).toMatch(
+    /^https:\/\/www\.gravatar\.com\/avatar\/[a-f0-9]{64}\?d=404&s=80$/,
+  );
+  expect(body.link.screenshot).toBe(screenshot);
 });
 
 test.each([

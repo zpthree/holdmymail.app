@@ -48,6 +48,7 @@ export const load: LayoutServerLoad = async ({ cookies, fetch, url }) => {
         id: user.id,
         email: user.email,
         username: user.username,
+        name: user.name || "",
         timezone:
           user.timezone || cookies.get(AUTH_TIMEZONE_COOKIE) || "UTC",
         theme: user.theme,

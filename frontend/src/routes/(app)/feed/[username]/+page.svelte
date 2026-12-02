@@ -71,13 +71,19 @@
   });
 
   let feedPath = $derived(`/feed/${data.username}`);
+  let displayName = $derived(data.firstName || data.username);
+  let avatarFailed = $state(false);
+  $effect(() => {
+    void data.avatarUrl;
+    avatarFailed = false;
+  });
   let filtering = $derived(data.selectedTags.length > 0);
   // Current view (feed + active tag filter), used for sharing and canonical URL
   let viewPath = $derived(tagFilterHref(feedPath, data.selectedTags));
   let viewTitle = $derived(
     filtering
-      ? `${data.username}'s links tagged ${data.selectedTags.join(", ")}`
-      : `${data.username}'s links`,
+      ? `${displayName}'s links tagged ${data.selectedTags.join(", ")}`
+      : `${displayName}'s links`,
   );
 
   async function loadMore() {
@@ -108,14 +114,25 @@
   data={{
     meta_title: viewTitle,
     meta_description: filtering
-      ? `Links tagged ${data.selectedTags.join(", ")}, saved and shared by ${data.username}`
-      : `Links saved and shared by ${data.username}`,
+      ? `Links tagged ${data.selectedTags.join(", ")}, saved and shared by ${displayName}`
+      : `Links saved and shared by ${displayName}`,
   }}
 />
 
 <div class="feed">
   <header>
-    <h1>{data.username}'s links</h1>
+    <span class="feed-avatar" aria-hidden="true">
+      {#if data.avatarUrl && !avatarFailed}
+        <img
+          src={data.avatarUrl}
+          alt=""
+          onerror={() => (avatarFailed = true)}
+        />
+      {:else}
+        {displayName.slice(0, 1).toUpperCase()}
+      {/if}
+    </span>
+    <h1>{displayName}’s links</h1>
   </header>
 
   <div class="toolbar">
@@ -204,9 +221,34 @@
   }
 
   header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
     margin-bottom: 1.5rem;
     border-bottom: 1px solid var(--border-hairline);
     padding-bottom: 1rem;
+  }
+
+  .feed-avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--br-circle);
+    background: var(--surface-subtle);
+    width: 2.5rem;
+    height: 2.5rem;
+    overflow: hidden;
+    color: var(--ink-muted);
+    font-weight: 700;
+    font-size: var(--fs-md);
+    line-height: 1;
+  }
+
+  .feed-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
 
   h1 {

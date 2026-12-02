@@ -143,11 +143,25 @@ export interface BillingPlansResponse {
 
 // Auth API
 export const authApi = {
-  register: (email: string, password: string, username: string, interval?: BillingInterval, fetch?: typeof globalThis.fetch) =>
-    api<{ id: string; email: string; username: string; checkoutUrl?: string; checkoutUnavailable?: boolean }>("/auth/register", {
+  register: (
+    email: string,
+    password: string,
+    username: string,
+    interval?: BillingInterval,
+    fetch?: typeof globalThis.fetch,
+    name?: string,
+  ) =>
+    api<{
+      id: string;
+      email: string;
+      username: string;
+      name?: string;
+      checkoutUrl?: string;
+      checkoutUnavailable?: boolean;
+    }>("/auth/register", {
       fetch,
       method: "POST",
-      body: { email, password, username, interval },
+      body: { email, password, username, ...(name ? { name } : {}), interval },
     }),
 
   login: (email: string, password: string, fetch?: typeof globalThis.fetch) =>
@@ -169,6 +183,7 @@ export const authApi = {
       id: string;
       email: string;
       username: string;
+      name: string;
       theme: ThemePreference;
       deliveryEmail: string;
       digestFrequency: string;
@@ -185,6 +200,7 @@ export const authApi = {
   updateUser: (
     id: string,
     data: {
+      name?: string;
       email?: string;
       password?: string;
       currentPassword?: string;
@@ -199,7 +215,7 @@ export const authApi = {
     },
     token: string,
   ) =>
-    api<{ id: string; email: string }>(`/auth/${encodeURIComponent(id)}`, {
+    api<{ id: string; email: string; name: string }>(`/auth/${encodeURIComponent(id)}`, {
       method: "PUT",
       body: data,
       token,
@@ -409,6 +425,8 @@ export interface LinkComment {
   _id: string;
   linkId: string;
   username: string;
+  firstName: string;
+  avatarUrl?: string;
   parentId?: string;
   body: string;
   _creationTime: number;
@@ -542,7 +560,7 @@ export const publicApi = {
       },
     ),
   getFeed: (username: string, fetch?: typeof globalThis.fetch) =>
-    api<{ username: string; tags: LinkTag[] }>(
+    api<{ username: string; firstName: string; avatarUrl?: string; tags: LinkTag[] }>(
       `/public/${encodeURIComponent(username)}`, { fetch },
     ),
 
@@ -660,6 +678,7 @@ export interface AdminUser {
   id: string;
   email: string;
   username: string;
+  name?: string;
   deliveryEmail: string;
   emailVerified: boolean;
   digestFrequency: string;

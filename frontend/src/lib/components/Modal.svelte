@@ -106,6 +106,7 @@
     top: 1.5rem;
     left: 1.5rem;
     z-index: 2;
+    border-radius: var(--br-circle);
     padding: 0;
     width: 2.25rem;
     height: 2.25rem;

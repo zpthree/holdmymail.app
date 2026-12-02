@@ -54,9 +54,11 @@ export async function register(args: {
   email: string;
   passwordHash: string;
   username: string;
-}): Promise<{ id: string; email: string; username: string }> {
+  name?: string;
+}): Promise<{ id: string; email: string; username: string; name?: string }> {
   const normalizedEmail = args.email.trim().toLowerCase();
   const normalizedUsername = args.username.trim().toLowerCase();
+  const normalizedName = args.name?.trim().replace(/\s+/g, " ") || undefined;
 
   if (!(await isEmailAvailable(normalizedEmail))) {
     throw new Error("Email already exists");
@@ -70,6 +72,7 @@ export async function register(args: {
     email: normalizedEmail,
     passwordHash: args.passwordHash,
     username: normalizedUsername,
+    ...(normalizedName ? { name: normalizedName } : {}),
     _creationTime: now(),
   });
 
@@ -77,6 +80,7 @@ export async function register(args: {
     id: result.insertedId.toString(),
     email: normalizedEmail,
     username: normalizedUsername,
+    ...(normalizedName ? { name: normalizedName } : {}),
   };
 }
 
@@ -116,6 +120,15 @@ export async function getById(id: string): Promise<Serialized<UserDoc> | null> {
   const oid = toId(id);
   if (!oid) return null;
   return serialize(await users().findOne({ _id: oid }));
+}
+
+export async function getByIds(ids: string[]): Promise<Serialized<UserDoc>[]> {
+  const oids = [...new Set(ids)]
+    .map(toId)
+    .filter((id): id is NonNullable<typeof id> => Boolean(id));
+  if (oids.length === 0) return [];
+  const results = await users().find({ _id: { $in: oids } }).toArray();
+  return serializeMany(results);
 }
 
 export function normalizeFollowTags(raw?: readonly string[]): string[] {

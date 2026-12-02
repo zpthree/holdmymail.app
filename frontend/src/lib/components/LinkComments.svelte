@@ -40,6 +40,15 @@
   let confirmingDeleteId = $state<string | null>(null);
   let deletingId = $state<string | null>(null);
   let deleteError = $state("");
+  let failedAvatars = $state<Record<string, boolean>>({});
+
+  function markAvatarFailed(url: string) {
+    failedAvatars = { ...failedAvatars, [url]: true };
+  }
+
+  function displayName(comment: LinkComment): string {
+    return comment.firstName || comment.username;
+  }
 
   $effect(() => {
     // Reset transient composer/confirmation state whenever the comment list prop changes
@@ -148,10 +157,24 @@
 </script>
 
 {#snippet commentItem(node: CommentNode, depth: number)}
+  {@const authorLabel = displayName(node)}
   <li class="comment-item" class:nested={depth > 0}>
     <div class="comment-card">
       <div class="comment-meta">
-        <span class="comment-author">{node.username}</span>
+        <span class="comment-avatar" aria-hidden="true">
+          {#if node.avatarUrl && !failedAvatars[node.avatarUrl]}
+            <img
+              src={node.avatarUrl}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              onerror={() => markAvatarFailed(node.avatarUrl!)}
+            />
+          {:else}
+            {authorLabel.slice(0, 1).toUpperCase()}
+          {/if}
+        </span>
+        <span class="comment-author">{authorLabel}</span>
         {#if node.isLinkOwner}
           <span class="owner-badge">Author</span>
         {/if}
@@ -229,8 +252,8 @@
             bind:value={replyBody}
             rows="2"
             maxlength={MAX_COMMENT_LENGTH}
-            placeholder={`Reply to ${node.username}…`}
-            aria-label={`Reply to ${node.username}`}
+            placeholder={`Reply to ${authorLabel}…`}
+            aria-label={`Reply to ${authorLabel}`}
             disabled={submittingReply}
             onkeydown={(e) =>
               handleComposerKeydown(e, () => submitReply(node._id))}
@@ -499,6 +522,28 @@
     align-items: center;
     gap: 0.45rem;
     font-size: var(--fs-sm);
+  }
+
+  .comment-avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--br-circle);
+    background: var(--surface-subtle);
+    width: 1.5rem;
+    height: 1.5rem;
+    overflow: hidden;
+    color: var(--ink-muted);
+    font-weight: 600;
+    font-size: var(--fs-xs);
+    line-height: 1;
+  }
+
+  .comment-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
 
   .comment-author {

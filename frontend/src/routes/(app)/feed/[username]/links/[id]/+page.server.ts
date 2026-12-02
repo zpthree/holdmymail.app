@@ -19,7 +19,18 @@ export const load: PageServerLoad = async ({ params, fetch, setHeaders }) => {
   if (res.status === 404) error(404, "Link not found");
   if (!res.ok) error(502, "Could not load shared link");
 
-  const { username, link }: { username: string; link: PublicLink & { screenshot?: string } } = await res.json();
+  const {
+    username,
+    firstName,
+    avatarUrl,
+    link,
+  }: {
+    username: string;
+    firstName?: string;
+    avatarUrl?: string;
+    link: PublicLink & { screenshot?: string };
+  } = await res.json();
+  const displayName = firstName || username;
   let comments: LinkComment[] = [];
   if (commentsRes?.ok) {
     const parsed = (await commentsRes.json().catch(() => null)) as {
@@ -42,9 +53,12 @@ export const load: PageServerLoad = async ({ params, fetch, setHeaders }) => {
   }
   return {
     linkId: link._id,
-    username, feedPath, path, url: destination.href, host: destination.hostname,
+    username,
+    firstName: displayName,
+    avatarUrl: avatarUrl ?? null,
+    feedPath, path, url: destination.href, host: destination.hostname,
     title: link.title || link.ogTitle || destination.hostname,
-    description: link.description || link.ogDescription || `A link from ${destination.hostname}, shared by ${username}.`,
+    description: link.description || link.ogDescription || `A link from ${destination.hostname}, shared by ${displayName}.`,
     image, screenshot: link.screenshot?.startsWith("data:image/jpeg;base64,") ? link.screenshot : undefined,
     tags: link.tags,
     comments,

@@ -4,6 +4,7 @@
   import { computeYearlySavingsPercent, formatPrice } from "$lib/billing";
   import SEO from "$lib/components/SEO.svelte";
 
+  let name = $state("");
   let email = $state("");
   let username = $state("");
   let loading = $state(false);
@@ -22,6 +23,9 @@
   $effect(() => {
     const queryEmail = page.url.searchParams.get("email");
     const queryUsername = page.url.searchParams.get("username");
+    if (form?.name) {
+      name = form.name;
+    }
     if (form?.email) {
       email = form.email;
     } else if (queryEmail && !email) {
@@ -111,6 +115,18 @@
     {#if form?.error}
       <p class="error">{form.error}</p>
     {/if}
+
+    <label>
+      Name
+      <input
+        type="text"
+        name="name"
+        bind:value={name}
+        placeholder="Jane Doe"
+        autocomplete="name"
+        maxlength="100"
+      />
+    </label>
 
     <label>
       Username

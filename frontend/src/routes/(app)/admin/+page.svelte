@@ -20,7 +20,7 @@
     if (!query) return data.users;
 
     return data.users.filter((user: AdminUser) =>
-      [user.username, user.email, user.deliveryEmail].some((value) =>
+      [user.name, user.username, user.email, user.deliveryEmail].some((value) =>
         value?.toLowerCase().includes(query),
       ),
     );
@@ -128,7 +128,7 @@
                 <td data-label="User">
                   <div class="cell-value">
                     <span class="username">
-                      {user.username}
+                      {user.name ? `${user.name} (@${user.username})` : user.username}
                       {#if user.isAdmin}<span class="badge admin">Admin</span
                         >{/if}
                     </span>

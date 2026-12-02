@@ -3,12 +3,31 @@ import { INTERNAL_API_URL, PUBLIC_API_URL } from "$lib/api";
 import { AUTH_TOKEN_COOKIE, AUTH_USER_ID_COOKIE } from "$lib/auth-cookies";
 import type { RequestHandler } from "./$types";
 
+function matchesOrigin(request: Request, url: URL): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return true;
+  if (origin === url.origin) return true;
+  if (import.meta.env.DEV) {
+    const proto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+    const host =
+      request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+      request.headers.get("host");
+    if (
+      host &&
+      (origin === `${proto || "https"}://${host}` ||
+        origin === `${url.protocol}//${host}`)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 const proxy: RequestHandler = async ({ request, url, cookies, fetch }) => {
   const session = cookies.get(AUTH_TOKEN_COOKIE) ?? cookies.get("hmm_token");
   const userId = cookies.get(AUTH_USER_ID_COOKIE);
   if (!session || !userId || request.headers.get("x-session-user") !== userId) error(401);
-  const origin = request.headers.get("origin");
-  if (origin && origin !== url.origin) error(403);
+  if (!matchesOrigin(request, url)) error(403);
 
   const path = url.pathname.slice("/api".length);
   if (!/^\/[a-zA-Z0-9/_-]+$/.test(path)) error(404);

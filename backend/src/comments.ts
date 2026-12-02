@@ -1,31 +1,69 @@
-import { comments } from "./db";
+import { createHash } from "node:crypto";
+import { comments, users } from "./db";
 import { MAX_COMMENT_LENGTH } from "./db/comments";
 import type { Serialized } from "./db/mongo";
-import type { LinkCommentDoc } from "./db/types";
+import type { LinkCommentDoc, UserDoc } from "./db/types";
 
 export interface PublicComment {
   _id: string;
   linkId: string;
   username: string;
+  firstName: string;
+  avatarUrl?: string;
   parentId?: string;
   body: string;
   _creationTime: number;
   isLinkOwner: boolean;
 }
 
+export function extractFirstName(name?: string | null): string | undefined {
+  if (typeof name !== "string") return undefined;
+  const first = name.trim().split(/\s+/)[0];
+  return first || undefined;
+}
+
+export function gravatarUrlForEmail(
+  email?: string | null,
+  size = 80,
+): string | undefined {
+  if (typeof email !== "string" || !email.trim()) return undefined;
+  const hash = createHash("sha256")
+    .update(email.trim().toLowerCase())
+    .digest("hex");
+  return `https://www.gravatar.com/avatar/${hash}?d=404&s=${size}`;
+}
+
 export function serializeComment(
   comment: Serialized<LinkCommentDoc>,
   linkOwnerUserId: string,
+  author?: Pick<UserDoc, "name" | "email"> | null,
 ): PublicComment {
+  const firstName = extractFirstName(author?.name) ?? comment.username;
+  const avatarUrl = gravatarUrlForEmail(author?.email);
   return {
     _id: comment._id,
     linkId: comment.linkId,
     username: comment.username,
+    firstName,
+    ...(avatarUrl ? { avatarUrl } : {}),
     ...(comment.parentId ? { parentId: comment.parentId } : {}),
     body: comment.body,
     _creationTime: comment._creationTime,
     isLinkOwner: comment.userId === linkOwnerUserId,
   };
+}
+
+export async function serializeComments(
+  items: Serialized<LinkCommentDoc>[],
+  linkOwnerUserId: string,
+): Promise<PublicComment[]> {
+  if (items.length === 0) return [];
+  const authorIds = [...new Set(items.map((item) => item.userId))];
+  const authors = await users.getByIds(authorIds);
+  const authorsById = new Map(authors.map((author) => [author._id, author]));
+  return items.map((comment) =>
+    serializeComment(comment, linkOwnerUserId, authorsById.get(comment.userId)),
+  );
 }
 
 export function parseCommentInput(raw: unknown):

@@ -6,8 +6,11 @@ import { hasActiveSubscription } from "../billing/subscription";
 import { authMiddleware } from "../middleware/auth";
 import { subscriptionMiddleware } from "../middleware/subscription";
 import {
+  extractFirstName,
+  gravatarUrlForEmail,
   parseCommentInput,
   serializeComment,
+  serializeComments,
   validateParentComment,
 } from "../comments";
 
@@ -133,9 +136,12 @@ publicRoutes.get("/:username", async (c) => {
 
   const tagIds = await links.distinctTagIds(user._id, { publicOnly: true });
   const used = await hydrateTags(tagIds);
+  const avatarUrl = gravatarUrlForEmail(user.email, 160);
 
   return c.json({
     username: user.username,
+    firstName: extractFirstName(user.name) ?? user.username,
+    ...(avatarUrl ? { avatarUrl } : {}),
     tags: used.sort((a, b) => a.name.localeCompare(b.name)),
   });
 });
@@ -179,7 +185,13 @@ publicRoutes.get("/:username/links/:id", async (c) => {
   const link = user && await links.getPublicById(user._id, c.req.param("id"));
   if (!link) return c.json({ error: "Link not found" }, 404);
   const { userId, hidden, ...visible } = await hydrateItem(link);
-  return c.json({ username: user.username, link: visible });
+  const avatarUrl = gravatarUrlForEmail(user.email, 80);
+  return c.json({
+    username: user.username,
+    firstName: extractFirstName(user.name) ?? user.username,
+    ...(avatarUrl ? { avatarUrl } : {}),
+    link: visible,
+  });
 });
 
 // GET /public/:username/links/:id/comments - List comments on a public link
@@ -195,7 +207,7 @@ publicRoutes.get("/:username/links/:id/comments", async (c) => {
 
   const items = await comments.listByLink(link._id);
   return c.json({
-    comments: items.map((comment) => serializeComment(comment, owner._id)),
+    comments: await serializeComments(items, owner._id),
   });
 });
 
@@ -228,7 +240,7 @@ publicRoutes.post("/:username/links/:id/comments", authMiddleware, async (c) => 
   });
 
   if (!created) return c.json({ error: "Failed to create comment" }, 500);
-  return c.json(serializeComment(created, owner._id), 201);
+  return c.json(serializeComment(created, owner._id, author), 201);
 });
 
 // DELETE /public/:username/links/:id/comments/:commentId - Delete a comment (author or link owner)

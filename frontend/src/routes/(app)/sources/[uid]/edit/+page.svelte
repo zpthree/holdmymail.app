@@ -3,6 +3,7 @@
   import { auth } from "$lib/stores/auth";
   import { clearEmailCache } from "$lib/stores/emailCache";
   import { senderApi, type Sender } from "$lib/api";
+  import { contrastInk } from "$lib/contrastInk";
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
 
@@ -160,7 +161,12 @@
             class="hidden-visually color-input"
             title="Pick a custom color"
           />
-          <label for="color" class="preview-avatar" style="background: {color}">
+          <label
+            for="color"
+            class="preview-avatar"
+            style:--source-color={color}
+            style:--fallback-ink={contrastInk(color)}
+          >
             {name ? name.charAt(0).toUpperCase() : "?"}
           </label>
           <span class="color-value">{color}</span>
@@ -389,11 +395,17 @@
     cursor: pointer;
     margin: 0;
     border-radius: 50%;
+    --source-ink: var(--fallback-ink);
+    background-color: var(--source-color);
     width: 36px;
     height: 36px;
-    color: #ffffff;
+    color: var(--source-ink);
     font-weight: 700;
     font-size: 0.95rem;
+
+    @supports (color: contrast-color(white)) {
+      --source-ink: contrast-color(var(--source-color));
+    }
   }
 
   .color-value {
