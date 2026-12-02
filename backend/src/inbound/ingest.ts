@@ -1,6 +1,7 @@
 import { isDuplicateKey } from "../db/mongo";
 import { users, senders, emails, digests } from "../db";
 import { sanitizeEmailHtml } from "../emails/sanitizeEmailHtml";
+import { withDigestLock } from "../jobs/deliverDueEmails";
 
 export interface InboundPayload {
   From: string;
@@ -178,56 +179,58 @@ function prefsForEmail(
   };
 }
 
-export async function rescheduleUndeliveredForUser(userId: string) {
-  const user = await users.getById(userId);
-  if (!user) return 0;
+export function rescheduleUndeliveredForUser(userId: string) {
+  return withDigestLock(async () => {
+    const user = await users.getById(userId);
+    if (!user) return 0;
 
-  const undelivered = await emails.listUndeliveredByUser(userId);
-  if (undelivered.length === 0) return 0;
+    const undelivered = await emails.listUndeliveredByUser(userId);
+    if (undelivered.length === 0) return 0;
 
-  const activeDigest = await digests.pendingByUser(userId);
-  const inFlightEmailIds =
-    activeDigest &&
-    (activeDigest.deliveryState === "sending" ||
-      activeDigest.deliveryState === "accepted")
-      ? new Set(activeDigest.emailIds)
-      : new Set<string>();
+    const activeDigest = await digests.pendingByUser(userId);
+    const inFlightEmailIds =
+      activeDigest &&
+      (activeDigest.deliveryState === "sending" ||
+        activeDigest.deliveryState === "accepted")
+        ? new Set(activeDigest.emailIds)
+        : new Set<string>();
 
-  const senderList = await senders.listByUser(userId);
-  const senderMap = new Map(senderList.map((s) => [s._id, s]));
+    const senderList = await senders.listByUser(userId);
+    const senderMap = new Map(senderList.map((s) => [s._id, s]));
 
-  const dueNow = Date.now();
-  const groups = new Map<number | "unset", string[]>();
-  for (const email of undelivered) {
-    if (email.delivered || inFlightEmailIds.has(email._id)) continue;
-    const sender = email.senderId ? senderMap.get(email.senderId) : undefined;
-    let scheduledFor = computeScheduledFor(prefsForEmail(user, sender), {
-      ifPast: "now",
-    });
-    if (scheduledFor !== undefined && scheduledFor <= dueNow) {
-      scheduledFor = dueNow;
+    const dueNow = Date.now();
+    const groups = new Map<number | "unset", string[]>();
+    for (const email of undelivered) {
+      if (email.delivered || inFlightEmailIds.has(email._id)) continue;
+      const sender = email.senderId ? senderMap.get(email.senderId) : undefined;
+      let scheduledFor = computeScheduledFor(prefsForEmail(user, sender), {
+        ifPast: "now",
+      });
+      if (scheduledFor !== undefined && scheduledFor <= dueNow) {
+        scheduledFor = dueNow;
+      }
+      const key = scheduledFor === undefined ? "unset" : scheduledFor;
+      const ids = groups.get(key) ?? [];
+      ids.push(email._id);
+      groups.set(key, ids);
     }
-    const key = scheduledFor === undefined ? "unset" : scheduledFor;
-    const ids = groups.get(key) ?? [];
-    ids.push(email._id);
-    groups.set(key, ids);
-  }
 
-  for (const [key, ids] of groups) {
-    await emails.setScheduledFor(ids, key === "unset" ? undefined : key);
-  }
+    for (const [key, ids] of groups) {
+      await emails.setScheduledFor(ids, key === "unset" ? undefined : key);
+    }
 
-  const earliest = [...groups.keys()]
-    .filter((key): key is number => key !== "unset")
-    .sort((a, b) => a - b)[0];
-  console.log(
-    `[digest] rescheduled ${undelivered.length} undelivered email(s) for user ${userId}` +
-      (earliest !== undefined
-        ? `, earliest=${new Date(earliest).toISOString()}`
-        : ", none scheduled"),
-  );
+    const earliest = [...groups.keys()]
+      .filter((key): key is number => key !== "unset")
+      .sort((a, b) => a - b)[0];
+    console.log(
+      `[digest] rescheduled ${undelivered.length} undelivered email(s) for user ${userId}` +
+        (earliest !== undefined
+          ? `, earliest=${new Date(earliest).toISOString()}`
+          : ", none scheduled"),
+    );
 
-  return undelivered.length;
+    return undelivered.length;
+  });
 }
 
 export async function ingestInboundEmail(

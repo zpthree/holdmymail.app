@@ -174,7 +174,44 @@ async function ensureIndexes(database: Db) {
       if (!(err && typeof err === "object" && "code" in err && err.code === 27)) throw err;
     }
   }
-  await database.collection("digests").createIndexes([
+  const digestsCol = database.collection("digests");
+  await digestsCol.updateMany(
+    { deliveryState: { $in: ["pending", "sending", "accepted"] }, activeDelivery: { $ne: true } },
+    { $set: { activeDelivery: true } },
+  );
+  await digestsCol.updateMany(
+    { deliveryState: { $nin: ["pending", "sending", "accepted"] }, activeDelivery: { $exists: true } },
+    { $unset: { activeDelivery: "" } },
+  );
+  const dupActiveUsers = await digestsCol
+    .aggregate<{ _id: string; docs: Array<{ _id: ObjectId; deliveryState?: string }> }>([
+      { $match: { activeDelivery: true } },
+      { $sort: { _id: -1 } },
+      { $group: { _id: "$userId", count: { $sum: 1 }, docs: { $push: { _id: "$_id", deliveryState: "$deliveryState" } } } },
+      { $match: { count: { $gt: 1 } } },
+    ])
+    .toArray();
+  const stateRank = (state?: string) => (state === "accepted" ? 3 : state === "sending" ? 2 : 1);
+  for (const group of dupActiveUsers) {
+    const sorted = [...group.docs].sort((a, b) => stateRank(b.deliveryState) - stateRank(a.deliveryState));
+    const extras = sorted.slice(1);
+    const conflictingInFlight = extras.filter((d) => d.deliveryState !== "pending");
+    if (conflictingInFlight.length > 0) {
+      throw new Error(
+        `Multiple in-flight digests exist for user ${group._id}: ${sorted.map((d) => `${d._id.toHexString()}(${d.deliveryState})`).join(", ")}`,
+      );
+    }
+    await digestsCol.updateMany(
+      { _id: { $in: extras.map((d) => d._id) } },
+      { $set: { deliveryState: "superseded" }, $unset: { summaryHtml: "", sendAttemptedAt: "", activeDelivery: "" } },
+    );
+  }
+  try {
+    await digestsCol.dropIndex("userId_1_active_delivery");
+  } catch (err) {
+    if (!(err && typeof err === "object" && "code" in err && err.code === 27)) throw err;
+  }
+  await digestsCol.createIndexes([
     { key: { userId: 1 } },
     { key: { userId: 1, _id: -1 } },
     { key: { userId: 1, sentAt: -1 } },
@@ -182,9 +219,7 @@ async function ensureIndexes(database: Db) {
       key: { userId: 1 },
       name: "userId_1_active_delivery",
       unique: true,
-      partialFilterExpression: {
-        deliveryState: { $in: ["pending", "sending", "accepted"] },
-      },
+      partialFilterExpression: { activeDelivery: true },
     },
   ]);
   await database.collection("links").createIndexes([

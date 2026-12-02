@@ -206,12 +206,16 @@ export async function update(
           ? [{ credentialVersion: 0 }, { credentialVersion: { $exists: false } }]
           : [{ credentialVersion: expectedCredentialVersion }];
     }
-    const result = await users().updateOne(filter, {
-      $set: filtered,
-      ...(changedPassword ? { $inc: { credentialVersion: 1 } } : {}),
-      ...(changedPassword && !filtered.pendingEmailToken ? { $unset: { pendingEmailToken: "" } } : {}),
-    });
-    if (!result.matchedCount) return null;
+    const updated = await users().findOneAndUpdate(
+      filter,
+      {
+        $set: filtered,
+        ...(changedPassword ? { $inc: { credentialVersion: 1 } } : {}),
+        ...(changedPassword && !filtered.pendingEmailToken ? { $unset: { pendingEmailToken: "" } } : {}),
+      },
+      { returnDocument: "after" },
+    );
+    return serialize(updated);
   }
   return serialize(await users().findOne({ _id: oid }));
 }
@@ -261,26 +265,8 @@ export async function createToken(args: {
 export async function updateTokenCredentialVersion(
   token: string,
   credentialVersion: number,
-  restore?: { userId: string; expiresAt: number },
 ): Promise<void> {
   if (typeof token !== "string" || !token) return;
-  if (restore) {
-    await tokens().updateOne(
-      { token },
-      {
-        $set: { credentialVersion },
-        $setOnInsert: {
-          token,
-          userId: restore.userId,
-          expiresAt: restore.expiresAt,
-          expireDate: new Date(restore.expiresAt),
-          _creationTime: now(),
-        },
-      },
-      { upsert: true },
-    );
-    return;
-  }
   await tokens().updateOne({ token }, { $set: { credentialVersion } });
 }
 

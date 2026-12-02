@@ -59,16 +59,20 @@ export async function drainDigestQueue() {
   await digestQueue.catch(() => {});
 }
 
+export function withDigestLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = digestQueue.then(fn, fn);
+  digestQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
 export function deliverDueEmails(): Promise<{
   due: number;
   delivered: number;
 }> {
-  const run = digestQueue.then(
-    () => deliverDueEmailsInner(),
-    () => deliverDueEmailsInner(),
-  );
-  digestQueue = run;
-  return run;
+  return withDigestLock(deliverDueEmailsInner);
 }
 
 const SENDING_RECONCILE_GRACE_MS = 2 * 60_000;
@@ -144,10 +148,16 @@ async function sendPreparedDigest(
       }
       throw new Error(`Postmark send failed (${response.status}): ${await response.text()}`);
     }
-    await digests.markAccepted(id);
+    const accepted = await digests.markAccepted(id);
+    if (!accepted) {
+      throw new Error(`Digest ${id.toHexString()} changed state before markAccepted`);
+    }
   }
   await emails.markEmailsDelivered(emailIds);
-  await digests.finishDelivery(id);
+  const finished = await digests.finishDelivery(id);
+  if (!finished) {
+    throw new Error(`Digest ${id.toHexString()} changed state before finishDelivery`);
+  }
 }
 
 async function reconcilePendingDigests(postmarkToken: string | undefined): Promise<{
@@ -162,8 +172,9 @@ async function reconcilePendingDigests(postmarkToken: string | undefined): Promi
     try {
       if (pending.deliveryState === "accepted") {
         await emails.markEmailsDelivered(pending.emailIds);
-        await digests.finishDelivery(pending._id);
-        finalizedEmails += pending.emailIds.length;
+        if (await digests.finishDelivery(pending._id)) {
+          finalizedEmails += pending.emailIds.length;
+        }
         continue;
       }
       if (pending.deliveryState === "sending") {
@@ -173,10 +184,15 @@ async function reconcilePendingDigests(postmarkToken: string | undefined): Promi
         }
         const outcome = await checkPostmarkSent(pending._id.toHexString(), postmarkToken);
         if (outcome === "sent") {
-          await digests.markAccepted(pending._id);
+          const accepted = await digests.markAccepted(pending._id);
+          if (!accepted) {
+            deferredUsers.add(pending.userId);
+            continue;
+          }
           await emails.markEmailsDelivered(pending.emailIds);
-          await digests.finishDelivery(pending._id);
-          finalizedEmails += pending.emailIds.length;
+          if (await digests.finishDelivery(pending._id)) {
+            finalizedEmails += pending.emailIds.length;
+          }
           continue;
         }
         const elapsed = Date.now() - (pending.sendAttemptedAt ?? pending.sentAt);
@@ -211,7 +227,7 @@ async function deliverDueEmailsInner(): Promise<{
   const { deferredUsers, finalizedEmails } = await reconcilePendingDigests(postmarkToken);
 
   const due = await emails.getDueEmails();
-  if (due.length === 0) return { due: 0, delivered: finalizedEmails };
+  if (due.length === 0) return { due: finalizedEmails, delivered: finalizedEmails };
 
   const byUser = new Map<string, typeof due>();
   for (const email of due) {
@@ -219,7 +235,7 @@ async function deliverDueEmailsInner(): Promise<{
     if (!byUser.has(email.userId)) byUser.set(email.userId, []);
     byUser.get(email.userId)!.push(email);
   }
-  if (byUser.size === 0) return { due: due.length, delivered: finalizedEmails };
+  if (byUser.size === 0) return { due: due.length + finalizedEmails, delivered: finalizedEmails };
 
   if (!postmarkToken) {
     throw new Error("POSTMARK_SERVER_TOKEN environment variable is required");
@@ -332,5 +348,5 @@ async function deliverDueEmailsInner(): Promise<{
     }
   }
 
-  return { due: due.length, delivered: totalDelivered };
+  return { due: due.length + finalizedEmails, delivered: totalDelivered };
 }

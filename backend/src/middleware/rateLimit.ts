@@ -113,8 +113,15 @@ export function parseTrustedProxies(raw: string): TrustedProxyRules {
       if (v6 !== null) {
         const bits = parsePrefixBits(rawBits, 128);
         if (bits !== null) {
-          const mask = bits === 0 ? 0n : (((1n << BigInt(bits)) - 1n) << BigInt(128 - bits));
-          ipv6Cidrs.push({ network: v6 & mask, mask });
+          if (bits >= 96 && (v6 & IPV4_MAPPED_MASK) === IPV4_MAPPED_PREFIX) {
+            const v4Bits = bits - 96;
+            const v4Mask = v4Bits === 0 ? 0 : (~0 << (32 - v4Bits)) >>> 0;
+            const v4Base = Number(v6 & 0xffffffffn) >>> 0;
+            ipv4Cidrs.push({ network: (v4Base & v4Mask) >>> 0, mask: v4Mask });
+          } else {
+            const mask = bits === 0 ? 0n : (((1n << BigInt(bits)) - 1n) << BigInt(128 - bits));
+            ipv6Cidrs.push({ network: v6 & mask, mask });
+          }
         }
       }
     } else {
@@ -143,6 +150,12 @@ export function matchesTrustedProxy(peer: string, rules: TrustedProxyRules = tru
   return rules.ipv6Cidrs.some((rule) => (parsed.value & rule.mask) === rule.network);
 }
 
+export function canonicalIpKey(ip: string): string | null {
+  const parsed = parseCanonicalIp(ip);
+  if (!parsed) return null;
+  return parsed.kind === 4 ? `4:${parsed.value}` : `6:${parsed.value.toString(16)}`;
+}
+
 // Use a bounded, per-process minute window. Only a configured ingress may assert client IP.
 export function rateLimit(max: number) {
   let window = -1;
@@ -153,9 +166,10 @@ export function rateLimit(max: number) {
       counts.clear();
       window = minute;
     }
-    const peer = getConnInfo(c).remote.address?.replace(/^::ffff:/i, "") || "unknown";
+    const rawPeer = getConnInfo(c).remote.address?.trim() || "";
     const forwarded = c.req.header("CF-Connecting-IP")?.trim() || "";
-    const ip = matchesTrustedProxy(peer) && isIP(forwarded) ? forwarded : peer;
+    const forwardedKey = matchesTrustedProxy(rawPeer) ? canonicalIpKey(forwarded) : null;
+    const ip = forwardedKey ?? canonicalIpKey(rawPeer) ?? (rawPeer || "unknown");
     const count = counts.get(ip) || 0;
     if (count >= max || (!count && counts.size >= 100_000)) {
       c.header("Retry-After", String(60 - Math.floor(Date.now() / 1000) % 60));

@@ -27,8 +27,11 @@ export const authMiddleware = createMiddleware<Env>(async (c, next) => {
   }
 
   const user = await users.getById(authToken.userId);
-  if (!user || (authToken.credentialVersion ?? 0) !== (user.credentialVersion ?? 0)) {
+  if (!user) {
     await users.deleteToken(token);
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  if ((authToken.credentialVersion ?? 0) !== (user.credentialVersion ?? 0)) {
     return c.json({ error: "Unauthorized" }, 401);
   }
 

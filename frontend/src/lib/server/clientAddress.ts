@@ -87,10 +87,21 @@ function isTrustedPeer(peer: string, rawList: string): boolean {
       const rawBits = entry.slice(slash + 1);
       if (parsedPeer.kind === 4) {
         const base = parseIpv4(addr);
-        const bits = parsePrefixBits(rawBits, 32);
-        if (base !== null && bits !== null) {
-          const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
-          if (((parsedPeer.value & mask) >>> 0) === ((base & mask) >>> 0)) return true;
+        if (base !== null) {
+          const bits = parsePrefixBits(rawBits, 32);
+          if (bits !== null) {
+            const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
+            if (((parsedPeer.value & mask) >>> 0) === ((base & mask) >>> 0)) return true;
+          }
+        } else {
+          const base6 = parseIpv6(addr);
+          const bits = parsePrefixBits(rawBits, 128);
+          if (base6 !== null && bits !== null && bits >= 96 && (base6 & IPV4_MAPPED_MASK) === IPV4_MAPPED_PREFIX) {
+            const v4Bits = bits - 96;
+            const mask = v4Bits === 0 ? 0 : (~0 << (32 - v4Bits)) >>> 0;
+            const v4Base = Number(base6 & 0xffffffffn) >>> 0;
+            if (((parsedPeer.value & mask) >>> 0) === ((v4Base & mask) >>> 0)) return true;
+          }
         }
       } else {
         const base = parseIpv6(addr);
@@ -111,9 +122,15 @@ function isTrustedPeer(peer: string, rawList: string): boolean {
 }
 
 export function clientAddress(event: RequestEvent): string {
-  const peer = event.getClientAddress().replace(/^::ffff:/i, "");
+  const rawPeer = event.getClientAddress().trim();
   const forwarded = event.request.headers.get("cf-connecting-ip")?.trim() || "";
-  return isTrustedPeer(peer, env.TRUSTED_PROXY_IPS || "") && isValidIp(forwarded)
-    ? forwarded
-    : peer;
+  if (isTrustedPeer(rawPeer, env.TRUSTED_PROXY_IPS || "") && isValidIp(forwarded)) {
+    return forwarded;
+  }
+  const parsedPeer = parseCanonicalIp(rawPeer);
+  if (parsedPeer?.kind === 4) {
+    const v = parsedPeer.value;
+    return `${(v >>> 24) & 255}.${(v >>> 16) & 255}.${(v >>> 8) & 255}.${v & 255}`;
+  }
+  return rawPeer;
 }

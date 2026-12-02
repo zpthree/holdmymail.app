@@ -13,7 +13,7 @@ export const load: PageLoad = async ({ params, parent, fetch }) => {
     return { sender, loadError: "" };
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) {
-      throw redirect(302, "/auth/login");
+      throw redirect(302, "/auth/logout");
     }
     return {
       sender: null as Sender | null,

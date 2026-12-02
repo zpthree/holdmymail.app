@@ -38,7 +38,13 @@ export function listPending() {
 }
 
 export async function prepare(id: ObjectId, digest: Omit<DigestDoc, "_creationTime">) {
-  await digests().insertOne({ ...digest, _id: id, deliveryState: "pending", _creationTime: digest.sentAt });
+  await digests().insertOne({
+    ...digest,
+    _id: id,
+    deliveryState: "pending",
+    activeDelivery: true,
+    _creationTime: digest.sentAt,
+  });
 }
 
 export async function markSending(id: ObjectId): Promise<boolean> {
@@ -67,15 +73,19 @@ export async function markAccepted(id: ObjectId): Promise<boolean> {
 export async function supersede(id: ObjectId) {
   await digests().updateOne(
     { _id: id, deliveryState: { $in: ["pending", "sending"] } },
-    { $set: { deliveryState: "superseded" }, $unset: { summaryHtml: "", sendAttemptedAt: "" } },
+    {
+      $set: { deliveryState: "superseded" },
+      $unset: { summaryHtml: "", sendAttemptedAt: "", activeDelivery: "" },
+    },
   );
 }
 
-export async function finishDelivery(id: ObjectId) {
-  await digests().updateOne(
+export async function finishDelivery(id: ObjectId): Promise<boolean> {
+  const result = await digests().updateOne(
     { _id: id, deliveryState: "accepted" },
-    { $unset: { deliveryState: "" } },
+    { $unset: { deliveryState: "", activeDelivery: "" } },
   );
+  return result.matchedCount === 1;
 }
 
 export async function listByUser(userId: string) {

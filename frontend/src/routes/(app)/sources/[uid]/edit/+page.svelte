@@ -29,7 +29,12 @@
 
   $effect(() => {
     const s = data.sender;
-    if (!s || s._id === syncedUid) return;
+    if (!s) {
+      syncedUid = null;
+      saveError = "";
+      return;
+    }
+    if (s._id === syncedUid) return;
     syncedUid = s._id;
     name = s.name;
     email = s.email;
@@ -75,9 +80,13 @@
       );
 
       clearEmailCache();
-      await goto(`/sources/${targetUid}`);
+      if (uid === targetUid) {
+        await goto(`/sources/${targetUid}`);
+      }
     } catch (err) {
-      saveError = err instanceof Error ? err.message : "Failed to save changes";
+      if (uid === targetUid) {
+        saveError = err instanceof Error ? err.message : "Failed to save changes";
+      }
     } finally {
       saving = false;
     }

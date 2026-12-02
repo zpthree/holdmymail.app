@@ -502,11 +502,11 @@ authRoutes.post("/token", async (c) => {
   }
 
   const existingUser = await users.getById(authToken.userId);
-  if (
-    !existingUser ||
-    (authToken.credentialVersion ?? 0) !== (existingUser.credentialVersion ?? 0)
-  ) {
+  if (!existingUser) {
     await users.deleteToken(existingToken);
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  if ((authToken.credentialVersion ?? 0) !== (existingUser.credentialVersion ?? 0)) {
     return c.json({ error: "Unauthorized" }, 401);
   }
 
@@ -710,7 +710,6 @@ authRoutes.put("/:id", authMiddleware, async (c) => {
   const currentToken = passwordChanged
     ? extractBearerToken(c.req.header("Authorization")) ?? undefined
     : undefined;
-  const currentTokenDoc = currentToken ? await users.getToken(currentToken) : null;
   const user = await users.update(
     id,
     updates,
@@ -730,9 +729,6 @@ authRoutes.put("/:id", authMiddleware, async (c) => {
       await users.updateTokenCredentialVersion(
         currentToken,
         user.credentialVersion ?? 0,
-        currentTokenDoc
-          ? { userId: id, expiresAt: currentTokenDoc.expiresAt }
-          : undefined,
       );
     }
     await users.deleteAllTokensForUser(id, currentToken);

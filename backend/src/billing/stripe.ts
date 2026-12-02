@@ -286,15 +286,11 @@ async function applySubscriptionSnapshot(sub: Stripe.Subscription, user: Seriali
     status === "active" ||
     trialEnd !== null;
 
-  // If this webhook/sync is for a non-active subscription while MongoDB records a
-  // different subscription, verify the stored subscription in Stripe before replacing it.
+  // If this webhook/sync is for a different subscription than what MongoDB records,
+  // verify the stored subscription in Stripe before replacing it so lower-priority or
+  // older snapshots (e.g. a concurrent trialing/canceled sub) cannot overwrite active state.
   // Propagate transient Stripe errors so webhooks retry instead of overwriting active state.
-  if (
-    user.stripeSubscriptionId &&
-    user.stripeSubscriptionId !== sub.id &&
-    status !== "active" &&
-    status !== "trialing"
-  ) {
+  if (user.stripeSubscriptionId && user.stripeSubscriptionId !== sub.id) {
     let storedSub: Stripe.Subscription | null = null;
     try {
       storedSub = await getStripe().subscriptions.retrieve(
