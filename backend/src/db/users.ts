@@ -187,6 +187,7 @@ export async function update(
   id: string,
   updates: Record<string, unknown>,
   expectedPasswordHash?: string,
+  expectedCredentialVersion?: number,
 ): Promise<Serialized<UserDoc> | null> {
   const oid = toId(id);
   if (!oid) return null;
@@ -195,14 +196,21 @@ export async function update(
   );
   if (Object.keys(filtered).length > 0) {
     const changedPassword = typeof filtered.passwordHash === "string";
-    const result = await users().updateOne(
-      { _id: oid, ...(expectedPasswordHash ? { passwordHash: expectedPasswordHash } : {}) },
-      {
-        $set: filtered,
-        ...(changedPassword ? { $inc: { credentialVersion: 1 } } : {}),
-        ...(changedPassword && !filtered.pendingEmailToken ? { $unset: { pendingEmailToken: "" } } : {}),
-      },
-    );
+    const filter: Record<string, unknown> = {
+      _id: oid,
+      ...(expectedPasswordHash ? { passwordHash: expectedPasswordHash } : {}),
+    };
+    if (expectedCredentialVersion !== undefined) {
+      filter.$or =
+        expectedCredentialVersion === 0
+          ? [{ credentialVersion: 0 }, { credentialVersion: { $exists: false } }]
+          : [{ credentialVersion: expectedCredentialVersion }];
+    }
+    const result = await users().updateOne(filter, {
+      $set: filtered,
+      ...(changedPassword ? { $inc: { credentialVersion: 1 } } : {}),
+      ...(changedPassword && !filtered.pendingEmailToken ? { $unset: { pendingEmailToken: "" } } : {}),
+    });
     if (!result.matchedCount) return null;
   }
   return serialize(await users().findOne({ _id: oid }));
@@ -253,8 +261,26 @@ export async function createToken(args: {
 export async function updateTokenCredentialVersion(
   token: string,
   credentialVersion: number,
+  restore?: { userId: string; expiresAt: number },
 ): Promise<void> {
   if (typeof token !== "string" || !token) return;
+  if (restore) {
+    await tokens().updateOne(
+      { token },
+      {
+        $set: { credentialVersion },
+        $setOnInsert: {
+          token,
+          userId: restore.userId,
+          expiresAt: restore.expiresAt,
+          expireDate: new Date(restore.expiresAt),
+          _creationTime: now(),
+        },
+      },
+      { upsert: true },
+    );
+    return;
+  }
   await tokens().updateOne({ token }, { $set: { credentialVersion } });
 }
 

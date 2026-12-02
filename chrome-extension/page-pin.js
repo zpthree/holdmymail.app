@@ -162,12 +162,12 @@
         placed.screenshot = await chrome.runtime.sendMessage({type: "CAPTURE_PIN", attempt: fields.attempt}).catch(() => null);
       })();
       capture.then(async () => {
-        if (draft !== placed || location.href !== placed.url) return;
+        if (draft !== placed || placed.claimed || location.href !== placed.url) return;
         const opened = await chrome.runtime.sendMessage({
           type: "RESUME_PIN_SAVE", attempt: fields.attempt,
           screen: {left: screen.availLeft, top: screen.availTop, width: screen.availWidth, height: screen.availHeight},
         }).catch(() => false);
-        if (!opened && draft === placed) {
+        if (!opened && draft === placed && !placed.claimed) {
           hint.textContent = "Marking added. Open Hold My Link to finish saving.";
           hint.style.position = "fixed";
           hint.style.zIndex = "2147483647";
@@ -183,9 +183,19 @@
     start, clear,
     async read() {
       if (draft?.url !== location.href) return null;
-      stopPicker?.();
+      const current = draft;
+      current.claimed = true;
+      if (stopPicker) {
+        stopPicker();
+        if (!current.pinnedUrl && current.attempt) {
+          chrome.runtime.sendMessage({ type: "CANCEL_PIN", attempt: current.attempt }).catch(() => {});
+        }
+      }
       await capture;
-      return draft;
+      if (current.pinnedUrl && current.attempt) {
+        chrome.runtime.sendMessage({ type: "CANCEL_PIN", attempt: current.attempt }).catch(() => {});
+      }
+      return draft === current ? current : null;
     },
   };
 

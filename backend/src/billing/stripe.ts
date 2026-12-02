@@ -247,6 +247,32 @@ export async function syncSubscriptionObject(
   throw new Error("Subscription changed during reconciliation. Please retry.");
 }
 
+const STATUS_PRIORITY: Record<string, number> = {
+  active: 5,
+  trialing: 4,
+  past_due: 3,
+  unpaid: 2,
+  paused: 2,
+  incomplete: 1,
+  canceled: 0,
+  incomplete_expired: 0,
+};
+
+function isStripeNotFound(err: unknown): boolean {
+  if (
+    err instanceof Stripe.errors.StripeInvalidRequestError &&
+    err.code === "resource_missing"
+  ) {
+    return true;
+  }
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "statusCode" in err &&
+    (err as { statusCode?: number }).statusCode === 404
+  );
+}
+
 async function applySubscriptionSnapshot(sub: Stripe.Subscription, user: Serialized<UserDoc>) {
   const customerId = getStringId(sub.customer) || user.stripeCustomerId;
   const priceId = sub.items?.data?.[0]?.price?.id ?? null;
@@ -261,21 +287,33 @@ async function applySubscriptionSnapshot(sub: Stripe.Subscription, user: Seriali
     trialEnd !== null;
 
   // If this webhook/sync is for a non-active subscription while MongoDB records a
-  // different active/trialing subscription, verify in Stripe that the stored
-  // subscription is still actually active/trialing before keeping it.
+  // different subscription, verify the stored subscription in Stripe before replacing it.
+  // Propagate transient Stripe errors so webhooks retry instead of overwriting active state.
   if (
     user.stripeSubscriptionId &&
     user.stripeSubscriptionId !== sub.id &&
     status !== "active" &&
-    status !== "trialing" &&
-    (user.subscriptionStatus === "active" ||
-      user.subscriptionStatus === "trialing")
+    status !== "trialing"
   ) {
-    const storedSub = await getStripe()
-      .subscriptions.retrieve(user.stripeSubscriptionId)
-      .catch(() => null);
-    if (storedSub && (storedSub.status === "active" || storedSub.status === "trialing")) {
-      return user;
+    let storedSub: Stripe.Subscription | null = null;
+    try {
+      storedSub = await getStripe().subscriptions.retrieve(
+        user.stripeSubscriptionId,
+      );
+    } catch (err) {
+      if (!isStripeNotFound(err)) {
+        throw err;
+      }
+    }
+    if (storedSub) {
+      const storedPriority = STATUS_PRIORITY[storedSub.status] ?? 0;
+      const incomingPriority = STATUS_PRIORITY[status] ?? 0;
+      if (
+        storedPriority > incomingPriority ||
+        (storedPriority === incomingPriority && storedSub.created >= sub.created)
+      ) {
+        return user;
+      }
     }
   }
 
@@ -291,17 +329,6 @@ async function applySubscriptionSnapshot(sub: Stripe.Subscription, user: Seriali
     hasHadTrial,
   }, user.subscriptionRevision ?? 0);
 }
-
-const STATUS_PRIORITY: Record<string, number> = {
-  active: 5,
-  trialing: 4,
-  past_due: 3,
-  unpaid: 2,
-  paused: 2,
-  incomplete: 1,
-  canceled: 0,
-  incomplete_expired: 0,
-};
 
 export async function syncCustomerSubscriptions(
   user: Serialized<UserDoc>,

@@ -1,5 +1,5 @@
 import { isDuplicateKey } from "../db/mongo";
-import { users, senders, emails } from "../db";
+import { users, senders, emails, digests } from "../db";
 import { sanitizeEmailHtml } from "../emails/sanitizeEmailHtml";
 
 export interface InboundPayload {
@@ -185,13 +185,21 @@ export async function rescheduleUndeliveredForUser(userId: string) {
   const undelivered = await emails.listUndeliveredByUser(userId);
   if (undelivered.length === 0) return 0;
 
+  const activeDigest = await digests.pendingByUser(userId);
+  const inFlightEmailIds =
+    activeDigest &&
+    (activeDigest.deliveryState === "sending" ||
+      activeDigest.deliveryState === "accepted")
+      ? new Set(activeDigest.emailIds)
+      : new Set<string>();
+
   const senderList = await senders.listByUser(userId);
   const senderMap = new Map(senderList.map((s) => [s._id, s]));
 
   const dueNow = Date.now();
   const groups = new Map<number | "unset", string[]>();
   for (const email of undelivered) {
-    if (email.delivered) continue;
+    if (email.delivered || inFlightEmailIds.has(email._id)) continue;
     const sender = email.senderId ? senderMap.get(email.senderId) : undefined;
     let scheduledFor = computeScheduledFor(prefsForEmail(user, sender), {
       ifPast: "now",

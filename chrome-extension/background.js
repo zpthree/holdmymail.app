@@ -361,12 +361,21 @@ function isPopupSender(sender) {
   }
 }
 
+const inFlightPinResumes = new Set();
+
 function pinSessionKey(tabId, attempt) {
   return `pin:${tabId}:${attempt}`;
 }
 
 async function hasActivePinSession(sender, attempt) {
-  if (typeof attempt !== "string" || !attempt) return false;
+  if (
+    typeof attempt !== "string" ||
+    !attempt ||
+    !Number.isInteger(sender.tab?.id) ||
+    sender.tab.id < 0
+  ) {
+    return false;
+  }
   const key = pinSessionKey(sender.tab.id, attempt);
   const session = (await chrome.storage.session.get(key))[key];
   return session?.attempt === attempt && session?.url === sender.url && session.expires > Date.now();
@@ -384,7 +393,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "START_PIN_SESSION") {
     if (!isPopupSender(sender) || typeof message.attempt !== "string" || !message.attempt || !Number.isInteger(message.tabId) || message.tabId < 0) return;
     chrome.tabs.get(message.tabId).then(async tab => {
-      if (!isCheckableUrl(tab.url) || tab.url !== message.url) throw new Error("Page changed");
+      if (tab.status === "loading" || !isCheckableUrl(tab.url) || tab.url !== message.url) {
+        throw new Error("Page changed");
+      }
       await chrome.storage.session.set({
         [pinSessionKey(tab.id, message.attempt)]: { attempt: message.attempt, url: tab.url, expires: Date.now() + 5 * 60_000 },
       });
@@ -411,17 +422,38 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === "RESUME_PIN_SAVE") {
-    if (sender.frameId !== 0 || !sender.tab || !isCheckableUrl(sender.url)) return;
-    hasActivePinSession(sender, message.attempt)
-      .then(async (allowed) => {
+    if (
+      sender.frameId !== 0 ||
+      !sender.tab ||
+      !Number.isInteger(sender.tab.id) ||
+      sender.tab.id < 0 ||
+      typeof message.attempt !== "string" ||
+      !message.attempt ||
+      !isCheckableUrl(sender.url)
+    ) {
+      return;
+    }
+    const key = pinSessionKey(sender.tab.id, message.attempt);
+    if (inFlightPinResumes.has(key)) {
+      sendResponse(false);
+      return;
+    }
+    inFlightPinResumes.add(key);
+    (async () => {
+      try {
+        const allowed = await hasActivePinSession(sender, message.attempt);
         if (!allowed) return false;
-        await chrome.storage.session
-          .remove(pinSessionKey(sender.tab.id, message.attempt))
-          .catch(() => {});
-        await resumePinSave(sender.tab, message.screen);
+        await chrome.storage.session.remove(key).catch(() => {});
+        const liveTab = await chrome.tabs.get(sender.tab.id).catch(() => null);
+        if (!liveTab || liveTab.url !== sender.url || liveTab.status === "loading") {
+          return false;
+        }
+        await resumePinSave(liveTab, message.screen);
         return true;
-      })
-      .then(sendResponse, () => sendResponse(false));
+      } finally {
+        inFlightPinResumes.delete(key);
+      }
+    })().then(sendResponse, () => sendResponse(false));
     return true;
   }
 

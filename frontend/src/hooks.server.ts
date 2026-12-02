@@ -37,9 +37,20 @@ export const handleFetch: HandleFetch = ({ event, request, fetch }) => {
     }
   }
   const backend = INTERNAL_API_URL || PUBLIC_API_URL || (import.meta.env.DEV ? "http://localhost:3000" : "");
-  if (!building && backend && new URL(request.url).origin === new URL(backend).origin &&
-      new URL(request.url).origin !== event.url.origin) {
-    request.headers.set("CF-Connecting-IP", clientAddress(event));
+  if (!building) {
+    try {
+      const reqUrl = new URL(request.url);
+      if (!event.isSubRequest && reqUrl.origin === event.url.origin && reqUrl.pathname.startsWith("/api/")) {
+        request.headers.set("CF-Connecting-IP", clientAddress(event));
+      } else if (backend) {
+        const backendUrl = new URL(backend);
+        if (reqUrl.origin === backendUrl.origin && reqUrl.origin !== event.url.origin) {
+          request.headers.set("CF-Connecting-IP", clientAddress(event));
+        }
+      }
+    } catch {
+      // Ignore malformed URLs and pass request through unchanged
+    }
   }
   return fetch(request);
 };

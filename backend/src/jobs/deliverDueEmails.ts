@@ -88,11 +88,21 @@ async function checkPostmarkSent(
         signal: AbortSignal.timeout(10_000),
       },
     );
-    if (!res.ok) return "unknown";
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      console.error(
+        `[digest] Postmark outbound lookup failed for digest ${digestId} (${res.status}): ${body.slice(0, 300)}`,
+      );
+      return "unknown";
+    }
     const data = (await res.json().catch(() => null)) as { TotalCount?: number } | null;
-    if (typeof data?.TotalCount !== "number") return "unknown";
+    if (typeof data?.TotalCount !== "number") {
+      console.error(`[digest] Postmark outbound lookup returned unexpected payload for digest ${digestId}`);
+      return "unknown";
+    }
     return data.TotalCount > 0 ? "sent" : "not_sent";
-  } catch {
+  } catch (err) {
+    console.error(`[digest] Postmark outbound lookup threw for digest ${digestId}:`, err);
     return "unknown";
   }
 }
@@ -105,7 +115,10 @@ async function sendPreparedDigest(
   const { _id: id, emailIds, subject, summaryHtml } = digest;
   if (digest.deliveryState !== "accepted") {
     if (!summaryHtml) throw new Error("Missing digest summary");
-    await digests.markSending(id);
+    const claimed = await digests.markSending(id);
+    if (!claimed) {
+      throw new Error(`Digest ${id.toHexString()} is no longer pending`);
+    }
     const response = await fetch("https://api.postmarkapp.com/email", {
       method: "POST",
       headers: {
@@ -124,7 +137,11 @@ async function sendPreparedDigest(
       }),
     });
     if (!response.ok) {
-      await digests.markPending(id);
+      // Only revert clear 4xx rejections to pending; keep 5xx in "sending"
+      // so the next run reconciles via Postmark outbound API before retrying.
+      if (response.status >= 400 && response.status < 500) {
+        await digests.markPending(id);
+      }
       throw new Error(`Postmark send failed (${response.status}): ${await response.text()}`);
     }
     await digests.markAccepted(id);
@@ -133,26 +150,82 @@ async function sendPreparedDigest(
   await digests.finishDelivery(id);
 }
 
+async function reconcilePendingDigests(postmarkToken: string | undefined): Promise<{
+  deferredUsers: Set<string>;
+  finalizedEmails: number;
+}> {
+  const deferredUsers = new Set<string>();
+  let finalizedEmails = 0;
+  const allPending = await digests.listPending();
+
+  for (const pending of allPending) {
+    try {
+      if (pending.deliveryState === "accepted") {
+        await emails.markEmailsDelivered(pending.emailIds);
+        await digests.finishDelivery(pending._id);
+        finalizedEmails += pending.emailIds.length;
+        continue;
+      }
+      if (pending.deliveryState === "sending") {
+        if (!postmarkToken) {
+          deferredUsers.add(pending.userId);
+          continue;
+        }
+        const outcome = await checkPostmarkSent(pending._id.toHexString(), postmarkToken);
+        if (outcome === "sent") {
+          await digests.markAccepted(pending._id);
+          await emails.markEmailsDelivered(pending.emailIds);
+          await digests.finishDelivery(pending._id);
+          finalizedEmails += pending.emailIds.length;
+          continue;
+        }
+        const elapsed = Date.now() - (pending.sendAttemptedAt ?? pending.sentAt);
+        if (outcome !== "not_sent" || elapsed < SENDING_RECONCILE_GRACE_MS) {
+          console.warn(
+            `[digest] Deferring retry for user ${pending.userId}: digest ${pending._id.toHexString()} outcome is ${outcome} (elapsed=${Math.round(elapsed / 1000)}s)`,
+          );
+          deferredUsers.add(pending.userId);
+          continue;
+        }
+      }
+      // Unsent pending (or confirmed-unsent sending) archive: supersede so any
+      // still-due emails are rebuilt fresh with current link visibility.
+      await digests.supersede(pending._id);
+    } catch (err) {
+      console.error(
+        `[digest] Error reconciling digest ${pending._id.toHexString()} for user ${pending.userId}:`,
+        err,
+      );
+      deferredUsers.add(pending.userId);
+    }
+  }
+
+  return { deferredUsers, finalizedEmails };
+}
+
 async function deliverDueEmailsInner(): Promise<{
   due: number;
   delivered: number;
 }> {
+  const postmarkToken = process.env.POSTMARK_SERVER_TOKEN;
+  const { deferredUsers, finalizedEmails } = await reconcilePendingDigests(postmarkToken);
+
   const due = await emails.getDueEmails();
-  if (due.length === 0) return { due: 0, delivered: 0 };
+  if (due.length === 0) return { due: 0, delivered: finalizedEmails };
 
   const byUser = new Map<string, typeof due>();
   for (const email of due) {
-    if (email.delivered) continue;
+    if (email.delivered || deferredUsers.has(email.userId)) continue;
     if (!byUser.has(email.userId)) byUser.set(email.userId, []);
     byUser.get(email.userId)!.push(email);
   }
+  if (byUser.size === 0) return { due: due.length, delivered: finalizedEmails };
 
-  const postmarkToken = process.env.POSTMARK_SERVER_TOKEN;
   if (!postmarkToken) {
     throw new Error("POSTMARK_SERVER_TOKEN environment variable is required");
   }
 
-  let totalDelivered = 0;
+  let totalDelivered = finalizedEmails;
 
   for (const [userId, userEmails] of byUser) {
     try {
@@ -170,35 +243,6 @@ async function deliverDueEmailsInner(): Promise<{
         `[digest] sending ${userEmails.length} email(s) for user ${userId} to ${to}`,
       );
 
-      const pending = await digests.pendingByUser(userId);
-      if (pending) {
-        const dueIds = new Set(userEmails.map((email) => email._id));
-        if (pending.deliveryState === "accepted") {
-          await sendPreparedDigest(pending, to, postmarkToken);
-          totalDelivered += pending.emailIds.filter((id) => dueIds.has(id)).length;
-          continue;
-        }
-        if (pending.deliveryState === "sending") {
-          const outcome = await checkPostmarkSent(pending._id.toHexString(), postmarkToken);
-          if (outcome === "sent") {
-            await digests.markAccepted(pending._id);
-            await emails.markEmailsDelivered(pending.emailIds);
-            await digests.finishDelivery(pending._id);
-            totalDelivered += pending.emailIds.filter((id) => dueIds.has(id)).length;
-            continue;
-          }
-          const elapsed = Date.now() - (pending.sendAttemptedAt ?? pending.sentAt);
-          if (outcome !== "not_sent" || elapsed < SENDING_RECONCILE_GRACE_MS) {
-            console.warn(
-              `[digest] Deferring retry for user ${userId}: digest ${pending._id.toHexString()} outcome is ${outcome}`,
-            );
-            continue;
-          }
-        }
-        // Unsent pending (or confirmed-unsent sending) archive: supersede and rebuild
-        // fresh so links hidden since the original attempt are never published.
-        await digests.supersede(pending._id);
-      }
       const senderIds = [
         ...new Set(userEmails.map((e) => e.senderId).filter(Boolean)),
       ] as string[];

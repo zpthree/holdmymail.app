@@ -178,6 +178,14 @@ async function ensureIndexes(database: Db) {
     { key: { userId: 1 } },
     { key: { userId: 1, _id: -1 } },
     { key: { userId: 1, sentAt: -1 } },
+    {
+      key: { userId: 1 },
+      name: "userId_1_active_delivery",
+      unique: true,
+      partialFilterExpression: {
+        deliveryState: { $in: ["pending", "sending", "accepted"] },
+      },
+    },
   ]);
   await database.collection("links").createIndexes([
     { key: { userId: 1 } },

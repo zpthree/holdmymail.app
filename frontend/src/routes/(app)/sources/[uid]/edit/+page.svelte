@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { auth } from "$lib/stores/auth";
   import { clearEmailCache } from "$lib/stores/emailCache";
   import { senderApi, type Sender } from "$lib/api";
@@ -12,20 +13,24 @@
   let saving = $state(false);
   let saveError = $state("");
 
-  // Form fields synced from loaded sender
-  let name = $state("");
-  let email = $state("");
-  let color = $state("#0066cc");
-  let tags = $state("");
-  let digestFrequency = $state("");
-  let digestDay = $state("monday");
-  let digestTime = $state("09:00");
+  const initialSender = untrack(() => data.sender);
+  let syncedUid = initialSender?._id ?? null;
+
+  // Form fields initialized synchronously for SSR and re-synced only on sender change
+  let name = $state(initialSender?.name ?? "");
+  let email = $state(initialSender?.email ?? "");
+  let color = $state(initialSender?.color || "#0066cc");
+  let tags = $state(initialSender ? initialSender.tags.map((t) => t.name).join(", ") : "");
+  let digestFrequency = $state(initialSender?.digestFrequency || "");
+  let digestDay = $state(initialSender?.digestDay || "monday");
+  let digestTime = $state(initialSender?.digestTime || "09:00");
 
   const uid = $derived($page.params.uid);
 
   $effect(() => {
     const s = data.sender;
-    if (!s) return;
+    if (!s || s._id === syncedUid) return;
+    syncedUid = s._id;
     name = s.name;
     email = s.email;
     color = s.color || "#0066cc";
@@ -38,8 +43,10 @@
 
   async function handleSave(e: SubmitEvent) {
     e.preventDefault();
-    const token = data.token || $auth.token;
-    if (!token || !uid) return;
+    if (saving) return;
+    const token = $auth.token || data.token;
+    const targetUid = uid;
+    if (!token || !targetUid) return;
 
     saving = true;
     saveError = "";
@@ -51,7 +58,7 @@
         .filter(Boolean);
 
       await senderApi.update(
-        uid,
+        targetUid,
         {
           name: name.trim(),
           email: email.trim(),
@@ -68,7 +75,7 @@
       );
 
       clearEmailCache();
-      goto(`/sources/${uid}`);
+      await goto(`/sources/${targetUid}`);
     } catch (err) {
       saveError = err instanceof Error ? err.message : "Failed to save changes";
     } finally {

@@ -707,18 +707,32 @@ authRoutes.put("/:id", authMiddleware, async (c) => {
   }
 
   const sensitive = passwordChanged || Boolean(updates.pendingEmailToken);
-  const user = await users.update(id, updates, sensitive ? currentUser.passwordHash : undefined);
+  const currentToken = passwordChanged
+    ? extractBearerToken(c.req.header("Authorization")) ?? undefined
+    : undefined;
+  const currentTokenDoc = currentToken ? await users.getToken(currentToken) : null;
+  const user = await users.update(
+    id,
+    updates,
+    sensitive ? currentUser.passwordHash : undefined,
+    sensitive ? (currentUser.credentialVersion ?? 0) : undefined,
+  );
 
   if (!user) {
-    return c.json({ error: "User not found" }, 404);
+    return c.json(
+      { error: sensitive ? "Credentials changed concurrently, please retry" : "User not found" },
+      sensitive ? 409 : 404,
+    );
   }
 
   if (passwordChanged) {
-    const currentToken = extractBearerToken(c.req.header("Authorization")) ?? undefined;
     if (currentToken) {
       await users.updateTokenCredentialVersion(
         currentToken,
         user.credentialVersion ?? 0,
+        currentTokenDoc
+          ? { userId: id, expiresAt: currentTokenDoc.expiresAt }
+          : undefined,
       );
     }
     await users.deleteAllTokensForUser(id, currentToken);

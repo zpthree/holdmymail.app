@@ -23,19 +23,30 @@ export async function getLatestByUser(userId: string) {
 export function pendingByUser(userId: string) {
   return digests().findOne(
     { userId, deliveryState: { $in: ["pending", "sending", "accepted"] } },
-    { projection: { htmlBody: 0 } },
+    { projection: { htmlBody: 0 }, sort: { _id: -1 } },
   );
+}
+
+export function listPending() {
+  return digests()
+    .find(
+      { deliveryState: { $in: ["pending", "sending", "accepted"] } },
+      { projection: { htmlBody: 0 } },
+    )
+    .sort({ _id: 1 })
+    .toArray();
 }
 
 export async function prepare(id: ObjectId, digest: Omit<DigestDoc, "_creationTime">) {
   await digests().insertOne({ ...digest, _id: id, deliveryState: "pending", _creationTime: digest.sentAt });
 }
 
-export async function markSending(id: ObjectId) {
-  await digests().updateOne(
+export async function markSending(id: ObjectId): Promise<boolean> {
+  const result = await digests().updateOne(
     { _id: id, deliveryState: "pending" },
     { $set: { deliveryState: "sending", sendAttemptedAt: Date.now() } },
   );
+  return result.matchedCount === 1;
 }
 
 export async function markPending(id: ObjectId) {
@@ -45,11 +56,12 @@ export async function markPending(id: ObjectId) {
   );
 }
 
-export async function markAccepted(id: ObjectId) {
-  await digests().updateOne(
-    { _id: id },
+export async function markAccepted(id: ObjectId): Promise<boolean> {
+  const result = await digests().updateOne(
+    { _id: id, deliveryState: { $in: ["pending", "sending"] } },
     { $set: { deliveryState: "accepted" }, $unset: { summaryHtml: "", sendAttemptedAt: "" } },
   );
+  return result.matchedCount === 1;
 }
 
 export async function supersede(id: ObjectId) {
@@ -60,7 +72,10 @@ export async function supersede(id: ObjectId) {
 }
 
 export async function finishDelivery(id: ObjectId) {
-  await digests().updateOne({ _id: id }, { $unset: { deliveryState: "" } });
+  await digests().updateOne(
+    { _id: id, deliveryState: "accepted" },
+    { $unset: { deliveryState: "" } },
+  );
 }
 
 export async function listByUser(userId: string) {
