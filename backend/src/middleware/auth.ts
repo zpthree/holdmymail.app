@@ -9,11 +9,12 @@ type Env = {
 
 export const authMiddleware = createMiddleware<Env>(async (c, next) => {
   const authHeader = c.req.header("Authorization");
-  if (!authHeader) {
+  const match = authHeader?.match(/^Bearer\s+(\S+)$/i);
+  if (!match) {
     return c.json({ error: "Unauthorized" }, 401);
   }
 
-  const token = authHeader.replace("Bearer ", "");
+  const token = match[1];
   const authToken = await users.getToken(token);
 
   if (!authToken) {

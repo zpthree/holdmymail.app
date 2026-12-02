@@ -15,25 +15,44 @@
 
   // Paginated state (reset from each load, then mutated by loadMore)
   let extraLinks = $state<Link[]>([]);
-  let cursor = $state<string | null>(null);
-  let hasMore = $state(false);
+  let cursor = $derived<string | null>(data.cursor);
+  let hasMore = $derived<boolean>(data.hasMore);
   let loadingMore = $state(false);
+  let loadMoreVersion = 0;
 
   $effect(() => {
-    cursor = data.cursor;
-    hasMore = data.hasMore;
+    void data.links;
+    void data.selectedTags;
+    loadMoreVersion++;
     extraLinks = [];
-    hiddenOverrides = {};
+    linkOverrides = {};
+    selected = new Set();
   });
 
-  let hiddenOverrides = $state<Record<string, boolean>>({});
+  let linkOverrides = $state<
+    Record<string, { hidden: boolean; publishedAt?: number }>
+  >({});
 
   let links = $derived.by<Link[]>(() => {
     const seen = new Set(data.links.map((l) => l._id));
     const unique = extraLinks.filter((l) => !seen.has(l._id));
-    return [...data.links, ...unique].map(link =>
-      link._id in hiddenOverrides ? { ...link, hidden: hiddenOverrides[link._id] } : link
-    );
+    const merged = [...data.links, ...unique].map((link) => {
+      const override = linkOverrides[link._id];
+      if (!override) return link;
+      return {
+        ...link,
+        hidden: override.hidden,
+        ...(override.publishedAt !== undefined
+          ? { publishedAt: override.publishedAt }
+          : {}),
+      };
+    });
+    if (Object.keys(linkOverrides).length === 0) return merged;
+    return merged.sort((a, b) => {
+      const diff =
+        (b.publishedAt ?? b._creationTime) - (a.publishedAt ?? a._creationTime);
+      return diff !== 0 ? diff : b._id.localeCompare(a._id);
+    });
   });
 
   let filtering = $derived(data.selectedTags.length > 0);
@@ -46,21 +65,26 @@
 
   async function loadMore() {
     if (!$auth.token || !cursor || loadingMore) return;
+    const version = loadMoreVersion;
+    const tagsSnapshot = [...data.selectedTags];
     loadingMore = true;
     try {
       const result = await linkApi.listPaginated(
         $auth.token,
         PAGE_SIZE,
         cursor,
-        data.selectedTags,
+        tagsSnapshot,
       );
+      if (version !== loadMoreVersion) return;
       extraLinks = [...extraLinks, ...result.items];
       cursor = result.hasMore ? result.cursor : null;
       hasMore = result.hasMore;
     } catch (err) {
       console.error("Failed to load more:", err);
     } finally {
-      loadingMore = false;
+      if (version === loadMoreVersion) {
+        loadingMore = false;
+      }
     }
   }
 
@@ -123,8 +147,8 @@
     pendingVisibility.add(id);
     try {
       if (!$auth.token) throw new Error("Sign in required");
-      await linkApi.update(id, { hidden }, $auth.token);
-      hiddenOverrides[id] = hidden;
+      const updated = await linkApi.update(id, { hidden }, $auth.token);
+      linkOverrides[id] = { hidden, publishedAt: updated.publishedAt };
     } catch {
       visibilityError = "Couldn’t change this link’s public feed visibility. Please try again.";
     } finally {
@@ -136,6 +160,7 @@
     if (!$auth.token || selected.size === 0) return;
 
     if (pendingVisibility.size) return;
+    visibilityError = "";
     const ids = [...selected];
     for (const id of ids) pendingVisibility.add(id);
     try {
@@ -143,7 +168,10 @@
       selected = new Set();
       await invalidateAll();
     } catch (err) {
-      console.error("Bulk visibility update failed:", err);
+      visibilityError =
+        err instanceof Error
+          ? err.message
+          : "Couldn’t update visibility for the selected links. Please try again.";
     } finally {
       for (const id of ids) pendingVisibility.delete(id);
     }

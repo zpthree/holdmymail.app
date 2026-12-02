@@ -11,7 +11,7 @@
     </filter>
   </defs>
   <path
-    fill="#ffdf00"
+    fill="#fff"
     stroke="#fff"
     stroke-width="5"
     stroke-linejoin="miter"
@@ -21,6 +21,7 @@
        h-5 l-3 -3 -3 3 h-3 l-3 -3 -3 3 h-2 l-3 -3 -3 3 h-3 l-3 -3 -3 3 H2
        v-5 l3 -3 -3 -3 v-3 l3 -3 -3 -3 v-2 l3 -3 -3 -3 v-3 l3 -3 -3 -3 Z"
   />
+  <rect x="6" y="6" width="34" height="34" fill="#ffdf00" />
   <g fill="#141414">
     <rect x="16" y="15" width="5" height="16" rx="1.25" />
     <rect x="25" y="15" width="5" height="16" rx="1.25" />

@@ -1,5 +1,7 @@
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { Hono } from "hono";
-import { links, tags, users } from "../db";
+import { comments, links, tags, users } from "../db";
 import { authMiddleware } from "../middleware/auth";
 import { subscriptionMiddleware } from "../middleware/subscription";
 import {
@@ -8,6 +10,11 @@ import {
   hydrateItems,
   hydrateTags,
 } from "../tags";
+import {
+  parseCommentInput,
+  serializeComment,
+  validateParentComment,
+} from "../comments";
 
 type Env = {
   Variables: {
@@ -28,21 +35,162 @@ interface OgMetadata {
   favicon?: string;
 }
 
+const MAX_OG_HTML_BYTES = 512 * 1024;
+const MAX_OG_REDIRECTS = 3;
+
+function parseHttpUrl(raw: unknown): URL | null {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function isPrivateOrReservedIp(ip: string): boolean {
+  const normalized = ip.toLowerCase();
+  if (normalized.startsWith("::ffff:")) {
+    return isPrivateOrReservedIp(normalized.slice(7));
+  }
+  const version = isIP(normalized);
+  if (version === 4) {
+    const parts = normalized.split(".").map(Number);
+    if (parts.length !== 4) return true;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+  if (version === 6) {
+    if (
+      normalized === "::" ||
+      normalized === "::1" ||
+      normalized.startsWith("fc") ||
+      normalized.startsWith("fd") ||
+      normalized.startsWith("fe8") ||
+      normalized.startsWith("fe9") ||
+      normalized.startsWith("fea") ||
+      normalized.startsWith("feb") ||
+      normalized.startsWith("ff")
+    ) {
+      return true;
+    }
+    return false;
+  }
+  return true;
+}
+
+async function isSafePublicUrl(url: URL): Promise<boolean> {
+  if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    !host ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    return false;
+  }
+  if (isIP(host)) {
+    return !isPrivateOrReservedIp(host);
+  }
+  try {
+    const records = await lookup(host, { all: true });
+    if (records.length === 0) return false;
+    return records.every((r) => !isPrivateOrReservedIp(r.address));
+  } catch {
+    return false;
+  }
+}
+
+async function readLimitedText(res: Response, maxBytes: number): Promise<string> {
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (total < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done || !value) break;
+      const remaining = maxBytes - total;
+      const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value;
+      chunks.push(slice);
+      total += slice.byteLength;
+      if (total >= maxBytes) break;
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder("utf-8", { fatal: false }).decode(combined);
+}
+
+function resolveSafeHttpUrl(href: string, base: URL): string | undefined {
+  try {
+    const resolved = new URL(href, base.origin);
+    return resolved.protocol === "http:" || resolved.protocol === "https:"
+      ? resolved.toString()
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function fetchOgMetadata(url: string): Promise<OgMetadata> {
   try {
-    const res = await fetch(url, {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (compatible; HoldMyLinkBot/1.0; +https://holdmylink.app)",
-        Accept: "text/html",
-      },
-      redirect: "follow",
-      signal: AbortSignal.timeout(8000),
-    });
+    let current = parseHttpUrl(url);
+    if (!current) return {};
 
-    if (!res.ok) return {};
+    let res: Response | null = null;
+    for (let hops = 0; hops <= MAX_OG_REDIRECTS; hops++) {
+      if (!(await isSafePublicUrl(current))) return {};
+      res = await fetch(current.toString(), {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (compatible; HoldMyLinkBot/1.0; +https://holdmylink.app)",
+          Accept: "text/html",
+        },
+        redirect: "manual",
+        signal: AbortSignal.timeout(8000),
+      });
 
-    const html = await res.text();
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get("location");
+        await res.body?.cancel().catch(() => {});
+        if (!location || hops === MAX_OG_REDIRECTS) return {};
+        const nextUrl = new URL(location, current);
+        if (nextUrl.protocol !== "http:" && nextUrl.protocol !== "https:") return {};
+        current = nextUrl;
+        continue;
+      }
+      break;
+    }
+
+    if (!res || !res.ok) return {};
+
+    const contentType = (res.headers.get("content-type") || "").toLowerCase();
+    if (
+      contentType &&
+      !contentType.includes("text/html") &&
+      !contentType.includes("application/xhtml+xml")
+    ) {
+      await res.body?.cancel().catch(() => {});
+      return {};
+    }
+
+    const html = await readLimitedText(res, MAX_OG_HTML_BYTES);
     const meta: OgMetadata = {};
 
     const decodeEntities = (str: string) =>
@@ -99,23 +247,14 @@ async function fetchOgMetadata(url: string): Promise<OgMetadata> {
       /<link\s+[^>]*?rel\s*=\s*["'](?:icon|shortcut icon)["'][^>]*?href\s*=\s*["']([^"']+)["'][^>]*>/i,
     );
     if (iconMatch) {
-      const href = iconMatch[1];
-      if (href.startsWith("http")) {
-        meta.favicon = href;
-      } else {
-        const base = new URL(url);
-        meta.favicon = new URL(href, base.origin).toString();
-      }
+      meta.favicon = resolveSafeHttpUrl(iconMatch[1], current);
     } else {
-      // Default favicon path
-      const base = new URL(url);
-      meta.favicon = `${base.origin}/favicon.ico`;
+      meta.favicon = `${current.origin}/favicon.ico`;
     }
 
-    // Make relative og:image absolute
-    if (meta.ogImage && !meta.ogImage.startsWith("http")) {
-      const base = new URL(url);
-      meta.ogImage = new URL(meta.ogImage, base.origin).toString();
+    // Validate and make relative og:image absolute (http/https only)
+    if (meta.ogImage) {
+      meta.ogImage = resolveSafeHttpUrl(meta.ogImage, current);
     }
 
     return meta;
@@ -127,11 +266,18 @@ async function fetchOgMetadata(url: string): Promise<OgMetadata> {
 // POST /link - Create a new link
 linkRoutes.on("POST", ["/", "/pinned", "/hidden"], async (c) => {
   const userId = c.get("userId");
-  const { url, title, description, screenshot, hidden, tags = [] } = await c.req.json();
-
-  if (!url) {
-    return c.json({ error: "URL is required" }, 400);
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== "object") {
+    return c.json({ error: "Invalid request body" }, 400);
   }
+  const { url, title, description, screenshot, hidden, tags: rawTags = [] } =
+    body as Record<string, unknown>;
+
+  const parsedUrl = parseHttpUrl(url);
+  if (!parsedUrl) {
+    return c.json({ error: "A valid http(s) URL is required" }, 400);
+  }
+  const safeUrl = (url as string).trim();
 
   if (c.req.path.endsWith("/pinned") && !screenshot) return c.json({ error: "A pin screenshot is required" }, 400);
   if (screenshot !== undefined && (
@@ -146,21 +292,25 @@ linkRoutes.on("POST", ["/", "/pinned", "/hidden"], async (c) => {
     (hidden ?? ((await users.getById(userId))?.newLinksPublic === false));
 
   // Fetch OG metadata from the URL
-  const metadata = await fetchOgMetadata(url);
+  const metadata = await fetchOgMetadata(safeUrl);
 
   // Resolve tag names to IDs
+  const tagList = Array.isArray(rawTags)
+    ? rawTags.filter((t): t is string => typeof t === "string")
+    : [];
   const tagIds =
-    tags.length > 0 ? await resolveTagNames(userId, tags) : undefined;
+    tagList.length > 0 ? await resolveTagNames(userId, tagList) : undefined;
 
   const link = await links.create({
     userId,
-    url,
-    title: title || metadata.ogTitle,
-    description: description || metadata.ogDescription,
+    url: safeUrl,
+    title: (typeof title === "string" && title) || metadata.ogTitle,
+    description:
+      (typeof description === "string" && description) || metadata.ogDescription,
     tagIds,
     ...metadata,
     ...(hideFromFeed ? { hidden: true } : {}),
-    ...(screenshot ? { screenshot } : {}),
+    ...(typeof screenshot === "string" && screenshot ? { screenshot } : {}),
   });
 
   return c.json(link ? await hydrateItem(link) : null, 201);
@@ -171,14 +321,14 @@ linkRoutes.on("POST", ["/", "/pinned", "/hidden"], async (c) => {
 linkRoutes.get("/", async (c) => {
   const userId = c.get("userId");
   const limitParam = c.req.query("limit");
+  const tagNames = c.req.queries("tag");
+  const tagIds = tagNames?.length
+    ? await tags.findIdsByNames(userId, tagNames)
+    : undefined;
 
   if (limitParam) {
-    const numItems = Math.min(parseInt(limitParam) || 25, 100);
+    const numItems = Math.max(1, Math.min(parseInt(limitParam, 10) || 25, 100));
     const cursor = c.req.query("cursor") || null;
-    const tagNames = c.req.queries("tag");
-    const tagIds = tagNames?.length
-      ? await tags.findIdsByNames(userId, tagNames)
-      : undefined;
     const result = await links.paginatedListByUser(userId, numItems, cursor, {
       tagIds,
     });
@@ -190,7 +340,10 @@ linkRoutes.get("/", async (c) => {
   }
 
   const allLinks = await links.listByUser(userId);
-  return c.json(await hydrateItems(allLinks));
+  const filtered = tagIds
+    ? allLinks.filter((l) => l.tagIds?.some((id) => tagIds.includes(id)))
+    : allLinks;
+  return c.json(await hydrateItems(filtered));
 });
 
 // GET /link/tags - Tags used across the user's links
@@ -240,6 +393,76 @@ linkRoutes.patch("/bulk/visibility", async (c) => {
   return c.json({ updated });
 });
 
+// GET /link/:id/comments - List comments on the owner's saved link
+linkRoutes.get("/:id/comments", async (c) => {
+  const userId = c.get("userId");
+  const id = c.req.param("id");
+
+  const link = await links.getById(id, { includeScreenshot: false });
+  if (!link || link.userId !== userId) {
+    return c.json({ error: "Link not found" }, 404);
+  }
+
+  const items = await comments.listByLink(link._id);
+  return c.json({
+    comments: items.map((comment) => serializeComment(comment, userId)),
+  });
+});
+
+// POST /link/:id/comments - Owner adds a comment or reply on their saved link
+linkRoutes.post("/:id/comments", async (c) => {
+  const userId = c.get("userId");
+  const id = c.req.param("id");
+
+  const link = await links.getById(id, { includeScreenshot: false });
+  if (!link || link.userId !== userId) {
+    return c.json({ error: "Link not found" }, 404);
+  }
+
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = parseCommentInput(rawBody);
+  if (!parsed.ok) return c.json({ error: parsed.error }, 400);
+
+  const parentCheck = await validateParentComment(link._id, parsed.parentId);
+  if (!parentCheck.ok) return c.json({ error: parentCheck.error }, 404);
+
+  const author = await users.getById(userId);
+  if (!author) return c.json({ error: "Unauthorized" }, 401);
+
+  const created = await comments.create({
+    linkId: link._id,
+    userId: author._id,
+    username: author.username,
+    parentId: parsed.parentId,
+    body: parsed.body,
+  });
+
+  if (!created) return c.json({ error: "Failed to create comment" }, 500);
+  return c.json(serializeComment(created, userId), 201);
+});
+
+// DELETE /link/:id/comments/:commentId - Owner deletes any comment on their saved link
+linkRoutes.delete("/:id/comments/:commentId", async (c) => {
+  const userId = c.get("userId");
+  const id = c.req.param("id");
+
+  const link = await links.getById(id, { includeScreenshot: false });
+  if (!link || link.userId !== userId) {
+    return c.json({ error: "Link not found" }, 404);
+  }
+
+  const existing = await comments.getById(c.req.param("commentId"));
+  if (!existing || existing.linkId !== link._id) {
+    return c.json({ error: "Comment not found" }, 404);
+  }
+
+  const deletedIds = await comments.removeWithDescendants(
+    link._id,
+    existing._id,
+  );
+  return c.json({ deletedIds });
+});
+
 // GET /link/:id - Get a specific link
 linkRoutes.get("/:id", async (c) => {
   const userId = c.get("userId");
@@ -263,48 +486,55 @@ linkRoutes.put("/:id", async (c) => {
   const userId = c.get("userId");
   const id = c.req.param("id");
 
-  try {
-    const existing = await links.getById(id);
-
-    if (!existing || existing.userId !== userId) {
-      return c.json({ error: "Link not found" }, 404);
-    }
-
-    const body = await c.req.json();
-
-    // Resolve tag names to IDs if provided
-    const tagIds = body.tags
-      ? await resolveTagNames(userId, body.tags)
-      : undefined;
-
-    const link = await links.update(id, {
-      url: body.url,
-      title: body.title,
-      description: body.description,
-      tagIds,
-      hidden: typeof body.hidden === "boolean" ? body.hidden : undefined,
-    });
-
-    return c.json(link ? await hydrateItem(link) : null);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Link not found";
-    return c.json({ error: message }, 404);
+  const existing = await links.getById(id, { includeScreenshot: false });
+  if (!existing || existing.userId !== userId) {
+    return c.json({ error: "Link not found" }, 404);
   }
+
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== "object") {
+    return c.json({ error: "Invalid request body" }, 400);
+  }
+
+  if (body.url !== undefined && !parseHttpUrl(body.url)) {
+    return c.json({ error: "A valid http(s) URL is required" }, 400);
+  }
+
+  // Resolve tag names to IDs if provided
+  const tagIds = Array.isArray(body.tags)
+    ? await resolveTagNames(
+        userId,
+        body.tags.filter((t: unknown): t is string => typeof t === "string"),
+      )
+    : undefined;
+
+  const link = await links.update(id, {
+    url: typeof body.url === "string" ? body.url.trim() : undefined,
+    title: typeof body.title === "string" ? body.title : undefined,
+    description:
+      typeof body.description === "string" ? body.description : undefined,
+    tagIds,
+    hidden: typeof body.hidden === "boolean" ? body.hidden : undefined,
+  });
+
+  return c.json(link ? await hydrateItem(link) : null);
 });
 
 // DELETE /link/bulk - Bulk delete links
 linkRoutes.delete("/bulk", async (c) => {
   const userId = c.get("userId");
-  const { ids } = await c.req.json();
+  const body = await c.req.json().catch(() => null);
+  const ids = body?.ids;
 
-  if (!ids || !Array.isArray(ids) || ids.length === 0) {
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 200) {
     return c.json({ error: "ids array is required" }, 400);
   }
 
   let deleted = 0;
   for (const id of ids) {
+    if (typeof id !== "string") continue;
     try {
-      const link = await links.getById(id);
+      const link = await links.getById(id, { includeScreenshot: false });
       if (link && link.userId === userId) {
         await links.remove(id);
         deleted++;
@@ -323,7 +553,7 @@ linkRoutes.delete("/:id", async (c) => {
   const id = c.req.param("id");
 
   try {
-    const link = await links.getById(id);
+    const link = await links.getById(id, { includeScreenshot: false });
 
     if (!link || link.userId !== userId) {
       return c.json({ error: "Link not found" }, 404);

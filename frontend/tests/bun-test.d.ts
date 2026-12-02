@@ -3,6 +3,7 @@ declare module "bun:test" {
   export function it(label: string, fn: () => void | Promise<void>): void;
   export function expect(value: unknown): {
     toBe(expected: unknown): void;
+    toEqual(expected: unknown): void;
     toContain(expected: unknown): void;
     toBeLessThan(expected: number): void;
     not: {

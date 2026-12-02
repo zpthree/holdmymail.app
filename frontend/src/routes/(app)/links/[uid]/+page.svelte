@@ -1,5 +1,6 @@
 <script lang="ts">
   import DeleteLinksButton from "$lib/components/DeleteLinksButton.svelte";
+  import LinkComments from "$lib/components/LinkComments.svelte";
   import LinkImagePreview from "$lib/components/LinkImagePreview.svelte";
   import LinkVisibilityButton from "$lib/components/LinkVisibilityButton.svelte";
   import { auth } from "$lib/stores/auth";
@@ -8,7 +9,8 @@
   import { goto } from "$app/navigation";
   import ShareButton from "$lib/components/ShareButton.svelte";
   import SEO from "$lib/components/SEO.svelte";
-  import { tagFilterHref } from "$lib/tagFilter";
+  import TagHash from "$lib/components/TagHash.svelte";
+  import { tagFilterHref, tagLabel } from "$lib/tagFilter";
 
   let { data } = $props();
   let link = $derived<Link | null>(data.link);
@@ -124,7 +126,7 @@
         >
           {link.ogSiteName || hostname(link.url)}
         </a>
-        <span class="date">{formatDate(link._creationTime)}</span>
+        <span class="date">{formatDate(link.publishedAt ?? link._creationTime)}</span>
       </div>
     </header>
 
@@ -144,7 +146,7 @@
       <div class="tags">
         {#each link.tags as tag}
           <a href={tagFilterHref("/links", [tag.name])} class="tag"
-            >{tag.name}</a
+            ><TagHash /><span>{tagLabel(tag.name)}</span></a
           >
         {/each}
       </div>
@@ -182,6 +184,17 @@
     {#if error}
       <p class="error">{error}</p>
     {/if}
+
+    <LinkComments
+      comments={data.comments}
+      currentUsername={data.user?.username ?? null}
+      isLinkOwner={true}
+      canComment={Boolean($auth.token)}
+      onCreate={(body, parentId) =>
+        linkApi.createComment(link!._id, { body, parentId }, $auth.token!)}
+      onDelete={async (commentId) =>
+        (await linkApi.deleteComment(link!._id, commentId, $auth.token!)).deletedIds}
+    />
   {/if}
 </div>
 
@@ -274,7 +287,7 @@
   .tags {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
+    gap: 0.5rem;
     margin-bottom: 1.25rem;
   }
 

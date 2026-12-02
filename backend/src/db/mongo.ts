@@ -92,6 +92,7 @@ export async function paginateByUser<T extends Document>(
   continueCursor: string;
   isDone: boolean;
 }> {
+  const safeLimit = Math.max(1, Math.min(Math.floor(numItems) || 25, 100));
   const filter: Record<string, unknown> = { ...extraFilter, userId };
   if (cursor) {
     const oid = toId(cursor);
@@ -101,11 +102,11 @@ export async function paginateByUser<T extends Document>(
   const docs = await collection
     .find(filter as Filter<T>, projection ? { projection } : undefined)
     .sort({ _id: -1 })
-    .limit(numItems + 1)
+    .limit(safeLimit + 1)
     .toArray();
 
-  const hasMore = docs.length > numItems;
-  const pageDocs = hasMore ? docs.slice(0, numItems) : docs;
+  const hasMore = docs.length > safeLimit;
+  const pageDocs = hasMore ? docs.slice(0, safeLimit) : docs;
   const page = serializeMany(pageDocs as WithId<T>[]);
   const continueCursor = page.length ? page[page.length - 1]._id : "";
 
@@ -136,6 +137,7 @@ async function ensureIndexes(database: Db) {
   await database.collection("senders").createIndexes([
     { key: { userId: 1 } },
     { key: { userId: 1, email: 1 } },
+    { key: { userId: 1, tagIds: 1 } },
   ]);
   await database.collection("emails").createIndexes([
     { key: { userId: 1 } },
@@ -145,7 +147,7 @@ async function ensureIndexes(database: Db) {
     { key: { userId: 1, senderId: 1 } },
     { key: { userId: 1, fromEmail: 1 } },
     { key: { delivered: 1, scheduledFor: 1 } },
-    { key: { messageId: 1 }, unique: true, sparse: true },
+    { key: { userId: 1, messageId: 1 }, unique: true, sparse: true },
   ]);
   await database.collection("digests").createIndexes([
     { key: { userId: 1 } },
@@ -155,7 +157,13 @@ async function ensureIndexes(database: Db) {
   await database.collection("links").createIndexes([
     { key: { userId: 1 } },
     { key: { userId: 1, _id: -1 } },
+    { key: { userId: 1, publishedAt: -1 } },
     { key: { userId: 1, tagIds: 1 } },
     { key: { userId: 1, url: 1 } },
+  ]);
+  await database.collection("linkComments").createIndexes([
+    { key: { linkId: 1, _id: 1 } },
+    { key: { parentId: 1 } },
+    { key: { userId: 1 } },
   ]);
 }

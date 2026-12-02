@@ -170,7 +170,9 @@ export async function getPlanPrices(): Promise<BillingPlansResult> {
     plans: { monthly, yearly },
   };
 
-  plansCache = { data, expiresAt: Date.now() + PLANS_CACHE_TTL_MS };
+  if (monthly || yearly) {
+    plansCache = { data, expiresAt: Date.now() + PLANS_CACHE_TTL_MS };
+  }
   return data;
 }
 
@@ -392,9 +394,12 @@ export async function createPortalSession(
   const stripe = getStripe();
   const frontendUrl = getFrontendUrl();
   const safePath =
-    returnPath && returnPath.startsWith("/") && !returnPath.startsWith("//")
+    returnPath &&
+    returnPath.startsWith("/") &&
+    !returnPath.startsWith("//") &&
+    !returnPath.startsWith("/\\")
       ? returnPath
-      : `/user/${user.username}`;
+      : `/user/${encodeURIComponent(user.username)}`;
 
   const session = await stripe.billingPortal.sessions.create({
     customer: user.stripeCustomerId,
@@ -484,48 +489,57 @@ export async function handleStripeWebhook(
     return { received: true, duplicate: true, type: event.type };
   }
 
-  switch (event.type) {
-    case "checkout.session.completed": {
-      const session = event.data.object as Stripe.Checkout.Session;
-      if (session.mode === "subscription" && session.subscription) {
-        const subId = getStringId(session.subscription);
-        const userId =
-          session.client_reference_id || session.metadata?.userId || undefined;
-        const customerId = getStringId(session.customer);
-        if (userId && customerId) {
-          await users.updateSubscription(userId, {
-            stripeCustomerId: customerId,
-          });
+  try {
+    switch (event.type) {
+      case "checkout.session.completed": {
+        const session = event.data.object as Stripe.Checkout.Session;
+        if (session.mode === "subscription" && session.subscription) {
+          const subId = getStringId(session.subscription);
+          const userId =
+            session.client_reference_id || session.metadata?.userId || undefined;
+          const customerId = getStringId(session.customer);
+          if (userId && customerId) {
+            await users.updateSubscription(userId, {
+              stripeCustomerId: customerId,
+            });
+          }
+          if (subId) {
+            const subscription = await stripe.subscriptions.retrieve(subId);
+            await syncSubscriptionObject(subscription, userId);
+          }
         }
+        break;
+      }
+
+      case "customer.subscription.created":
+      case "customer.subscription.updated":
+      case "customer.subscription.deleted": {
+        const eventSub = event.data.object as Stripe.Subscription;
+        const latestSub = await stripe.subscriptions
+          .retrieve(eventSub.id)
+          .catch(() => eventSub);
+        await syncSubscriptionObject(latestSub);
+        break;
+      }
+
+      case "invoice.paid":
+      case "invoice.payment_failed": {
+        const invoice = event.data.object as Stripe.Invoice;
+        const subId = extractInvoiceSubscriptionId(invoice);
         if (subId) {
           const subscription = await stripe.subscriptions.retrieve(subId);
-          await syncSubscriptionObject(subscription, userId);
+          await syncSubscriptionObject(subscription);
         }
+        break;
       }
-      break;
-    }
 
-    case "customer.subscription.created":
-    case "customer.subscription.updated":
-    case "customer.subscription.deleted": {
-      const subscription = event.data.object as Stripe.Subscription;
-      await syncSubscriptionObject(subscription);
-      break;
+      default:
+        break;
     }
-
-    case "invoice.paid":
-    case "invoice.payment_failed": {
-      const invoice = event.data.object as Stripe.Invoice;
-      const subId = extractInvoiceSubscriptionId(invoice);
-      if (subId) {
-        const subscription = await stripe.subscriptions.retrieve(subId);
-        await syncSubscriptionObject(subscription);
-      }
-      break;
-    }
-
-    default:
-      break;
+  } catch (err) {
+    // Allow Stripe retries to reprocess if a transient error occurred
+    await users.deleteStripeWebhookEvent(event.id).catch(() => {});
+    throw err;
   }
 
   return { received: true, type: event.type };

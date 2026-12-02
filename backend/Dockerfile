@@ -7,6 +7,8 @@ RUN bun install --frozen-lockfile --production
 
 COPY src ./src
 
+USER bun
+
 ENV PORT=3000
 EXPOSE 3000
 

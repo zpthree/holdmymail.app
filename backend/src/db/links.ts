@@ -1,17 +1,60 @@
-import { col, paginateByUser, serialize, serializeMany, toId } from "./mongo";
-import type { LinkDoc } from "./types";
+import type { ObjectId, WithId } from "mongodb";
+import { col, serialize, serializeMany, toId } from "./mongo";
+import type { LinkCommentDoc, LinkDoc } from "./types";
 
 const withoutScreenshot = { screenshot: 0 };
 const links = () => col<LinkDoc>("links");
+
+export function linkDate(link: Pick<LinkDoc, "publishedAt" | "_creationTime">): number {
+  return link.publishedAt ?? link._creationTime;
+}
+
+export function resolvePublishedAt(
+  existing: Pick<LinkDoc, "hidden" | "publishedAt" | "_creationTime">,
+  nextHidden: boolean,
+  now = Date.now(),
+): number | undefined {
+  if (existing.publishedAt !== undefined) return existing.publishedAt;
+  if (!existing.hidden) return existing._creationTime;
+  return nextHidden ? undefined : now;
+}
+
+function compareLinksByDateDesc(
+  a: { _id: string; publishedAt?: number; _creationTime: number },
+  b: { _id: string; publishedAt?: number; _creationTime: number },
+): number {
+  const diff = linkDate(b) - linkDate(a);
+  if (diff !== 0) return diff;
+  return b._id.localeCompare(a._id);
+}
+
+function parseLinkCursor(cursor: string | null): { time?: number; id: ObjectId } | null {
+  if (!cursor) return null;
+  const sep = cursor.indexOf("_");
+  if (sep > 0) {
+    const time = Number(cursor.slice(0, sep));
+    const id = toId(cursor.slice(sep + 1));
+    if (Number.isFinite(time) && id) return { time, id };
+  }
+  const id = toId(cursor);
+  return id ? { id } : null;
+}
 
 function isHashRoute(hash: string): boolean {
   return hash.startsWith("#/") || hash.startsWith("#!");
 }
 
+function stripPinHash(hash: string): string {
+  const idx = hash.lastIndexOf("|hml-pin=");
+  if (idx < 0) return hash;
+  const cleaned = hash.slice(0, idx);
+  return cleaned === "#" ? "" : cleaned;
+}
+
 /**
  * Canonicalize a URL for comparison:
  * - Lowercases protocol and hostname, drops default ports (handled by URL)
- * - Strips non-route hash fragments (keeps `#/...` and `#!...`)
+ * - Strips pin markers and non-route hash fragments (keeps `#/...` and `#!...`)
  * - Removes trailing slashes on non-root paths
  */
 export function normalizeUrl(rawUrl: string): string {
@@ -20,7 +63,10 @@ export function normalizeUrl(rawUrl: string): string {
 
   try {
     const u = new URL(trimmed);
-    if (u.hash && !isHashRoute(u.hash)) {
+    const cleanedHash = stripPinHash(u.hash);
+    if (cleanedHash && isHashRoute(cleanedHash)) {
+      u.hash = cleanedHash;
+    } else {
       u.hash = "";
     }
     if (u.pathname.length > 1) {
@@ -46,7 +92,14 @@ export function getUrlMatchCandidates(rawUrl: string): string[] {
     const parsed = new URL(trimmed);
     const variants: URL[] = [parsed];
 
-    if (parsed.hash && !isHashRoute(parsed.hash)) {
+    const cleanedHash = stripPinHash(parsed.hash);
+    if (cleanedHash !== parsed.hash) {
+      const noPin = new URL(parsed.toString());
+      noPin.hash = cleanedHash;
+      variants.push(noPin);
+    }
+
+    if (cleanedHash && !isHashRoute(cleanedHash)) {
       const noHash = new URL(parsed.toString());
       noHash.hash = "";
       variants.push(noHash);
@@ -109,25 +162,49 @@ export async function listUrlsByUser(userId: string): Promise<string[]> {
     .filter((u): u is string => typeof u === "string" && u.length > 0);
 }
 
-export async function listByUserSince(userId: string, since: number, through: number, filter: LinkListFilter = {}) {
+export async function listByUserSince(
+  userId: string,
+  since: number,
+  through: number,
+  filter: LinkListFilter & { byCreationTime?: boolean } = {},
+) {
+  const { byCreationTime, ...listFilter } = filter;
+  const timeFilter = byCreationTime
+    ? { _creationTime: { $gt: since, $lte: through } }
+    : {
+        $or: [
+          { publishedAt: { $gt: since, $lte: through } },
+          { publishedAt: { $exists: false }, _creationTime: { $gt: since, $lte: through } },
+        ],
+      };
+
   const docs = await links()
-    .find({ userId, ...buildFilter(filter), _creationTime: { $gt: since, $lte: through } }, { projection: withoutScreenshot })
+    .find(
+      {
+        userId,
+        ...buildFilter(listFilter),
+        ...timeFilter,
+      },
+      { projection: withoutScreenshot },
+    )
     .sort({ _id: -1 })
     .toArray();
-  return serializeMany(docs);
+  return serializeMany(docs).sort(compareLinksByDateDesc);
 }
 
 export async function create(args: Omit<LinkDoc, "_creationTime">) {
+  const now = Date.now();
   const result = await links().insertOne({
     ...args,
-    _creationTime: Date.now(),
+    _creationTime: now,
+    ...(args.hidden ? {} : { publishedAt: args.publishedAt ?? now }),
   });
   return serialize(await links().findOne({ _id: result.insertedId }, { projection: withoutScreenshot }));
 }
 
 export async function listByUser(userId: string) {
   const docs = await links().find({ userId }, { projection: withoutScreenshot }).sort({ _id: -1 }).toArray();
-  return serializeMany(docs);
+  return serializeMany(docs).sort(compareLinksByDateDesc);
 }
 
 export interface LinkListFilter {
@@ -150,14 +227,57 @@ export async function paginatedListByUser(
   cursor: string | null,
   listFilter: LinkListFilter = {},
 ) {
-  return paginateByUser(
-    links(),
+  const safeLimit = Math.max(1, Math.min(Math.floor(numItems) || 25, 100));
+  const matchFilter: Record<string, unknown> = {
+    ...buildFilter(listFilter),
     userId,
-    numItems,
-    cursor,
-    buildFilter(listFilter),
-    withoutScreenshot,
+  };
+  const parsedCursor = parseLinkCursor(cursor);
+
+  const pipeline: Record<string, unknown>[] = [
+    { $match: matchFilter },
+    { $project: { screenshot: 0 } },
+    {
+      $addFields: {
+        _sortTime: {
+          $ifNull: [
+            "$publishedAt",
+            { $ifNull: ["$_creationTime", { $toLong: { $toDate: "$_id" } }] },
+          ],
+        },
+      },
+    },
+  ];
+
+  if (parsedCursor) {
+    if (parsedCursor.time !== undefined) {
+      pipeline.push({
+        $match: {
+          $or: [
+            { _sortTime: { $lt: parsedCursor.time } },
+            { _sortTime: parsedCursor.time, _id: { $lt: parsedCursor.id } },
+          ],
+        },
+      });
+    } else {
+      pipeline.push({ $match: { _id: { $lt: parsedCursor.id } } });
+    }
+  }
+
+  pipeline.push(
+    { $sort: { _sortTime: -1, _id: -1 } },
+    { $limit: safeLimit + 1 },
+    { $project: { _sortTime: 0 } },
   );
+
+  const docs = await links().aggregate<WithId<LinkDoc>>(pipeline).toArray();
+  const hasMore = docs.length > safeLimit;
+  const pageDocs = hasMore ? docs.slice(0, safeLimit) : docs;
+  const page = serializeMany(pageDocs);
+  const last = page.length ? page[page.length - 1] : null;
+  const continueCursor = last ? `${linkDate(last)}_${last._id}` : "";
+
+  return { page, continueCursor, isDone: !hasMore };
 }
 
 /** Distinct tag IDs used across a user's links */
@@ -177,25 +297,61 @@ export async function setHidden(userId: string, ids: string[], hidden: boolean) 
     .map(toId)
     .filter((id): id is NonNullable<typeof id> => !!id);
   if (oids.length === 0) return 0;
+  const now = Date.now();
   const result = await links().updateMany(
     { _id: { $in: oids }, userId },
-    { $set: { hidden } },
+    [
+      {
+        $set: {
+          publishedAt: {
+            $ifNull: [
+              "$publishedAt",
+              {
+                $cond: [
+                  { $eq: ["$hidden", true] },
+                  hidden ? "$$REMOVE" : now,
+                  "$_creationTime",
+                ],
+              },
+            ],
+          },
+          hidden,
+        },
+      },
+    ],
   );
   return result.matchedCount;
 }
 
-export async function getPublicById(userId: string, id: string) {
+export async function getPublicById(
+  userId: string,
+  id: string,
+  { includeScreenshot = true }: { includeScreenshot?: boolean } = {},
+) {
   const oid = toId(id);
   if (!oid) return null;
-  return serialize(await links().findOne(
-    { _id: oid, userId, hidden: { $ne: true } },
-  ));
+  const doc = includeScreenshot
+    ? await links().findOne({ _id: oid, userId, hidden: { $ne: true } })
+    : await links().findOne<WithId<LinkDoc>>(
+        { _id: oid, userId, hidden: { $ne: true } },
+        { projection: withoutScreenshot },
+      );
+  return serialize(doc);
 }
 
-export async function getById(id: string) {
+export async function getById(
+  id: string,
+  { includeScreenshot = true }: { includeScreenshot?: boolean } = {},
+) {
   const oid = toId(id);
   if (!oid) return null;
-  return serialize(await links().findOne({ _id: oid }));
+  const doc = includeScreenshot
+    ? await links().findOne({ _id: oid })
+    : await links().findOne<WithId<LinkDoc>>(
+        { _id: oid },
+        { projection: withoutScreenshot },
+      );
+  return serialize(doc);
 }
 
 export async function update(
@@ -218,9 +374,28 @@ export async function update(
 ) {
   const oid = toId(id);
   if (!oid) return null;
-  const filtered = Object.fromEntries(
+  const filtered: Record<string, unknown> = Object.fromEntries(
     Object.entries(updates).filter(([, v]) => v !== undefined),
   );
+  if (typeof updates.hidden === "boolean") {
+    const existing = await links().findOne(
+      { _id: oid },
+      { projection: { hidden: 1, publishedAt: 1, _creationTime: 1 } },
+    );
+    if (!existing) return null;
+    const creationTime = existing._creationTime ?? oid.getTimestamp().getTime();
+    const publishedAt = resolvePublishedAt(
+      {
+        hidden: existing.hidden,
+        publishedAt: existing.publishedAt,
+        _creationTime: creationTime,
+      },
+      updates.hidden,
+    );
+    if (publishedAt !== undefined) {
+      filtered.publishedAt = publishedAt;
+    }
+  }
   if (Object.keys(filtered).length > 0) {
     await links().updateOne({ _id: oid }, { $set: filtered });
   }
@@ -231,4 +406,5 @@ export async function remove(id: string) {
   const oid = toId(id);
   if (!oid) return;
   await links().deleteOne({ _id: oid });
+  await col<LinkCommentDoc>("linkComments").deleteMany({ linkId: oid.toString() });
 }

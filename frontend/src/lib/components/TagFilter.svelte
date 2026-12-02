@@ -1,15 +1,21 @@
 <script lang="ts">
   import type { LinkTag } from "$lib/api";
+  import TagHash from "$lib/components/TagHash.svelte";
+  import { tagLabel } from "$lib/tagFilter";
 
   let {
     tags,
     selected,
     onchange,
+    align = "left",
+    showChips = true,
   }: {
     tags: LinkTag[];
     /** Selected tag names */
     selected: string[];
     onchange: (names: string[]) => void;
+    align?: "left" | "right";
+    showChips?: boolean;
   } = $props();
 
   let details = $state<HTMLDetailsElement>();
@@ -50,7 +56,12 @@
     <summary class="btn btn-white">
       Tags{selected.length > 0 ? ` (${selected.length})` : ""}
     </summary>
-    <div class="menu" role="group" aria-label="Filter by tags">
+    <div
+      class="menu"
+      class:align-right={align === "right"}
+      role="group"
+      aria-label="Filter by tags"
+    >
       {#if options.length === 0}
         <p class="empty">No tags yet</p>
       {:else}
@@ -61,14 +72,16 @@
               checked={selected.includes(name)}
               onchange={() => toggle(name)}
             />
-            <span>{name}</span>
+            <span class="option-tag"
+              ><TagHash /><span>{tagLabel(name)}</span></span
+            >
           </label>
         {/each}
       {/if}
     </div>
   </details>
 
-  {#if selected.length > 0}
+  {#if showChips && selected.length > 0}
     <ul class="chips" aria-label="Active tag filters">
       {#each selected as name (name)}
         <li>
@@ -78,7 +91,10 @@
             onclick={() => toggle(name)}
             aria-label="Remove {name} filter"
           >
-            {name} <span aria-hidden="true">×</span>
+            <TagHash /><span>{tagLabel(name)}</span><span
+              class="remove"
+              aria-hidden="true">×</span
+            >
           </button>
         </li>
       {/each}
@@ -137,6 +153,11 @@
     max-width: min(20rem, calc(100vw - 2rem));
     max-height: 18rem;
     overflow-y: auto;
+
+    &.align-right {
+      right: 0;
+      left: auto;
+    }
   }
 
   .menu label {
@@ -165,30 +186,33 @@
     font-size: var(--fs-sm);
   }
 
+  .option-tag {
+    display: inline-flex;
+    align-items: center;
+  }
+
   .chips {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.5rem;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
   .chips .tag {
-    cursor: pointer;
-    gap: 0.25rem;
     font-family: inherit;
-    transition:
-      background-color 150ms ease,
-      border-color 150ms ease,
-      color 150ms ease;
+  }
 
-    &:hover {
-      border-color: var(--accent);
-      background: var(--accent-fill);
-      color: var(--on-accent);
-    }
+  .chips .remove {
+    margin-left: 0.15rem;
+    color: var(--ink-subtle);
+    font-size: 0.95em;
+  }
+
+  .chips .tag:hover .remove {
+    color: currentColor;
   }
 
   .clear {

@@ -21,13 +21,14 @@
     </filter>
   </defs>
   <path
-    fill="var(--accent-fill, #ffdf00)"
+    fill="#fff"
     stroke="#fff"
     stroke-width="5"
     stroke-linejoin="miter"
     filter={`url(#${shadowId})`}
     d={stampEdge}
   />
+  <rect x="6" y="6" width="34" height="34" fill="var(--accent-fill, #ffdf00)" />
   <g fill="var(--on-accent, #141414)">
     <rect x="16" y="15" width="5" height="16" rx="1.25" />
     <rect x="25" y="15" width="5" height="16" rx="1.25" />

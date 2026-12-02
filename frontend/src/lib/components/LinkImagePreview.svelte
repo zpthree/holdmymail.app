@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CloseIcon from "$lib/components/CloseIcon.svelte";
   import { lockDialogScroll } from "$lib/modalScrollLock";
 
   let { src, alt, cropped = false }: {
@@ -42,7 +43,14 @@
     onclose={() => trigger?.focus({ preventScroll: true })}
   >
     <div class="preview-content">
-      <button type="button" class="btn btn-white" onclick={() => dialog?.close()}>Close</button>
+      <button
+        type="button"
+        class="btn btn-white close-btn"
+        aria-label="Close enlarged link image"
+        onclick={() => dialog?.close()}
+      >
+        <CloseIcon />
+      </button>
       <div class="preview-media">
         <img {src} {alt} loading="lazy" style:--image-ratio={aspectRatio} />
       </div>
@@ -123,6 +131,14 @@
   .preview-content button {
     justify-self: end;
     pointer-events: auto;
+  }
+
+  .close-btn {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    width: 2.25rem;
+    height: 2.25rem;
   }
 
   .preview-media {

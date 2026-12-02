@@ -48,7 +48,7 @@ function mockCollections({
     return doc;
   };
 
-  spyOn(mongo, "col").mockImplementation((name) => {
+  spyOn(mongo, "col").mockImplementation(((name: string) => {
     const collections = {
       users: { findOne: () => ({ ...user, linksPublic }) },
       links: { findOne: findLink },
@@ -66,7 +66,7 @@ function mockCollections({
     return collections[
       name as keyof typeof collections
     ] as unknown as ReturnType<typeof mongo.col>;
-  });
+  }) as unknown as typeof mongo.col);
 }
 
 afterEach(() => mock.restore());

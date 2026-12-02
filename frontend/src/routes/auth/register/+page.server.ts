@@ -17,7 +17,11 @@ export const load: PageServerLoad = async ({ fetch, url, cookies }) => {
           : null,
     };
   }
-  const pricing = await billingApi.getPlans(fetch);
+  const pricing = await billingApi.getPlans(fetch).catch(() => ({
+    configured: false,
+    trialDays: 14,
+    plans: { monthly: null, yearly: null },
+  }));
   return { pricing };
 };
 

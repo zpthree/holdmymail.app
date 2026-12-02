@@ -4,6 +4,8 @@
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
   import SEO from "$lib/components/SEO.svelte";
+  import TagHash from "$lib/components/TagHash.svelte";
+  import { tagFilterHref, tagLabel } from "$lib/tagFilter";
 
   let { data } = $props();
   let sender = $derived<Sender | null>(data.sender);
@@ -73,8 +75,10 @@
         <span class="sender-email">{sender.email}</span>
         {#if sender.tags.length > 0}
           <div class="sender-tags">
-            {#each sender.tags as tag}
-              <span class="tag">{tag.name}</span>
+            {#each sender.tags as tag (tag._id)}
+              <a href={tagFilterHref("/inbox", [tag.name])} class="tag"
+                ><TagHash /><span>{tagLabel(tag.name)}</span></a
+              >
             {/each}
           </div>
         {/if}
@@ -212,7 +216,7 @@
   .sender-tags {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem;
+    gap: 0.5rem;
     margin-top: 0.35rem;
   }
 

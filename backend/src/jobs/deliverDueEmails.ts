@@ -1,6 +1,56 @@
 import { emails, users, senders, tags, links, digests } from "../db";
+import type { FollowedFeed } from "../db/types";
 import { buildDigestHtml, buildDigestSummaryHtml, type DigestLink } from "../emails/digest";
 import { hasActiveSubscription } from "../billing/subscription";
+
+export async function collectFollowedLinks(
+  followedFeeds: FollowedFeed[] | undefined,
+  sinceTime: number,
+  sentAt: number,
+): Promise<DigestLink[]> {
+  const followedLinks: DigestLink[] = [];
+  const seenLinkIds = new Set<string>();
+  const ownerCache = new Map<string, Awaited<ReturnType<typeof users.getById>>>();
+
+  for (const follow of followedFeeds ?? []) {
+    let owner = ownerCache.get(follow.userId);
+    if (!ownerCache.has(follow.userId)) {
+      owner = await users.getById(follow.userId);
+      ownerCache.set(follow.userId, owner);
+    }
+    if (!owner?.linksPublic || !hasActiveSubscription(owner)) continue;
+
+    const filterTags = users.normalizeFollowTags(follow.tags);
+    let tagIds: string[] | undefined;
+    if (filterTags.length > 0) {
+      tagIds = await tags.findIdsByNames(owner._id, filterTags);
+      if (tagIds.length === 0) continue;
+    }
+
+    const shared = await links.listByUserSince(
+      owner._id,
+      Math.max(sinceTime, follow.followedAt),
+      sentAt,
+      { publicOnly: true, tagIds },
+    );
+    for (const link of shared) {
+      if (!/^https?:\/\//i.test(link.url) || seenLinkIds.has(link._id)) continue;
+      seenLinkIds.add(link._id);
+      followedLinks.push({
+        _id: link._id,
+        url: link.url,
+        title: link.title,
+        ogTitle: link.ogTitle,
+        ogImage: link.ogImage,
+        sharedBy: owner.username,
+        createdAt: links.linkDate(link),
+      });
+    }
+  }
+
+  followedLinks.sort((a, b) => b.createdAt - a.createdAt);
+  return followedLinks;
+}
 
 let digestQueue: Promise<unknown> = Promise.resolve();
 
@@ -38,149 +88,156 @@ async function deliverDueEmailsInner(): Promise<{
   let totalDelivered = 0;
 
   for (const [userId, userEmails] of byUser) {
-    const user = await users.getById(userId);
-    if (!user) continue;
-    if (!hasActiveSubscription(user)) {
+    let createdDigestId: string | null = null;
+    try {
+      const user = await users.getById(userId);
+      if (!user) continue;
+      if (!hasActiveSubscription(user)) {
+        console.log(
+          `[digest] skipping ${userEmails.length} email(s) for user ${userId} (no active subscription)`,
+        );
+        continue;
+      }
+
+      const to = user.deliveryEmail || user.email;
       console.log(
-        `[digest] skipping ${userEmails.length} email(s) for user ${userId} (no active subscription)`,
+        `[digest] sending ${userEmails.length} email(s) for user ${userId} to ${to}`,
       );
-      continue;
-    }
 
-    const to = user.deliveryEmail || user.email;
-    console.log(
-      `[digest] sending ${userEmails.length} email(s) for user ${userId} to ${to}`,
-    );
+      const senderIds = [
+        ...new Set(userEmails.map((e) => e.senderId).filter(Boolean)),
+      ] as string[];
+      const senderTagMap = new Map<string, string[]>();
 
-    const senderIds = [
-      ...new Set(userEmails.map((e) => e.senderId).filter(Boolean)),
-    ] as string[];
-    const senderTagMap = new Map<string, string[]>();
-
-    for (const senderId of senderIds) {
-      const sender = await senders.getById(senderId);
-      if (!sender?.tagIds?.length) continue;
-      const tagNames: string[] = [];
-      for (const tagId of sender.tagIds) {
-        const tag = await tags.getById(tagId);
-        if (tag) tagNames.push(tag.name);
+      for (const senderId of senderIds) {
+        const sender = await senders.getById(senderId);
+        if (!sender || sender.userId !== userId || !sender.tagIds?.length)
+          continue;
+        const tagNames: string[] = [];
+        for (const tagId of sender.tagIds) {
+          const tag = await tags.getById(tagId);
+          if (tag && tag.userId === userId) tagNames.push(tag.name);
+        }
+        if (tagNames.length > 0) senderTagMap.set(senderId, tagNames);
       }
-      if (tagNames.length > 0) senderTagMap.set(senderId, tagNames);
-    }
 
-    const digestEmails = userEmails.map((e) => ({
-      _id: e._id,
-      subject: e.subject,
-      read: Boolean(e.read),
-      fromName: e.fromName,
-      fromEmail: e.fromEmail,
-      date: e.date,
-      tags: e.senderId ? (senderTagMap.get(e.senderId) ?? []) : [],
-    }));
+      const digestEmails = userEmails.map((e) => ({
+        _id: e._id,
+        subject: e.subject,
+        read: Boolean(e.read),
+        fromName: e.fromName,
+        fromEmail: e.fromEmail,
+        date: e.date,
+        tags: e.senderId ? (senderTagMap.get(e.senderId) ?? []) : [],
+      }));
 
-    const lastDigest = await digests.getLatestByUser(userId);
-    const sinceTime = lastDigest?.sentAt ?? 0;
-    const sentAt = Date.now();
-    const recentLinks = await links.listByUserSince(userId, sinceTime, sentAt);
-    const digestLinks: DigestLink[] = recentLinks.map((l) => ({
-      _id: l._id,
-      url: l.url,
-      title: l.title,
-      ogTitle: l.ogTitle,
-      ogImage: l.ogImage,
-      ogSiteName: l.ogSiteName,
-      favicon: l.favicon,
-      createdAt: l._creationTime,
-    }));
+      const lastDigest = await digests.getLatestByUser(userId);
+      const sinceTime = lastDigest?.sentAt ?? 0;
+      const sentAt = Date.now();
+      const recentLinks = await links.listByUserSince(userId, sinceTime, sentAt, {
+        byCreationTime: true,
+      });
+      const digestLinks: DigestLink[] = recentLinks
+        .filter((l) => /^https?:\/\//i.test(l.url))
+        .map((l) => ({
+          _id: l._id,
+          url: l.url,
+          title: l.title,
+          ogTitle: l.ogTitle,
+          ogImage: l.ogImage,
+          ogSiteName: l.ogSiteName,
+          favicon: l.favicon,
+          createdAt: links.linkDate(l),
+        }));
 
-    const followedLinks: DigestLink[] = [];
-    for (const follow of user.followedFeeds ?? []) {
-      const owner = await users.getById(follow.userId);
-      if (!owner?.linksPublic || !hasActiveSubscription(owner)) continue;
-      const shared = await links.listByUserSince(
-        owner._id,
-        Math.max(sinceTime, follow.followedAt),
+      const followedLinks = await collectFollowedLinks(
+        user.followedFeeds,
+        sinceTime,
         sentAt,
-        { publicOnly: true },
       );
-      for (const link of shared) {
-        if (!/^https?:\/\//i.test(link.url)) continue;
-        followedLinks.push({
-          _id: link._id,
-          url: link.url,
-          title: link.title,
-          ogTitle: link.ogTitle,
-          ogImage: link.ogImage,
-          sharedBy: owner.username,
-          createdAt: link._creationTime,
-        });
+
+      const freq = user.digestFrequency || "";
+      const freqCap =
+        freq && freq !== "none"
+          ? freq.charAt(0).toUpperCase() + freq.slice(1) + " "
+          : "";
+
+      const subject = `Your ${freqCap}Hold My Mail Digest – ${userEmails.length} email${userEmails.length === 1 ? "" : "s"} waiting`;
+
+      const digest = await digests.create({
+        userId,
+        emailIds: userEmails.map((e) => e._id),
+        subject,
+        htmlBody: "",
+        sentAt,
+        emailCount: userEmails.length,
+      });
+
+      if (!digest?._id) {
+        throw new Error("Failed to create digest record");
       }
-    }
-    followedLinks.sort((a, b) => b.createdAt - a.createdAt);
+      createdDigestId = digest._id;
 
-    const freq = user.digestFrequency || "";
-    const freqCap =
-      freq && freq !== "none"
-        ? freq.charAt(0).toUpperCase() + freq.slice(1) + " "
-        : "";
+      const digestHtml = buildDigestHtml(
+        digestEmails,
+        new Date(sentAt),
+        digest._id,
+        freq,
+        digestLinks,
+        followedLinks,
+      );
 
-    const subject = `Your ${freqCap}Hold My Mail Digest – ${userEmails.length} email${userEmails.length === 1 ? "" : "s"} waiting`;
+      let safeTimeZone: string | undefined;
+      if (user.timezone) {
+        try {
+          Intl.DateTimeFormat("en-US", { timeZone: user.timezone });
+          safeTimeZone = user.timezone;
+        } catch {
+          safeTimeZone = undefined;
+        }
+      }
 
-    const digest = await digests.create({
-      userId,
-      emailIds: userEmails.map((e) => e._id),
-      subject,
-      htmlBody: "",
-      sentAt,
-      emailCount: userEmails.length,
-    });
-
-    if (!digest?._id) {
-      throw new Error("Failed to create digest record");
-    }
-
-    const digestHtml = buildDigestHtml(
-      digestEmails,
-      new Date(sentAt),
-      digest._id,
-      freq,
-      digestLinks,
-      followedLinks,
-    );
-
-    const postmarkRes = await fetch("https://api.postmarkapp.com/email", {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        "X-Postmark-Server-Token": postmarkToken,
-      },
-      body: JSON.stringify({
-        From: "Hold My Mail <digest@holdmymail.app>",
-        To: to,
-        Subject: subject,
-        HtmlBody: buildDigestSummaryHtml({
-          date: new Date(sentAt),
-          timeZone: user.timezone || undefined,
-          frequency: freq,
-          digestId: digest._id,
-          emailCount: digestEmails.length,
-          savedLinkCount: digestLinks.length,
-          followedLinkCount: followedLinks.length,
-          username: user.username,
+      const postmarkRes = await fetch("https://api.postmarkapp.com/email", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          "X-Postmark-Server-Token": postmarkToken,
+        },
+        signal: AbortSignal.timeout(15_000),
+        body: JSON.stringify({
+          From: "Hold My Mail <digest@holdmymail.app>",
+          To: to,
+          Subject: subject,
+          HtmlBody: buildDigestSummaryHtml({
+            date: new Date(sentAt),
+            timeZone: safeTimeZone,
+            frequency: freq,
+            digestId: digest._id,
+            emailCount: digestEmails.length,
+            savedLinkCount: digestLinks.length,
+            followedLinkCount: followedLinks.length,
+            username: user.username,
+          }),
+          MessageStream: "outbound",
         }),
-        MessageStream: "outbound",
-      }),
-    });
+      });
 
-    if (!postmarkRes.ok) {
-      const body = await postmarkRes.text();
-      throw new Error(`Postmark send failed (${postmarkRes.status}): ${body}`);
+      if (!postmarkRes.ok) {
+        const body = await postmarkRes.text();
+        throw new Error(`Postmark send failed (${postmarkRes.status}): ${body}`);
+      }
+
+      await digests.updateHtmlBody(digest._id, digestHtml);
+      createdDigestId = null;
+      await emails.markEmailsDelivered(userEmails.map((e) => e._id));
+      totalDelivered += userEmails.length;
+    } catch (err) {
+      if (createdDigestId) {
+        await digests.remove(createdDigestId).catch(() => {});
+      }
+      console.error(`[digest] Failed to deliver digest for user ${userId}:`, err);
     }
-
-    await digests.updateHtmlBody(digest._id, digestHtml);
-    await emails.markEmailsDelivered(userEmails.map((e) => e._id));
-    totalDelivered += userEmails.length;
   }
 
   return { due: due.length, delivered: totalDelivered };

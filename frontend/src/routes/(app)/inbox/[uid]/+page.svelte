@@ -9,6 +9,9 @@
   import { goto } from "$app/navigation";
   import SEO from "$lib/components/SEO.svelte";
   import EmailFrame from "$lib/components/EmailFrame.svelte";
+  import TagHash from "$lib/components/TagHash.svelte";
+  import { tagFilterHref, tagLabel } from "$lib/tagFilter";
+  import { safeRelativePath } from "$lib/safeUrl";
 
   let {
     data,
@@ -38,7 +41,7 @@
   let scheduling = $state(false);
 
   const uid = $derived(email?._id ?? $page.params.uid);
-  const backHref = $derived(data.from ?? "/inbox");
+  const backHref = $derived(safeRelativePath(data.from, "/inbox"));
   const backLabel = $derived(
     backHref.startsWith("/sources") ? "Back to Source" : "Back to Inbox",
   );
@@ -70,7 +73,8 @@
     }
   }
 
-  async function handleSchedule() {
+  async function handleSchedule(e: SubmitEvent) {
+    e.preventDefault();
     if (!$auth.token || !uid || !scheduleDate) return;
 
     scheduling = true;
@@ -168,9 +172,13 @@
           <div class="meta">
             <div class="from">
               <strong>From:</strong>
-              <a href={`/sources/${email.senderId}`}
-                >{email.fromName} &lt;{email.fromEmail}&gt;</a
-              >
+              {#if email.senderId}
+                <a href={`/sources/${email.senderId}`}
+                  >{email.fromName} &lt;{email.fromEmail}&gt;</a
+                >
+              {:else}
+                <span>{email.fromName} &lt;{email.fromEmail}&gt;</span>
+              {/if}
             </div>
             <div class="to">
               <strong>To:</strong>
@@ -180,6 +188,15 @@
               <strong>Date:</strong>
               {formatDate(email.date)}
             </div>
+            {#if email.tags && email.tags.length > 0}
+              <div class="tags">
+                {#each email.tags as tag (tag._id)}
+                  <a href={tagFilterHref("/inbox", [tag.name])} class="tag"
+                    ><TagHash /><span>{tagLabel(tag.name)}</span></a
+                  >
+                {/each}
+              </div>
+            {/if}
           </div>
         </header>
 
@@ -347,6 +364,13 @@
       text-decoration: underline;
       text-underline-offset: 2px;
     }
+  }
+
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.55rem;
   }
 
   .body {

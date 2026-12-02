@@ -1,5 +1,6 @@
 <script lang="ts">
   import { auth } from "$lib/stores/auth";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import Logo from "$lib/components/StampLogo.svelte";
 
@@ -13,7 +14,7 @@
     if (
       !$auth.loading &&
       hasAuthToken &&
-      !SKIP_REDIRECT.includes(window.location.pathname)
+      !SKIP_REDIRECT.includes(page.url.pathname)
     ) {
       goto("/");
     }
@@ -21,7 +22,7 @@
 </script>
 
 <main id="auth">
-  {#if $auth.loading || (hasAuthToken && !SKIP_REDIRECT.includes(window.location.pathname))}
+  {#if $auth.loading || (hasAuthToken && !SKIP_REDIRECT.includes(page.url.pathname))}
     <div class="loading"></div>
   {:else}
     <div class="auth-layout">

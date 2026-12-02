@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CloseIcon from "$lib/components/CloseIcon.svelte";
   import { lockDialogScroll } from "$lib/modalScrollLock";
   import { enhance } from "$app/forms";
   import type { SubmitFunction } from "@sveltejs/kit";
@@ -135,7 +136,9 @@
         <p class="lightbox-title">{activeScreenshot.title}</p>
         <p class="lightbox-caption">{activeScreenshot.caption}</p>
       </div>
-      <button type="button" class="lightbox-close" onclick={() => preview.close()}>Close</button>
+      <button type="button" class="lightbox-close" aria-label="Close screenshot preview" onclick={() => preview.close()}>
+        <CloseIcon />
+      </button>
     </div>
     <div class="lightbox-media" bind:this={track}
       onscroll={() => {
@@ -679,7 +682,7 @@
   .signup-label {
     display: block;
     margin-bottom: 0.55rem;
-    color: #ffffff;
+    color: var(--ink-muted);
     font-size: 0.86rem;
   }
 
@@ -1250,15 +1253,17 @@
   }
 
   .lightbox-close {
+    display: grid;
+    place-items: center;
     flex-shrink: 0;
     cursor: pointer;
     border: 1px solid var(--accent-fill);
     border-radius: 6px;
     background: var(--accent-fill);
-    padding: 0.45rem 0.95rem;
+    padding: 0;
+    width: 2.25rem;
+    height: 2.25rem;
     color: var(--on-accent);
-    font-weight: 700;
-    font-size: 0.85rem;
   }
 
   .lightbox-close:hover {

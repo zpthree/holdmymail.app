@@ -334,7 +334,7 @@
     try {
       await authApi.deleteUser($auth.user.id, $auth.token);
       clearAuth();
-      goto("/auth/login");
+      goto("/auth/login", { invalidateAll: true });
     } catch (err) {
       showError(
         err instanceof Error ? err.message : "Failed to delete account",
@@ -503,6 +503,7 @@
             <label>
               <span>Timezone</span>
               <select bind:value={timezone}>
+                <option value="UTC">UTC</option>
                 {#each Intl.supportedValuesOf("timeZone") as tz}
                   <option value={tz}>{tz.replace(/_/g, " ")}</option>
                 {/each}

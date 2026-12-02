@@ -28,9 +28,12 @@ export async function countUnread(userId: string): Promise<number> {
   });
 }
 
-export async function listByUser(userId: string) {
+export async function listByUser(
+  userId: string,
+  extraFilter: Record<string, unknown> = {},
+) {
   const docs = await emails()
-    .find({ userId }, { projection: LIST_PROJECTION })
+    .find({ ...extraFilter, userId }, { projection: LIST_PROJECTION })
     .sort({ _id: -1 })
     .toArray();
   return serializeMany(docs);
@@ -62,13 +65,23 @@ export async function paginatedListByUser(
   userId: string,
   numItems: number,
   cursor: string | null,
+  extraFilter: Record<string, unknown> = {},
 ) {
-  return paginateByUser(emails(), userId, numItems, cursor, {}, LIST_PROJECTION);
+  return paginateByUser(
+    emails(),
+    userId,
+    numItems,
+    cursor,
+    extraFilter,
+    LIST_PROJECTION,
+  );
 }
 
-export async function getByMessageId(messageId: string) {
-  if (!messageId) return null;
-  return serialize(await emails().findOne({ messageId }));
+export async function getByMessageId(messageId: string, userId?: string) {
+  if (typeof messageId !== "string" || !messageId) return null;
+  const filter: Record<string, unknown> = { messageId };
+  if (typeof userId === "string" && userId) filter.userId = userId;
+  return serialize(await emails().findOne(filter));
 }
 
 export async function getById(id: string) {

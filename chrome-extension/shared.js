@@ -10,6 +10,13 @@ function isHashRoute(hash) {
   return hash.startsWith("#/") || hash.startsWith("#!");
 }
 
+function stripPinHash(hash) {
+  const idx = hash.lastIndexOf("|hml-pin=");
+  if (idx < 0) return hash;
+  const cleaned = hash.slice(0, idx);
+  return cleaned === "#" ? "" : cleaned;
+}
+
 /**
  * Returns true if the URL is an http(s) webpage that can be checked/saved.
  */
@@ -26,7 +33,7 @@ function isCheckableUrl(rawUrl) {
 /**
  * Canonicalize a URL for saved-link comparison:
  * - Lowercases protocol and hostname, drops default ports (via URL)
- * - Strips non-route hash fragments (preserves #/... and #!...)
+ * - Strips pin markers and non-route hash fragments (preserves #/... and #!...)
  * - Removes trailing slashes on non-root paths
  */
 function normalizeUrl(rawUrl) {
@@ -36,7 +43,10 @@ function normalizeUrl(rawUrl) {
 
   try {
     const u = new URL(trimmed);
-    if (u.hash && !isHashRoute(u.hash)) {
+    const cleanedHash = stripPinHash(u.hash);
+    if (cleanedHash && isHashRoute(cleanedHash)) {
+      u.hash = cleanedHash;
+    } else {
       u.hash = "";
     }
     if (u.pathname.length > 1) {
@@ -152,6 +162,10 @@ async function apiRequest(path, { method = "GET", body, token } = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
     method,
     headers,
+    credentials: "omit",
+    signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout
+      ? AbortSignal.timeout(15_000)
+      : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 

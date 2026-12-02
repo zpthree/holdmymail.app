@@ -1,6 +1,9 @@
 <script lang="ts">
   import LinkVisibilityButton from "$lib/components/LinkVisibilityButton.svelte";
+  import TagHash from "$lib/components/TagHash.svelte";
   import type { LinkTag, PublicLink } from "$lib/api";
+  import { tagLabel } from "$lib/tagFilter";
+  import { safeHttpUrl } from "$lib/safeUrl";
 
   type ListLink = PublicLink & { hidden?: boolean };
 
@@ -29,11 +32,15 @@
 
   let grouped = $derived<DateGroup[]>(groupByDate(links));
 
+  function linkDate(link: ListLink): number {
+    return link.publishedAt ?? link._creationTime;
+  }
+
   function groupByDate(links: ListLink[]): DateGroup[] {
     const groups = new Map<string, ListLink[]>();
 
     for (const link of links) {
-      const date = new Date(link._creationTime);
+      const date = new Date(linkDate(link));
       const key = date.toLocaleDateString("en-US", {
         year: "numeric",
         month: "2-digit",
@@ -45,7 +52,7 @@
     }
 
     return Array.from(groups.entries()).map(([key, links]) => {
-      const date = new Date(links[0]._creationTime);
+      const date = new Date(linkDate(links[0]));
       const month = date
         .toLocaleDateString("en-US", { month: "short" })
         .toUpperCase();
@@ -72,6 +79,9 @@
     </h2>
     <ul class="links">
       {#each group.links as link (link._id)}
+        {@const safeUrl = safeHttpUrl(link.url)}
+        {@const safeOgImage = safeHttpUrl(link.ogImage)}
+        {@const safeFavicon = safeHttpUrl(link.favicon)}
         <li class="link-item" class:selected={selected.has(link._id)}>
           {#if selectMode}
             <label class="checkbox">
@@ -82,16 +92,16 @@
               />
             </label>
           {/if}
-          {#if link.ogImage}
+          {#if safeOgImage && safeUrl}
             <a
-              href={link.url}
+              href={safeUrl}
               target="_blank"
               rel="noopener noreferrer"
               class="link-thumb"
               tabindex="-1"
             >
               <img
-                src={link.ogImage}
+                src={safeOgImage}
                 alt=""
                 loading="lazy"
                 onerror={(e) => {
@@ -104,16 +114,20 @@
             <div class="link-nothumb"></div>
           {/if}
           <div class="link-info">
-            <a
-              href={link.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="link-title">{link.title || link.ogTitle || link.url}</a
-            >
+            {#if safeUrl}
+              <a
+                href={safeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="link-title">{link.title || link.ogTitle || link.url}</a
+              >
+            {:else}
+              <span class="link-title">{link.title || link.ogTitle || link.url}</span>
+            {/if}
             <span class="link-host">
-              {#if link.favicon}
+              {#if safeFavicon}
                 <img
-                  src={link.favicon}
+                  src={safeFavicon}
                   alt=""
                   class="favicon"
                   width="14"
@@ -150,7 +164,9 @@
             {#if link.tags.length > 0}
               <div class="tags">
                 {#each link.tags as tag (tag._id)}
-                  <a href={tagHref(tag)} class="tag">{tag.name}</a>
+                  <a href={tagHref(tag)} class="tag"
+                    ><TagHash /><span>{tagLabel(tag.name)}</span></a
+                  >
                 {/each}
               </div>
             {/if}
@@ -386,7 +402,7 @@
   .tags {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem;
+    gap: 0.5rem;
     margin-top: 0.25rem;
   }
 </style>

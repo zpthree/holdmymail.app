@@ -15,7 +15,9 @@ export async function refreshUnread() {
   }
   try {
     const { count } = await emailApi.countUnread(token);
-    unreadCount.set(count);
+    if (get(auth).token === token) {
+      unreadCount.set(count);
+    }
   } catch {
     // ignore polling errors
   }
@@ -34,4 +36,5 @@ export function unsubscribeFromUnread() {
     clearInterval(pollTimer);
     pollTimer = null;
   }
+  unreadCount.set(0);
 }

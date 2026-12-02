@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Sender } from "$lib/api";
   import SEO from "$lib/components/SEO.svelte";
+  import TagHash from "$lib/components/TagHash.svelte";
+  import { tagFilterHref, tagLabel } from "$lib/tagFilter";
 
   let { data } = $props();
 
@@ -51,26 +53,30 @@
           style:--source-color={color}
           style:--fallback-ink={contrastInk(color)}
         >
-          <a href="/sources/{sender._id}">
+          <div class="sender-card">
             <div class="sender-header">
               <div class="sender-avatar" aria-hidden="true">
                 {(sender.name.trim() || sender.email).charAt(0).toUpperCase()}
               </div>
               {#if sender.tags.length > 0}
                 <div class="sender-tags">
-                  {#each sender.tags as tag}
-                    <span class="tag">{tag.name}</span>
+                  {#each sender.tags as tag (tag._id)}
+                    <a href={tagFilterHref("/inbox", [tag.name])} class="tag"
+                      ><TagHash /><span>{tagLabel(tag.name)}</span></a
+                    >
                   {/each}
                 </div>
               {/if}
             </div>
             <div class="sender-info">
-              <span class="sender-name"
-                >{sender.name.trim() || sender.email}</span
-              >
+              <a href="/sources/{sender._id}" class="sender-link">
+                <span class="sender-name"
+                  >{sender.name.trim() || sender.email}</span
+                >
+              </a>
               <span class="sender-email">{sender.email}</span>
             </div>
-          </a>
+          </div>
         </li>
       {/each}
     </ul>
@@ -141,6 +147,7 @@
 
   .sender-item {
     display: flex;
+    position: relative;
     transition:
       border-color 150ms ease,
       box-shadow 150ms ease,
@@ -168,7 +175,7 @@
     }
   }
 
-  .sender-item > a {
+  .sender-card {
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -176,8 +183,17 @@
     gap: 1.75rem;
     padding: 1.3rem;
     min-width: 0;
+  }
+
+  .sender-link {
     color: inherit;
     text-decoration: none;
+
+    &::after {
+      position: absolute;
+      inset: 0;
+      content: "";
+    }
   }
 
   .sender-header {
@@ -224,16 +240,31 @@
 
   .tag {
     max-width: 100%;
+    color: inherit;
+    opacity: 0.85;
     white-space: normal;
     overflow-wrap: anywhere;
+
+    &:hover {
+      opacity: 1;
+      color: inherit;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+  }
+
+  .tag :global(.tag-hash) {
+    stroke: currentColor;
   }
 
   .sender-tags {
     display: flex;
+    position: relative;
+    z-index: 1;
     min-width: 0;
     justify-content: flex-end;
     flex-wrap: wrap;
-    gap: 0.35rem;
+    gap: 0.5rem;
     max-width: 100%;
   }
 </style>

@@ -264,72 +264,23 @@
     font-size: 0.94rem;
   }
 
-  .inbox {
+  .inbox,
+  .avatar {
     display: inline-flex;
-    position: relative;
+    flex-shrink: 0;
     justify-content: center;
     align-items: center;
     transition:
       background-color 150ms ease,
       border-color 150ms ease,
       color 150ms ease;
-    border: 1px solid transparent;
-    border-radius: var(--br-sm);
-    width: 2.25rem;
-    height: 2.25rem;
-    color: light-dark(var(--ink-muted), #ddd);
-    text-decoration: none;
-
-    &:hover {
-      border-color: var(--border-hairline);
-      background-color: light-dark(var(--surface-subtle), #444);
-      color: light-dark(var(--ink), #fff);
-    }
-
-    &.selected {
-      border-color: oklch(from var(--accent) l c h / 0.2);
-      background-color: light-dark(var(--border-hairline), #555);
-      color: light-dark(var(--ink), #fff);
-    }
-
-    svg {
-      width: 1.25rem;
-      height: 1.25rem;
-    }
-  }
-
-  .badge {
-    display: flex;
-    position: absolute;
-    top: -0.25rem;
-    right: -0.25rem;
-    justify-content: center;
-    align-items: center;
-    border: 2px solid var(--surface);
-    border-radius: var(--br-full);
-    background-color: var(--accent-fill);
-    padding: 0 0.3rem;
-    min-width: 1.15rem;
-    height: 1.15rem;
-    pointer-events: none;
-    color: var(--on-accent);
-    font-weight: 700;
-    font-size: 0.62rem;
-    line-height: 1;
-  }
-
-  .avatar {
-    display: inline-flex;
-    justify-content: center;
-    align-items: center;
-    transition: border-color 150ms ease;
     border: 1px solid var(--border-hairline);
     border-radius: var(--br-full);
     background-color: var(--surface-subtle);
-    width: 2.25rem;
-    height: 2.25rem;
-    overflow: hidden;
+    width: 1.75rem;
+    height: 1.75rem;
     color: var(--ink-muted);
+    text-decoration: none;
 
     &:hover {
       border-color: var(--border-strong);
@@ -338,18 +289,47 @@
 
     &.selected {
       border-color: var(--accent);
+      color: var(--ink);
     }
+
+    :global(svg) {
+      width: 0.95rem;
+      height: 0.95rem;
+      color: currentColor;
+    }
+  }
+
+  .inbox {
+    position: relative;
+  }
+
+  .badge {
+    display: flex;
+    position: absolute;
+    top: -0.2rem;
+    right: -0.2rem;
+    justify-content: center;
+    align-items: center;
+    border: 2px solid var(--surface);
+    border-radius: var(--br-full);
+    background-color: var(--accent-fill);
+    padding: 0 0.25rem;
+    min-width: 1rem;
+    height: 1rem;
+    pointer-events: none;
+    color: var(--on-accent);
+    font-weight: 700;
+    font-size: 0.58rem;
+    line-height: 1;
+  }
+
+  .avatar {
+    overflow: hidden;
 
     img {
       width: 100%;
       height: 100%;
       object-fit: cover;
-    }
-
-    :global(svg) {
-      width: 1.2rem;
-      height: 1.2rem;
-      color: currentColor;
     }
   }
 

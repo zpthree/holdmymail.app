@@ -6,22 +6,25 @@
   import { goto, invalidateAll } from "$app/navigation";
   import { PAGE_SIZE } from "$lib/constants";
   import SEO from "$lib/components/SEO.svelte";
+  import TagFilter from "$lib/components/TagFilter.svelte";
+  import TagHash from "$lib/components/TagHash.svelte";
+  import { applyTagFilter, tagFilterHref, tagLabel } from "$lib/tagFilter";
 
   let { data } = $props();
 
-  // Paginated state (seeded from initial load, then mutated by loadMore)
+  // Paginated state (reset from each load, then mutated by loadMore)
   let extraEmails = $state<Email[]>([]);
-  let cursor = $state<string | null>(null);
-  let hasMore = $state(false);
+  let cursor = $derived<string | null>(data.cursor);
+  let hasMore = $derived<boolean>(data.hasMore);
   let loadingMore = $state(false);
-  let pageInit = $state(false);
+  let loadMoreVersion = 0;
 
   $effect(() => {
-    if (!pageInit) {
-      cursor = data.cursor;
-      hasMore = data.hasMore;
-      pageInit = true;
-    }
+    void data.emails;
+    void data.selectedTags;
+    loadMoreVersion++;
+    extraEmails = [];
+    selected = new Set();
   });
 
   let emails = $derived.by<Email[]>(() => {
@@ -31,42 +34,68 @@
     return [...data.emails, ...unique];
   });
 
+  let filtering = $derived(data.selectedTags.length > 0);
+
   async function loadMore() {
     if (!$auth.token || !cursor || loadingMore) return;
+    const version = loadMoreVersion;
+    const tagsSnapshot = [...data.selectedTags];
     loadingMore = true;
     try {
       const result = await emailApi.listPaginated(
         $auth.token,
         PAGE_SIZE,
         cursor,
+        undefined,
+        tagsSnapshot,
       );
+      if (version !== loadMoreVersion) return;
       extraEmails = [...extraEmails, ...result.items];
       cursor = result.hasMore ? result.cursor : null;
       hasMore = result.hasMore;
     } catch (err) {
       console.error("Failed to load more:", err);
     } finally {
-      loadingMore = false;
+      if (version === loadMoreVersion) {
+        loadingMore = false;
+      }
     }
   }
 
   type Filter = "confirmations" | "all";
   let filter = $derived<Filter>(
-    page.url.searchParams.get("filter") === "all" ? "all" : "confirmations",
+    filtering || page.url.searchParams.get("filter") === "all"
+      ? "all"
+      : "confirmations",
   );
   let returnQuery = $derived(
-    filter === "all" ? "?" + new URLSearchParams({ from: page.url.pathname + page.url.search }) : "",
+    filter === "all" || filtering
+      ? "?" + new URLSearchParams({ from: page.url.pathname + page.url.search })
+      : "",
   );
 
   function setFilter(next: Filter) {
+    selected = new Set();
     const url = new URL(page.url);
+    url.searchParams.delete("tag");
     if (next === "all") url.searchParams.set("filter", "all");
     else url.searchParams.delete("filter");
     return goto(url, { replaceState: true, noScroll: true, keepFocus: true });
   }
 
+  function handleTagChange(names: string[]) {
+    if (names.length > 0) {
+      return applyTagFilter("/inbox", names);
+    }
+    return goto(filter === "all" ? "/inbox?filter=all" : "/inbox", {
+      keepFocus: true,
+      noScroll: true,
+      replaceState: true,
+    });
+  }
+
   let filteredEmails = $derived(
-    filter === "confirmations"
+    !filtering && filter === "confirmations"
       ? emails.filter((e) => /confirm/i.test(e.subject || ""))
       : emails,
   );
@@ -97,10 +126,10 @@
   }
 
   function toggleAll() {
-    if (selected.size === emails.length) {
+    if (selected.size === filteredEmails.length) {
       selected = new Set();
     } else {
-      selected = new Set(emails.map((e) => e._id));
+      selected = new Set(filteredEmails.map((e) => e._id));
     }
   }
 
@@ -158,70 +187,121 @@
 </script>
 
 <SEO
-  path="/inbox"
+  path={filtering ? tagFilterHref("/inbox", data.selectedTags) : "/inbox"}
   data={{
-    meta_title: "Inbox",
-    meta_description: "Manage your emails",
+    meta_title: filtering
+      ? `Inbox · ${data.selectedTags.join(", ")}`
+      : "Inbox",
+    meta_description: filtering
+      ? `Emails tagged ${data.selectedTags.join(", ")}`
+      : "Manage your emails",
   }}
 />
 
 <div class="mail-list">
   <header>
-    <div class="header-top">
-      <h1>Inbox</h1>
+    <h1>Inbox</h1>
+    <div class="header-controls">
       <div class="filter-tabs">
         <button
           class="filter-tab"
-          class:active={filter === "confirmations"}
+          class:active={!filtering && filter === "confirmations"}
           onclick={() => setFilter("confirmations")}
         >
           Confirmations
         </button>
         <button
           class="filter-tab"
-          class:active={filter === "all"}
+          class:active={!filtering && filter === "all"}
           onclick={() => setFilter("all")}
         >
           All
         </button>
       </div>
-    </div>
-    {#if filteredEmails.length > 0}
-      <div class="bulk-actions">
-        {#if selectMode}
-          <button class="btn btn-white" onclick={toggleAll}>
-            {selected.size === emails.length ? "Deselect All" : "Select All"}
-          </button>
-          {#if selecting}
-            <button
-              class="btn btn-accent"
-              onclick={bulkDelete}
-              disabled={deleting}
-            >
-              {deleting ? "Deleting…" : `Delete (${selected.size})`}
+      {#if data.tags.length > 0 || filtering}
+        <TagFilter
+          tags={data.tags}
+          selected={data.selectedTags}
+          onchange={handleTagChange}
+          align="right"
+          showChips={false}
+        />
+      {/if}
+      {#if filteredEmails.length > 0}
+        <div class="bulk-actions">
+          {#if selectMode}
+            <button class="btn btn-white" onclick={toggleAll}>
+              {selected.size === filteredEmails.length
+                ? "Deselect All"
+                : "Select All"}
             </button>
+            {#if selecting}
+              <button
+                class="btn btn-accent"
+                onclick={bulkDelete}
+                disabled={deleting}
+              >
+                {deleting ? "Deleting…" : `Delete (${selected.size})`}
+              </button>
+            {/if}
+            <button class="btn btn-white" onclick={exitSelectMode}>Cancel</button
+            >
+          {:else}
+            <button class="btn btn-white" onclick={enterSelectMode}>Select</button
+            >
           {/if}
-          <button class="btn btn-white" onclick={exitSelectMode}>Cancel</button>
-        {:else}
-          <button class="btn btn-white" onclick={enterSelectMode}>Select</button
-          >
-        {/if}
-      </div>
-    {/if}
+        </div>
+      {/if}
+    </div>
   </header>
+
+  {#if filtering}
+    <ul class="active-tags" aria-label="Active tag filters">
+      {#each data.selectedTags as name (name)}
+        <li>
+          <button
+            type="button"
+            class="tag"
+            onclick={() =>
+              handleTagChange(data.selectedTags.filter((n) => n !== name))}
+            aria-label="Remove {name} filter"
+          >
+            <TagHash /><span>{tagLabel(name)}</span><span
+              class="remove"
+              aria-hidden="true">×</span
+            >
+          </button>
+        </li>
+      {/each}
+      <li>
+        <button
+          type="button"
+          class="clear-tags"
+          onclick={() => handleTagChange([])}>Clear</button
+        >
+      </li>
+    </ul>
+  {/if}
 
   {#if filteredEmails.length === 0}
     <div class="empty">
-      <p>
-        {filter === "confirmations"
-          ? "No confirmation emails"
-          : "No emails yet"}
-      </p>
-      <p class="hint">
-        {filter === "confirmations"
-          ? 'Emails with "confirm" in the subject will appear here'
-          : "Emails sent to your @inbox.holdmymail.app address will appear here"}
-      </p>
+      {#if filtering}
+        <p>
+          No emails with {data.selectedTags.length > 1 ? "these tags" : "this tag"}
+        </p>
+        <p class="hint"><a href="/inbox?filter=all">Show all emails</a></p>
+      {:else}
+        <p>
+          {filter === "confirmations"
+            ? "No confirmation emails"
+            : "No emails yet"}
+        </p>
+        <p class="hint">
+          {filter === "confirmations"
+            ? 'Emails with "confirm" in the subject will appear here'
+            : "Emails sent to your @inbox.holdmymail.app address will appear here"}
+        </p>
+      {/if}
     </div>
   {:else}
     {#each grouped as group}
@@ -243,9 +323,15 @@
                 </label>
               {/if}
               <div class="email-content">
-                <a href="/sources/{email.senderId}" class="sender">
-                  <span>{email.fromName || email.fromEmail}</span>
-                </a>
+                {#if email.senderId}
+                  <a href="/sources/{email.senderId}" class="sender">
+                    <span>{email.fromName || email.fromEmail}</span>
+                  </a>
+                {:else}
+                  <span class="sender">
+                    <span>{email.fromName || email.fromEmail}</span>
+                  </span>
+                {/if}
                 <a href="/inbox/{email._id}{returnQuery}" class="email-item">
                   {email.subject}
                 </a>
@@ -272,20 +358,29 @@
                     })}</span
                   >
                 {/if}
+                {#if email.tags && email.tags.length > 0}
+                  <div class="tags">
+                    {#each email.tags as tag (tag._id)}
+                      <a href={tagFilterHref("/inbox", [tag.name])} class="tag"
+                        ><TagHash /><span>{tagLabel(tag.name)}</span></a
+                      >
+                    {/each}
+                  </div>
+                {/if}
               </div>
             </li>
           {/each}
         </ul>
       </section>
     {/each}
+  {/if}
 
-    {#if hasMore}
-      <div class="load-more">
-        <button class="btn btn-black" onclick={loadMore} disabled={loadingMore}>
-          {loadingMore ? "Loading…" : "Load More"}
-        </button>
-      </div>
-    {/if}
+  {#if hasMore}
+    <div class="load-more">
+      <button class="btn btn-black" onclick={loadMore} disabled={loadingMore}>
+        {loadingMore ? "Loading…" : "Load More"}
+      </button>
+    </div>
   {/if}
 </div>
 
@@ -307,11 +402,13 @@
     padding-bottom: 1rem;
   }
 
-  .header-top {
+  .header-controls {
     display: flex;
     flex-wrap: wrap;
+    justify-content: flex-end;
     align-items: center;
-    gap: 1rem;
+    gap: 0.6rem;
+    margin-left: auto;
   }
 
   .filter-tabs {
@@ -353,6 +450,45 @@
     letter-spacing: -0.025em;
   }
 
+  .active-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.65rem;
+    margin: -0.75rem 0 1.5rem;
+    padding: 0;
+    list-style: none;
+  }
+
+  .active-tags .tag {
+    font-family: inherit;
+  }
+
+  .active-tags .remove {
+    margin-left: 0.25rem;
+    color: var(--ink-subtle);
+  }
+
+  .active-tags .tag:hover .remove {
+    color: currentColor;
+  }
+
+  .clear-tags {
+    cursor: pointer;
+    border: 0;
+    background: none;
+    padding: 0.2rem 0.35rem;
+    color: var(--ink-muted);
+    font-size: var(--fs-xs);
+    font-family: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+
+    &:hover {
+      color: var(--ink);
+    }
+  }
+
   .empty {
     border: 1px solid var(--border-hairline);
     border-radius: var(--br-lg);
@@ -372,6 +508,10 @@
     color: var(--ink-muted);
     font-weight: 400;
     font-size: var(--fs-sm);
+  }
+
+  .empty .hint a {
+    color: var(--accent);
   }
 
   .bulk-actions {
@@ -541,6 +681,13 @@
     margin-top: 0.35rem;
     color: var(--ink-subtle);
     font-size: 0.82rem;
+  }
+
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.35rem;
   }
 
   .load-more {

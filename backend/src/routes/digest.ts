@@ -21,7 +21,7 @@ digestRoutes.get("/", async (c) => {
   const limitParam = c.req.query("limit");
 
   if (limitParam) {
-    const numItems = Math.min(parseInt(limitParam) || 25, 100);
+    const numItems = Math.max(1, Math.min(parseInt(limitParam, 10) || 25, 100));
     const cursor = c.req.query("cursor") || null;
     const result = await digests.paginatedListByUser(userId, numItems, cursor);
     return c.json({

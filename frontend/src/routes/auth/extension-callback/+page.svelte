@@ -15,11 +15,20 @@
   let loading = $state(false);
   let success = $state(false);
 
-  // If already logged in, mint a separate token for the extension
+  // If already logged in with a valid extension state, mint a separate token for the extension
   onMount(async () => {
     if (!browser) return;
-    if (new URLSearchParams(location.hash.slice(1)).has("hmm_token")) {
+    const currentUrl = new URL(window.location.href);
+    if (
+      new URLSearchParams(location.hash.slice(1)).has("hmm_token") ||
+      currentUrl.searchParams.has("hmm_token")
+    ) {
       success = true;
+      return;
+    }
+
+    // Require an extension-initiated `state` nonce before auto-minting on load
+    if (!currentUrl.searchParams.has("state")) {
       return;
     }
 
@@ -40,18 +49,10 @@
 
   function completeAuth(token: string, userId: string) {
     success = true;
-    // Put the token in the URL — the extension's background worker detects this
+    // Put the token in the URL fragment — the extension's background worker detects this
     const url = new URL(window.location.href);
-    if (url.searchParams.has("state")) {
-      url.hash = new URLSearchParams({ hmm_token: token, hmm_user: userId }).toString();
-      window.location.replace(url.href);
-      return;
-    }
-    // Installed versions through 1.0.11 read the original query callback.
-    url.searchParams.set("hmm_token", token);
-    url.searchParams.set("hmm_user", userId);
-    // Use assign so the browser actually navigates (triggers chrome.tabs.onUpdated)
-    window.location.assign(url.toString());
+    url.hash = new URLSearchParams({ hmm_token: token, hmm_user: userId }).toString();
+    window.location.replace(url.href);
   }
 
   async function handleSubmit(e: Event) {

@@ -18,7 +18,7 @@ When someone sends mail to your @inbox.holdmymail.app address, Hold My Mail stor
 
 ### Saved Links
 
-When you save a link, Hold My Mail stores its URL, title, and description. It also retrieves public Open Graph metadata from the linked page, such as an image or site name. For details about tab access, markings, and screenshots, see the [Hold My Link privacy policy](https://holdmymail.app/chrome-extension-%20%20%20%20%20%20%20%20privacy).
+When you save a link, Hold My Mail stores its URL, title, and description. It also retrieves public Open Graph metadata from the linked page, such as an image or site name. For details about tab access, markings, and screenshots, see the [Hold My Link privacy policy](https://holdmymail.app/chrome-extension-privacy).
 
 ### Usage Data
 

@@ -190,14 +190,36 @@
     const index = page.hash.lastIndexOf(delimiter);
     if (index < 0) return null;
     try {
-      const pin = JSON.parse(decodeURIComponent(page.hash.slice(index + delimiter.length)));
-      if (!pin || typeof pin.id !== "string" || typeof pin.tag !== "string" ||
-          !Array.isArray(pin.path) || !pin.path.every(i => Number.isSafeInteger(i) && i >= 0) ||
-          ![pin.dx, pin.dy, pin.x, pin.y].every(Number.isFinite)) return null;
-      if (pin.area !== undefined && (!pin.area || ![pin.area.width, pin.area.height].every(n => Number.isFinite(n) && n > 0))) return null;
+      const rawJson = decodeURIComponent(page.hash.slice(index + delimiter.length));
+      if (rawJson.length > 4096) return null;
+      const pin = JSON.parse(rawJson);
+      if (
+        !pin ||
+        typeof pin.id !== "string" ||
+        pin.id.length > 256 ||
+        typeof pin.tag !== "string" ||
+        pin.tag.length > 64 ||
+        !Array.isArray(pin.path) ||
+        pin.path.length > 128 ||
+        !pin.path.every((i) => Number.isSafeInteger(i) && i >= 0) ||
+        ![pin.dx, pin.dy, pin.x, pin.y].every(Number.isFinite)
+      ) {
+        return null;
+      }
+      if (
+        pin.area !== undefined &&
+        (!pin.area ||
+          ![pin.area.width, pin.area.height].every(
+            (n) => Number.isFinite(n) && n > 0 && n <= 4096,
+          ))
+      ) {
+        return null;
+      }
       page.hash = page.hash.slice(0, index);
-      return {pin, page: page.href};
-    } catch { return null; }
+      return { pin, page: page.href };
+    } catch {
+      return null;
+    }
   }
 
   function clearRestoredPin() {
@@ -210,7 +232,11 @@
     clearRestoredPin();
     const decoded = decodePin(location.href);
     if (!decoded) return;
-    history.replaceState(history.state, "", decoded.page);
+    try {
+      history.replaceState(history.state, "", decoded.page);
+    } catch {
+      // Ignore History API restrictions on opaque/sandboxed origins
+    }
     restoredPage = decoded;
     const restore = () => {
       if (restoredPage === decoded && location.href === decoded.page) {

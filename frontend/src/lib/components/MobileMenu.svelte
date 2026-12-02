@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CloseIcon from "$lib/components/CloseIcon.svelte";
   import { page, navigating } from "$app/stores";
   import Modal from "$lib/components/Modal.svelte";
   import { auth } from "$lib/stores/auth";
@@ -25,7 +26,7 @@
         onclick={() => (isMobileMenuOpen = false)}
         aria-label="Close mobile menu"
       >
-        Close
+        <CloseIcon />
       </button>
     </div>
 
@@ -101,14 +102,16 @@
   }
 
   .close-btn {
+    display: grid;
+    place-items: center;
     cursor: pointer;
     border: 1px solid var(--border-strong);
     border-radius: var(--br-sm);
     background: var(--surface);
-    padding: 0.4rem 0.85rem;
+    padding: 0;
+    width: 2.25rem;
+    height: 2.25rem;
     color: var(--ink);
-    font-weight: 600;
-    font-size: 0.85rem;
 
     &:hover {
       border-color: var(--ink);

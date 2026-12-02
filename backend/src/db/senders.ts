@@ -33,7 +33,44 @@ export async function getById(id: string) {
 }
 
 export async function getByUserAndEmail(userId: string, email: string) {
+  if (typeof userId !== "string" || typeof email !== "string" || !email) {
+    return null;
+  }
   return serialize(await senders().findOne({ userId, email }));
+}
+
+/** Distinct tag IDs used across a user's email senders */
+export async function distinctTagIds(userId: string): Promise<string[]> {
+  const ids = await senders().distinct("tagIds", { userId });
+  return ids.filter((id): id is string => typeof id === "string");
+}
+
+/** Find a user's senders tagged with at least one of the given tag IDs */
+export async function findByUserAndTagIds(userId: string, tagIds: string[]) {
+  if (tagIds.length === 0) return [];
+  return serializeMany(
+    await senders().find({ userId, tagIds: { $in: tagIds } }).toArray(),
+  );
+}
+
+/** Find a user's senders matching any of the given sender IDs or email addresses */
+export async function findForEmails(
+  userId: string,
+  senderIds: string[],
+  fromEmails: string[],
+) {
+  const oids = senderIds
+    .map(toId)
+    .filter((id): id is NonNullable<typeof id> => !!id);
+  const emails = fromEmails.filter(Boolean);
+  const orConditions: Record<string, unknown>[] = [];
+  if (oids.length > 0) orConditions.push({ _id: { $in: oids } });
+  if (emails.length > 0) orConditions.push({ email: { $in: emails } });
+  if (orConditions.length === 0) return [];
+
+  return serializeMany(
+    await senders().find({ userId, $or: orConditions }).toArray(),
+  );
 }
 
 export async function update(

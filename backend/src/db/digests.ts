@@ -58,3 +58,9 @@ export async function getById(id: string) {
   if (!oid) return null;
   return serialize(await digests().findOne({ _id: oid }));
 }
+
+export async function remove(id: string) {
+  const oid = toId(id);
+  if (!oid) return;
+  await digests().deleteOne({ _id: oid });
+}

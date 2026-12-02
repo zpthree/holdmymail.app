@@ -39,6 +39,7 @@
           type="submit"
           class="link-btn"
           formaction="?/resendVerification"
+          formnovalidate
           >Resend verification email</button
         >
       {/if}

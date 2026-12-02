@@ -10,6 +10,12 @@ const TITLE_SAVED = "Hold My Link — Already saved";
 
 let activationEpoch = 0;
 let syncInFlight = null;
+let syncInFlightToken = null;
+
+// Prevent content scripts on arbitrary pages from reading chrome.storage.local
+chrome.storage?.local
+  ?.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" })
+  ?.catch?.(() => {});
 
 // ── Badge helpers ──
 
@@ -60,25 +66,35 @@ async function syncSavedUrls(token, { force = false } = {}) {
     return cache.urls;
   }
 
-  if (syncInFlight) return syncInFlight;
+  if (syncInFlight && syncInFlightToken === token) return syncInFlight;
 
-  syncInFlight = (async () => {
+  syncInFlightToken = token;
+  const run = (async () => {
     try {
       const urls = await fetchSavedUrls(token);
+      const currentAuth = await getAuth();
+      if (currentAuth?.token !== token) return [];
       return await setSavedUrlsCache(urls);
     } catch (err) {
       if (isAuthError(err)) {
-        await clearAuth();
-        await clearAllTabBadges();
+        const currentAuth = await getAuth();
+        if (currentAuth?.token === token) {
+          await clearAuth();
+          await clearAllTabBadges();
+        }
         return [];
       }
       return cache.urls;
     } finally {
-      syncInFlight = null;
+      if (syncInFlight === run) {
+        syncInFlight = null;
+        syncInFlightToken = null;
+      }
     }
   })();
+  syncInFlight = run;
 
-  return syncInFlight;
+  return run;
 }
 
 async function updateBadgeForTab(tabId, tabUrl) {
@@ -160,7 +176,12 @@ async function finishSignIn(tabId, url) {
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (changeInfo.url) {
-    const url = new URL(changeInfo.url);
+    let url;
+    try {
+      url = new URL(changeInfo.url);
+    } catch {
+      return;
+    }
     if (url.origin === AUTH_CALLBACK.origin && url.pathname === AUTH_CALLBACK.pathname) {
       if (url.hash) finishSignIn(tabId, url).catch(() => {});
       return;
@@ -227,12 +248,24 @@ async function capturePin(sender) {
   if (!await stillActive()) return null;
   const bitmap = await createImageBitmap(await (await fetch(image)).blob());
   try {
-    const scale = Math.min(1, 1440 / Math.max(bitmap.width, bitmap.height));
-    const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)));
-    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    let blob = await canvas.convertToBlob({type: "image/jpeg", quality: 0.72});
-    if (blob.size > 740_000) blob = await canvas.convertToBlob({type: "image/jpeg", quality: 0.42});
-    if (blob.size > 740_000) return null;
+    let blob = null;
+    for (const maxDim of [1440, 1080, 800]) {
+      const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+      const canvas = new OffscreenCanvas(
+        Math.max(1, Math.round(bitmap.width * scale)),
+        Math.max(1, Math.round(bitmap.height * scale)),
+      );
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      blob = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.72 });
+      if (blob.size > 740_000) {
+        blob = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.42 });
+      }
+      if (blob.size <= 740_000) break;
+      blob = null;
+    }
+    if (!blob) return null;
     const reader = new FileReader();
     return await new Promise((resolve, reject) => {
       reader.onload = () => resolve(reader.result);
@@ -249,46 +282,119 @@ async function resumePinSave(tab, viewport) {
   const url = new URL(chrome.runtime.getURL("popup.html"));
   url.searchParams.set("sourceTab", String(tab.id));
 
+  const hasParentBounds =
+    Number.isFinite(parent?.left) &&
+    Number.isFinite(parent?.top) &&
+    Number.isFinite(parent?.width) &&
+    Number.isFinite(parent?.height);
+  if (!hasParentBounds) {
+    await chrome.windows.create({
+      url: url.href,
+      type: "popup",
+      focused: true,
+      width: 350,
+      height: 680,
+    });
+    return;
+  }
+
+  const hasViewport =
+    viewport &&
+    Number.isFinite(viewport.left) &&
+    Number.isFinite(viewport.top) &&
+    Number.isFinite(viewport.width) &&
+    Number.isFinite(viewport.height);
+
   // Anchor to the browser that owns the page, in screen coordinates (including
   // negative coordinates on a secondary monitor).
-  const leftEdge = Math.max(parent.left, viewport?.left ?? parent.left);
-  const rightEdge = Math.min(parent.left + parent.width,
-    viewport ? viewport.left + viewport.width : parent.left + parent.width);
-  const topEdge = Math.max(parent.top, viewport?.top ?? parent.top);
-  const bottomEdge = Math.min(parent.top + parent.height,
-    viewport ? viewport.top + viewport.height : parent.top + parent.height);
-  const width = Math.min(350, Math.max(1, rightEdge - leftEdge));
-  const top = Math.max(topEdge, Math.min(parent.top + 80, bottomEdge - 320));
+  const leftEdge = Math.max(parent.left, hasViewport ? viewport.left : parent.left);
+  const rightEdge = Math.min(
+    parent.left + parent.width,
+    hasViewport ? viewport.left + viewport.width : parent.left + parent.width,
+  );
+  const topEdge = Math.max(parent.top, hasViewport ? viewport.top : parent.top);
+  const bottomEdge = Math.min(
+    parent.top + parent.height,
+    hasViewport ? viewport.top + viewport.height : parent.top + parent.height,
+  );
+  const width = Math.round(Math.min(350, Math.max(1, rightEdge - leftEdge)));
+  const top = Math.round(
+    Math.max(topEdge, Math.min(parent.top + 80, bottomEdge - 320)),
+  );
   const bounds = {
-    width, height: Math.min(680, Math.max(1, bottomEdge - top)),
-    left: Math.max(leftEdge, rightEdge - width - 8), top,
+    width,
+    height: Math.round(Math.min(680, Math.max(1, bottomEdge - top))),
+    left: Math.round(Math.max(leftEdge, rightEdge - width - 8)),
+    top,
   };
-  await chrome.windows.create({url: url.href, type: "popup", focused: true, ...bounds});
+  await chrome.windows.create({ url: url.href, type: "popup", focused: true, ...bounds });
+}
+
+function isPopupSender(sender) {
+  if (sender.id !== chrome.runtime.id || !sender.url) return false;
+  try {
+    const u = new URL(sender.url);
+    const expected = new URL(chrome.runtime.getURL("popup.html"));
+    return u.origin === expected.origin && u.pathname === expected.pathname;
+  } catch {
+    return false;
+  }
+}
+
+async function hasActivePinSession(tabId) {
+  const { activePinSession } = await chrome.storage.session.get("activePinSession");
+  return Boolean(
+    activePinSession &&
+      activePinSession.tabId === tabId &&
+      activePinSession.expires > Date.now(),
+  );
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (!message || typeof message !== "object") return;
+  if (!message || typeof message !== "object" || sender.id !== chrome.runtime.id) return;
 
   if (message.type === "START_SIGN_IN") {
-    if (sender.url?.split("?")[0] !== chrome.runtime.getURL("popup.html")) return;
+    if (!isPopupSender(sender)) return;
     startSignIn().then(() => sendResponse(true), () => sendResponse(false));
+    return true;
+  }
+
+  if (message.type === "START_PIN_SESSION") {
+    if (!isPopupSender(sender) || typeof message.tabId !== "number") return;
+    chrome.storage.session
+      .set({
+        activePinSession: {
+          tabId: message.tabId,
+          expires: Date.now() + 5 * 60_000,
+        },
+      })
+      .then(() => sendResponse(true), () => sendResponse(false));
     return true;
   }
 
   if (message.type === "CAPTURE_PIN") {
     if (sender.frameId !== 0 || !sender.tab || !isCheckableUrl(sender.url)) return;
-    capturePin(sender).then(sendResponse, () => sendResponse(null));
+    hasActivePinSession(sender.tab.id)
+      .then((allowed) => (allowed ? capturePin(sender) : null))
+      .then(sendResponse, () => sendResponse(null));
     return true;
   }
 
   if (message.type === "RESUME_PIN_SAVE") {
     if (sender.frameId !== 0 || !sender.tab || !isCheckableUrl(sender.url)) return;
-    resumePinSave(sender.tab, message.screen)
-      .then(() => sendResponse(true), () => sendResponse(false));
+    hasActivePinSession(sender.tab.id)
+      .then(async (allowed) => {
+        if (!allowed) return false;
+        await chrome.storage.session.remove("activePinSession").catch(() => {});
+        await resumePinSave(sender.tab, message.screen);
+        return true;
+      })
+      .then(sendResponse, () => sendResponse(false));
     return true;
   }
 
   if (message.type === "LINK_STATUS_CHANGED") {
+    if (!isPopupSender(sender)) return;
     const { tabId, url, saved } = message;
     const work = async () => {
       if (url) {
@@ -303,7 +409,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       await updateActiveTabsBadges();
     };
-    work().then(() => sendResponse({ ok: true }));
+    work().then(
+      () => sendResponse({ ok: true }),
+      () => sendResponse({ ok: false }),
+    );
     return true;
   }
 });

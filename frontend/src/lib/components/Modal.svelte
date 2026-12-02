@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CloseIcon from "$lib/components/CloseIcon.svelte";
   import { fly } from "svelte/transition";
   import { trapFocus } from "$lib/trapFocus";
   import { portal } from "$lib/actions.js";
@@ -55,9 +56,9 @@
 
     <div id="modal-children" transition:fly={transition}>
       <div>
-        <button type="button" class="btn btn-accent modal-close" onclick={closeModal}
-          >Close</button
-        >
+        <button type="button" class="btn btn-accent modal-close" aria-label="Close" onclick={closeModal}>
+          <CloseIcon />
+        </button>
 
         {#if children}
           {@render children()}
@@ -84,7 +85,7 @@
     z-index: 20;
     backdrop-filter: blur(3px);
     inset: 0;
-    background-color: rgba(16, 16, 16, 0.56);
+    background-color: var(--modal-backdrop);
   }
 
   #modal-children {
@@ -99,11 +100,14 @@
   }
 
   .modal-close {
+    display: grid;
+    place-items: center;
     position: absolute;
     top: 1.5rem;
     left: 1.5rem;
     z-index: 2;
-    padding: 0.4rem 0.9rem;
-    font-size: 0.85rem;
+    padding: 0;
+    width: 2.25rem;
+    height: 2.25rem;
   }
 </style>

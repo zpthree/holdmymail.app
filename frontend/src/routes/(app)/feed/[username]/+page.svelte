@@ -4,13 +4,22 @@
   import SEO from "$lib/components/SEO.svelte";
   import LinkList from "$lib/components/LinkList.svelte";
   import TagFilter from "$lib/components/TagFilter.svelte";
+  import TagHash from "$lib/components/TagHash.svelte";
   import ShareButton from "$lib/components/ShareButton.svelte";
-  import { applyTagFilter, tagFilterHref } from "$lib/tagFilter";
+  import { applyTagFilter, tagFilterHref, tagLabel } from "$lib/tagFilter";
 
   import { invalidateAll } from "$app/navigation";
 
+  function viewKey(tags: string[]): string {
+    return [...new Set(tags.map((t) => t.trim()).filter(Boolean))]
+      .sort()
+      .join("\0");
+  }
+
   let { data } = $props();
   let following = $derived(data.following);
+  let followedViews = $derived(data.followedViews);
+  let currentViewKey = $derived(viewKey(data.selectedTags));
 
   let saving = $state(false);
   let followError = $state("");
@@ -20,8 +29,18 @@
     followError = "";
     try {
       const username = data.username;
-      const result = await publicApi.setFollowing(username, !following, data.token);
-      if (data.username === username) following = result.following;
+      const tags = [...data.selectedTags];
+      const key = viewKey(tags);
+      const result = await publicApi.setFollowing(
+        username,
+        !following,
+        data.token,
+        tags,
+      );
+      if (data.username === username && viewKey(data.selectedTags) === key) {
+        following = result.following;
+        followedViews = result.followedViews;
+      }
     } catch (err) {
       followError = err instanceof Error ? err.message : "Could not update follow status";
     } finally {
@@ -103,15 +122,19 @@
       />
     {/if}
     {#if !data.user}
-      <a class="btn btn-black" href={`/auth/login?next=${encodeURIComponent(feedPath)}`}>Sign in to follow</a>
+      <a class="btn btn-black" href={`/auth/login?next=${encodeURIComponent(viewPath)}`}>Sign in to follow</a>
     {:else if data.user.username !== data.username}
-      {#if !data.user.subscription.hasAccess}
+      {#if !data.user.subscription?.hasAccess}
         <a class="btn btn-black" href="/billing">Subscribe to follow</a>
       {:else if following === null}
         <button class="btn" onclick={() => invalidateAll()}>Retry loading follow status</button>
       {:else}
         <button class="btn btn-black" disabled={saving} onclick={toggleFollow}>
-          {following ? "Unfollow feed" : "Follow feed"}
+          {#if filtering}
+            {following ? "Unfollow filtered feed" : "Follow filtered feed"}
+          {:else}
+            {following ? "Unfollow feed" : "Follow feed"}
+          {/if}
         </button>
       {/if}
       {#if followError}<span role="alert">{followError}</span>{/if}
@@ -120,6 +143,31 @@
       <ShareButton path={viewPath} title={viewTitle} />
     </div>
   </div>
+
+  {#if followedViews.length > 0}
+    <div class="followed-views" aria-label="Followed views on this feed">
+      <span class="followed-label">Following:</span>
+      <ul>
+        {#each followedViews as view (view.join("\0"))}
+          {@const active = viewKey(view) === currentViewKey}
+          <li>
+            <a
+              href={tagFilterHref(feedPath, view)}
+              class="followed-chip"
+              class:active
+              aria-current={active ? "page" : undefined}
+            >
+              {#if view.length === 0}
+                All links
+              {:else}
+                {#each view as name, i (name)}{#if i > 0}<span class="sep">, </span>{/if}<TagHash /><span>{tagLabel(name)}</span>{/each}
+              {/if}
+            </a>
+          </li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
 
   {#if links.length === 0}
     <div class="empty">
@@ -169,7 +217,64 @@
     flex-wrap: wrap;
     align-items: flex-start;
     gap: 0.75rem;
-    margin-bottom: 2rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .followed-views {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 1.75rem;
+    font-size: var(--fs-sm);
+  }
+
+  .followed-label {
+    color: var(--ink-muted);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+  }
+
+  .followed-views ul {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .followed-chip {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--border-hairline);
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    padding: 0.2rem 0.65rem;
+    color: var(--ink);
+    font-size: var(--fs-xs);
+    text-decoration: none;
+
+    &:hover {
+      border-color: var(--ink-muted);
+    }
+
+    &.active {
+      border-color: var(--ink);
+      background: var(--ink);
+      color: var(--surface);
+    }
+  }
+
+  .followed-chip .sep {
+    margin-right: 0.15rem;
+    color: var(--ink-muted);
+  }
+
+  .followed-chip.active .sep {
+    color: currentColor;
+    opacity: 0.75;
   }
 
   .share {

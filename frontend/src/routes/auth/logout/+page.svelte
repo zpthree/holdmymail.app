@@ -13,7 +13,7 @@
       }
     }
     clearAuth();
-    goto("/auth/login");
+    goto("/auth/login", { invalidateAll: true });
   });
 </script>
 

@@ -10,7 +10,8 @@ const EAGER_IMAGE_COUNT = 2;
 const BASE_HEAD_SNIPPET =
   '<meta charset="utf-8">' +
   '<meta name="hmm-rendered" content="1">' +
-  '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\';">' +
+  '<meta name="referrer" content="no-referrer">' +
+  '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\'; base-uri \'none\';">' +
   '<base target="_blank">' +
   "<style data-hmm-base>" +
   "html{overflow:hidden!important;height:auto!important;min-height:0!important;}" +

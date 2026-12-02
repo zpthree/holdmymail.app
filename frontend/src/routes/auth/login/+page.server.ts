@@ -1,6 +1,7 @@
 import { fail, redirect } from "@sveltejs/kit";
 import type { Actions } from "./$types";
 import { authApi } from "$lib/api";
+import { safeRelativePath } from "$lib/safeUrl";
 import type { Cookies } from "@sveltejs/kit";
 import {
   AUTH_COOKIE_MAX_AGE_SECONDS,
@@ -43,10 +44,7 @@ export const actions: Actions = {
     const nextFromForm = String(formData.get("next") || "").trim();
     const nextFromQuery = url.searchParams.get("next") || "";
     const nextCandidate = nextFromForm || nextFromQuery;
-    const safeNext =
-      nextCandidate.startsWith("/") && !nextCandidate.startsWith("//")
-        ? nextCandidate
-        : "/";
+    const safeNext = safeRelativePath(nextCandidate, "/");
 
     if (!email || !password) {
       return fail(400, {

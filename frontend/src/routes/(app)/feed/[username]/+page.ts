@@ -12,12 +12,16 @@ export const load: PageLoad = async ({ params, url, parent }) => {
       publicApi.listLinks(params.username, PAGE_SIZE, undefined, selectedTags),
     ]);
     const { token, user } = await parent();
-    const canFollow = token && user?.subscription.hasAccess && user.username !== feed.username;
+    const canFollow = token && user?.subscription?.hasAccess && user.username !== feed.username;
     const status = canFollow
-      ? await publicApi.followStatus(feed.username, token).catch(() => null)
+      ? await publicApi
+          .followStatus(feed.username, token, selectedTags)
+          .catch(() => null)
       : null;
     return {
       following: status?.following ?? null,
+      followingAll: status?.followingAll ?? false,
+      followedViews: status?.followedViews ?? [],
       username: feed.username,
       tags: feed.tags,
       selectedTags,

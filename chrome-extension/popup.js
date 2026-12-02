@@ -145,6 +145,10 @@ pinBtn.addEventListener("click", async () => {
     }
     const url = linkUrl.value.trim();
     if (!isCheckableUrl(url)) throw new Error();
+    await chrome.runtime.sendMessage({
+      type: "START_PIN_SESSION",
+      tabId: activeTabId,
+    });
     await chrome.scripting.executeScript({target: {tabId: activeTabId}, files: ["page-pin.js"]});
     const [frame] = await runInTab(fields => globalThis.hmlPagePin.start(fields), [{
       url, title: linkTitle.value, description: linkDescription.value, tags: linkTags.value, hidden: hideFromFeed,
@@ -167,6 +171,9 @@ function showLogin() {
   loginView.classList.remove("hidden");
   saveView.classList.add("hidden");
   loginError.textContent = "";
+  savedUrls.clear();
+  tagUsage.clear();
+  lookupState = "loading";
   resetPin();
 }
 
@@ -244,7 +251,11 @@ async function prefillFromActiveTab() {
         if (typeof draft.hidden === "boolean") setFeedHidden(draft.hidden);
         if (draft.pinnedUrl) {
           originalUrl = draft.url;
-          pinScreenshot = draft.screenshot;
+          pinScreenshot =
+            typeof draft.screenshot === "string" &&
+            draft.screenshot.startsWith("data:image/jpeg;base64,")
+              ? draft.screenshot
+              : undefined;
           if (pinScreenshot) {
             pinPreview.src = pinScreenshot;
             pinPreview.classList.remove("hidden");
@@ -279,8 +290,11 @@ loginBtn.addEventListener("click", async () => {
 // ── Logout ──
 
 logoutBtn.addEventListener("click", async () => {
-  // Only clear extension storage — don't call server logout
-  // so the web app session stays intact
+  // Revoke the extension's independent server token (the web app uses its own token)
+  const auth = await getAuth();
+  if (auth?.token) {
+    await apiRequest("/auth/logout", { method: "POST", token: auth.token }).catch(() => {});
+  }
   if (activeTabId) await runInTab(() => globalThis.hmlPagePin?.clear()).catch(() => {});
   await clearAuth();
   showLogin();
@@ -295,19 +309,19 @@ saveForm.addEventListener("submit", async (e) => {
   saveBtn.textContent = "Saving…";
   feedVisibility.disabled = true;
 
-  const auth = await getAuth();
-  if (!auth) {
-    showLogin();
-    return;
-  }
-
-  const tags = linkTags.value
-    .split(",")
-    .map((t) => t.trim())
-    .filter(Boolean);
-
-  const url = linkUrl.value.trim();
   try {
+    const auth = await getAuth();
+    if (!auth) {
+      showLogin();
+      return;
+    }
+
+    const tags = linkTags.value
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+    const url = linkUrl.value.trim();
     if (!isCheckableUrl(url)) throw new Error("Enter an HTTP or HTTPS page URL.");
     if (originalUrl && !pinScreenshot) throw new Error("Add the marking again to capture its screenshot.");
     const savePath = hideFromFeed ? "/link/hidden" : originalUrl ? "/link/pinned" : "/link";
@@ -327,7 +341,14 @@ saveForm.addEventListener("submit", async (e) => {
       throw new Error("The server didn’t confirm the save. Check your saved links before retrying.");
     }
     if (activeTabId) await runInTab(() => globalThis.hmlPagePin?.clear()).catch(() => {});
-    chrome.runtime.sendMessage({ type: "LINK_STATUS_CHANGED", url, saved: true }).catch(() => {});
+    await chrome.runtime
+      .sendMessage({
+        type: "LINK_STATUS_CHANGED",
+        tabId: activeTabId,
+        url,
+        saved: true,
+      })
+      .catch(() => {});
     window.close();
   } catch (err) {
     if (isAuthError(err)) {

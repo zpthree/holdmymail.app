@@ -49,8 +49,7 @@
         When you save a link, Hold My Mail stores its URL, title, and
         description. It also retrieves public Open Graph metadata from the
         linked page, such as an image or site name. For details about tab
-        access, markings, and screenshots, see the <a href="/chrome-extension-
-        privacy">Hold My Link privacy policy</a>.
+        access, markings, and screenshots, see the <a href="/chrome-extension-privacy">Hold My Link privacy policy</a>.
       </p>
 
       <h3>Usage Data</h3>

@@ -24,7 +24,12 @@ export function readCookie(name: string): string | null {
     .map((part) => part.trim())
     .find((part) => part.startsWith(token));
 
-  return found ? decodeURIComponent(found.slice(token.length)) : null;
+  if (!found) return null;
+  try {
+    return decodeURIComponent(found.slice(token.length));
+  } catch {
+    return null;
+  }
 }
 
 export function writeCookie(

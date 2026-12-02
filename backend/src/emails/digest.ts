@@ -98,19 +98,35 @@ function buildEmailRows(emails: DigestEmail[]): string {
   return rows;
 }
 
+function safeHttpUrl(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+      ? parsed.toString()
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function renderLinkRow(link: DigestLink): string {
-  const displayTitle = link.title || link.ogTitle || link.url;
+  const safeUrl = safeHttpUrl(link.url);
+  if (!safeUrl) return "";
+  const safeOgImage = safeHttpUrl(link.ogImage);
+  const safeFavicon = safeHttpUrl(link.favicon);
+  const displayTitle = link.title || link.ogTitle || safeUrl;
   const source = link.sharedBy ? `Shared by ${link.sharedBy}` : link.ogSiteName || "";
   const dateStr = formatTimestamp(link.createdAt);
   return `
       <tr>
         <td style="padding: 0 0 20px 0;">
-          <a href="${escapeHtml(link.url)}"${link.ogImage ? ` data-og-image="${escapeHtml(link.ogImage)}"` : ""} style="display: block; margin: 0 0 4px 0; font-size: 16px; font-weight: 600; color: #141414; line-height: 1.3; text-decoration: none;">
-            ${link.favicon ? `<img src="${escapeHtml(link.favicon)}" width="16" height="16" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="vertical-align: middle; margin-right: 6px; border-radius: 2px;" alt="" />` : ""}${escapeHtml(displayTitle)}
+          <a href="${escapeHtml(safeUrl)}"${safeOgImage ? ` data-og-image="${escapeHtml(safeOgImage)}"` : ""} style="display: block; margin: 0 0 4px 0; font-size: 16px; font-weight: 600; color: #141414; line-height: 1.3; text-decoration: none;">
+            ${safeFavicon ? `<img src="${escapeHtml(safeFavicon)}" width="16" height="16" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="vertical-align: middle; margin-right: 6px; border-radius: 2px;" alt="" />` : ""}${escapeHtml(displayTitle)}
           </a>
           ${source ? `<p class="label" style="margin: 0 0 2px 0; font-size: 12px; color: #525252;">${escapeHtml(source)}</p>` : ""}
           <p class="label" style="margin: 0; font-size: 12px; color: #737373; word-break: break-all;">
-            ${escapeHtml(link.url.length > 60 ? link.url.slice(0, 60) + "…" : link.url)}
+            ${escapeHtml(safeUrl.length > 60 ? safeUrl.slice(0, 60) + "…" : safeUrl)}
           </p>
           ${dateStr ? `<p class="label" style="margin: 2px 0 0; font-size: 12px; color: #737373;">${escapeHtml(dateStr)}</p>` : ""}
         </td>

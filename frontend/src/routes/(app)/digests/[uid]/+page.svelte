@@ -9,6 +9,7 @@
   import SEO from "$lib/components/SEO.svelte";
   import Modal from "$lib/components/Modal.svelte";
   import InboxUID from "../../inbox/[uid]/+page.svelte";
+  import { tagFilterHref } from "$lib/tagFilter";
 
   let {
     data,
@@ -107,7 +108,15 @@
       </header>
       {#if digest.emailGroups.length}
         {#each digest.emailGroups as group}
-          {#if group.tag}<h2 class="tag">{group.tag}</h2>{/if}
+          {#if group.tag}
+            <h2 class="tag">
+              {#if group.tag === "Other"}
+                {group.tag}
+              {:else}
+                <a href={tagFilterHref("/inbox", [group.tag])}>{group.tag}</a>
+              {/if}
+            </h2>
+          {/if}
           <ul>
             {#each group.emails as email}
               {@const read = overrides[email.id] ?? email.read}
@@ -249,6 +258,16 @@
     font-size: 0.65rem;
     letter-spacing: 0.05em;
     text-transform: uppercase;
+
+    a {
+      color: inherit;
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+    }
   }
   ul {
     margin: 0;

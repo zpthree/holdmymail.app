@@ -29,6 +29,7 @@
   let iframeEl = $state<HTMLIFrameElement | null>(null);
   let activeCleanup: (() => void) | null = null;
   let renderedPreparedHtml = "";
+  let frameReloadAttempts = 0;
 
   function findAnchor(target: EventTarget | null): HTMLAnchorElement | null {
     const node = target as Node | null;
@@ -176,7 +177,14 @@
       }
 
       clickEvent.preventDefault();
-      window.open(anchor.href, "_blank", "noopener,noreferrer");
+      try {
+        const parsed = new URL(anchor.href);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+          window.open(parsed.toString(), "_blank", "noopener,noreferrer");
+        }
+      } catch {
+        // Ignore invalid or non-http(s) URLs
+      }
     };
 
     doc.addEventListener("click", handleClick);
@@ -198,7 +206,7 @@
     const handleKeydown = (keyEvent: KeyboardEvent) => {
       if (keyEvent.key === "Escape") {
         window.dispatchEvent(
-          new KeyboardEvent("keyup", {
+          new KeyboardEvent("keydown", {
             key: "Escape",
             code: "Escape",
             bubbles: true,
@@ -231,6 +239,8 @@
 
     // Guard against Firefox's async initial about:blank load wiping our synchronous write
     if (!doc.querySelector('meta[name="hmm-rendered"]')) {
+      if (frameReloadAttempts >= 1) return;
+      frameReloadAttempts++;
       renderIntoFrame(iframeEl, renderedPreparedHtml);
       return;
     }
@@ -244,7 +254,21 @@
   $effect(() => {
     const iframe = iframeEl;
     const raw = html;
-    if (!iframe || !raw) return;
+    if (!iframe) return;
+    frameReloadAttempts = 0;
+
+    if (!raw) {
+      activeCleanup?.();
+      activeCleanup = null;
+      renderedPreparedHtml = "";
+      const doc = iframe.contentDocument;
+      if (doc) {
+        doc.open();
+        doc.write("");
+        doc.close();
+      }
+      return;
+    }
 
     const prepared = prepareEmailHtml(raw, dark ? "dark" : "light");
     renderIntoFrame(iframe, prepared);

@@ -22,6 +22,15 @@ interface ApiOptions {
   fetch?: typeof fetch;
 }
 
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 export async function api<T>(
   endpoint: string,
   options: ApiOptions = {},
@@ -56,13 +65,34 @@ export async function api<T>(
     body: body ? JSON.stringify(body) : undefined,
   });
 
-  const data = await res.json();
-
-  if (!res.ok) {
-    throw new Error(data.error || "Something went wrong");
+  if (res.status === 204) {
+    return undefined as T;
   }
 
-  return data;
+  const contentType = res.headers.get("content-type") || "";
+  let data: unknown = null;
+  if (contentType.includes("application/json")) {
+    data = await res.json().catch(() => null);
+  } else {
+    const text = await res.text().catch(() => "");
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = { error: text };
+      }
+    }
+  }
+
+  if (!res.ok) {
+    const errMessage =
+      data && typeof data === "object" && "error" in data && typeof (data as { error?: unknown }).error === "string"
+        ? (data as { error: string }).error
+        : `Request failed (${res.status})`;
+    throw new ApiError(errMessage, res.status);
+  }
+
+  return data as T;
 }
 
 /** Paginated response shape returned by list endpoints when ?limit= is used */
@@ -228,6 +258,7 @@ export interface Email {
   scheduledFor?: number;
   read: boolean;
   delivered: boolean;
+  tags?: LinkTag[];
   _creationTime: number;
 }
 
@@ -264,11 +295,20 @@ export const emailApi = {
     limit = 25,
     cursor?: string,
     fetch?: typeof globalThis.fetch,
+    tags: string[] = [],
   ) =>
     api<PaginatedResponse<Email>>(
-      `/email?limit=${limit}${cursor ? `&cursor=${cursor}` : ""}`,
-      { token, fetch },
+      `/email?${linkListQuery(limit, cursor, tags)}`,
+      {
+        token,
+        fetch,
+        ...(tags.length > 0 ? { cache: "no-store" as RequestCache } : {}),
+      },
     ),
+
+  /** Tags used across the user's email sources */
+  listTags: (token: string, fetch?: typeof globalThis.fetch) =>
+    api<LinkTag[]>("/email/tags", { token, fetch }),
 
   countUnread: (token: string) =>
     api<{ count: number }>("/email/unread-count", { token }),
@@ -360,6 +400,7 @@ export interface Link {
   ogSiteName?: string;
   favicon?: string;
   hidden?: boolean;
+  publishedAt?: number;
   _creationTime: number;
 }
 
@@ -370,6 +411,16 @@ export type LinkTag = Pick<Tag, "_id" | "name" | "color">;
 export type PublicLink = Omit<Link, "userId" | "hidden" | "screenshot" | "tags"> & {
   tags: LinkTag[];
 };
+
+export interface LinkComment {
+  _id: string;
+  linkId: string;
+  username: string;
+  parentId?: string;
+  body: string;
+  _creationTime: number;
+  isLinkOwner: boolean;
+}
 
 function linkListQuery(limit: number, cursor?: string, tags: string[] = []) {
   const params = new URLSearchParams({ limit: String(limit) });
@@ -436,17 +487,66 @@ export const linkApi = {
       body: { ids },
       token,
     }),
+
+  listComments: (id: string, token: string, fetch?: typeof globalThis.fetch) =>
+    api<{ comments: LinkComment[] }>(`/link/${id}/comments`, {
+      token,
+      fetch,
+      cache: "no-store",
+    }),
+
+  createComment: (
+    id: string,
+    data: { body: string; parentId?: string },
+    token: string,
+  ) =>
+    api<LinkComment>(`/link/${id}/comments`, {
+      method: "POST",
+      body: data,
+      token,
+    }),
+
+  deleteComment: (id: string, commentId: string, token: string) =>
+    api<{ deletedIds: string[] }>(`/link/${id}/comments/${commentId}`, {
+      method: "DELETE",
+      token,
+    }),
 };
+
+export interface FollowStatus {
+  following: boolean;
+  followingAll: boolean;
+  tags: string[];
+  followedViews: string[][];
+}
+
+function followQuery(tags: string[] = []): string {
+  if (tags.length === 0) return "";
+  const params = new URLSearchParams();
+  for (const tag of tags) params.append("tag", tag);
+  return `?${params.toString()}`;
+}
 
 // Public (shared) links feed API — no auth required
 export const publicApi = {
-  followStatus: (username: string, token: string) =>
-    api<{ following: boolean }>(`/public/${encodeURIComponent(username)}/follow`, { token }),
-  setFollowing: (username: string, following: boolean, token: string) =>
-    api<{ following: boolean }>(`/public/${encodeURIComponent(username)}/follow`, {
-      method: following ? "PUT" : "DELETE",
-      token,
-    }),
+  followStatus: (username: string, token: string, tags: string[] = []) =>
+    api<FollowStatus>(
+      `/public/${encodeURIComponent(username)}/follow${followQuery(tags)}`,
+      { token },
+    ),
+  setFollowing: (
+    username: string,
+    following: boolean,
+    token: string,
+    tags: string[] = [],
+  ) =>
+    api<FollowStatus>(
+      `/public/${encodeURIComponent(username)}/follow${followQuery(tags)}`,
+      {
+        method: following ? "PUT" : "DELETE",
+        token,
+      },
+    ),
   getFeed: (username: string) =>
     api<{ username: string; tags: LinkTag[] }>(
       `/public/${encodeURIComponent(username)}`,
@@ -460,6 +560,38 @@ export const publicApi = {
   ) =>
     api<PaginatedResponse<PublicLink>>(
       `/public/${encodeURIComponent(username)}/links?${linkListQuery(limit, cursor, tags)}`,
+    ),
+
+  listComments: (
+    username: string,
+    linkId: string,
+    fetch?: typeof globalThis.fetch,
+  ) =>
+    api<{ comments: LinkComment[] }>(
+      `/public/${encodeURIComponent(username)}/links/${encodeURIComponent(linkId)}/comments`,
+      { fetch, cache: "no-store" },
+    ),
+
+  createComment: (
+    username: string,
+    linkId: string,
+    data: { body: string; parentId?: string },
+    token: string,
+  ) =>
+    api<LinkComment>(
+      `/public/${encodeURIComponent(username)}/links/${encodeURIComponent(linkId)}/comments`,
+      { method: "POST", body: data, token },
+    ),
+
+  deleteComment: (
+    username: string,
+    linkId: string,
+    commentId: string,
+    token: string,
+  ) =>
+    api<{ deletedIds: string[] }>(
+      `/public/${encodeURIComponent(username)}/links/${encodeURIComponent(linkId)}/comments/${encodeURIComponent(commentId)}`,
+      { method: "DELETE", token },
     ),
 };
 

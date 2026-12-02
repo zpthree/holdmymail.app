@@ -1,5 +1,6 @@
 <script lang="ts">
   import { auth } from "$lib/stores/auth";
+  import { clearEmailCache } from "$lib/stores/emailCache";
   import { senderApi, type Sender } from "$lib/api";
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
@@ -41,7 +42,8 @@
     }
   });
 
-  async function handleSave() {
+  async function handleSave(e: SubmitEvent) {
+    e.preventDefault();
     if (!$auth.token || !uid) return;
 
     saving = true;
@@ -70,6 +72,7 @@
         $auth.token,
       );
 
+      clearEmailCache();
       goto(`/sources/${uid}`);
     } catch (err) {
       saveError = err instanceof Error ? err.message : "Failed to save changes";

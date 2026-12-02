@@ -11,6 +11,12 @@ export type SubscriptionStatus =
 
 export type BillingInterval = "month" | "year";
 
+export interface FollowedFeed {
+  userId: string;
+  tags?: string[];
+  followedAt: number;
+}
+
 export interface UserDoc {
   email: string;
   passwordHash: string;
@@ -24,7 +30,7 @@ export interface UserDoc {
   timezone?: string;
   linksPublic?: boolean;
   newLinksPublic?: boolean;
-  followedFeeds?: { userId: string; followedAt: number }[];
+  followedFeeds?: FollowedFeed[];
   stripeCustomerId?: string;
   stripeSubscriptionId?: string;
   stripePriceId?: string;
@@ -109,5 +115,15 @@ export interface LinkDoc {
   ogSiteName?: string;
   favicon?: string;
   hidden?: boolean;
+  publishedAt?: number;
+  _creationTime: number;
+}
+
+export interface LinkCommentDoc {
+  linkId: string;
+  userId: string;
+  username: string;
+  parentId?: string;
+  body: string;
   _creationTime: number;
 }

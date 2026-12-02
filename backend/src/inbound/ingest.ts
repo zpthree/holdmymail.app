@@ -43,8 +43,15 @@ export function computeScheduledFor(
     return undefined;
   }
 
-  const tz = timezone || "UTC";
-  const [hours, minutes] = (digestTime || "09:00").split(":").map(Number);
+  let tz = timezone || "UTC";
+  try {
+    Intl.DateTimeFormat("en-US", { timeZone: tz });
+  } catch {
+    tz = "UTC";
+  }
+  const timeMatch = (digestTime || "09:00").match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+  const hours = timeMatch ? Number(timeMatch[1]) : 9;
+  const minutes = timeMatch ? Number(timeMatch[2]) : 0;
 
   const now = new Date();
 
@@ -217,13 +224,14 @@ export async function rescheduleUndeliveredForUser(userId: string) {
 export async function ingestInboundEmail(
   payload: InboundPayload,
 ): Promise<IngestResult> {
-  if (!payload?.OriginalRecipient || !payload?.MessageID) {
+  if (
+    !payload ||
+    typeof payload.OriginalRecipient !== "string" ||
+    !payload.OriginalRecipient ||
+    typeof payload.MessageID !== "string" ||
+    !payload.MessageID
+  ) {
     return { status: "invalid", reason: "OriginalRecipient and MessageID required" };
-  }
-
-  const existing = await emails.getByMessageId(payload.MessageID);
-  if (existing) {
-    return { status: "duplicate", emailId: existing._id };
   }
 
   const toMatch = payload.OriginalRecipient.match(/^([^@]+)@/);
@@ -237,42 +245,57 @@ export async function ingestInboundEmail(
     return { status: "unknown_recipient", username };
   }
 
-  let sender = await senders.getByUserAndEmail(user._id, payload.From);
+  const existing = await emails.getByMessageId(payload.MessageID, user._id);
+  if (existing) {
+    return { status: "duplicate", emailId: existing._id };
+  }
+
+  const fromEmail = typeof payload.From === "string" ? payload.From : "";
+  const fromName = typeof payload.FromName === "string" ? payload.FromName : "";
+
+  let sender = fromEmail
+    ? await senders.getByUserAndEmail(user._id, fromEmail)
+    : null;
   let senderId: string | undefined;
-  if (!sender) {
+  if (!sender && fromEmail) {
     const newSender = await senders.create({
       userId: user._id,
-      email: payload.From,
-      name: payload.FromName || payload.From,
+      email: fromEmail,
+      name: fromName || fromEmail,
     });
     senderId = newSender?._id;
   } else {
-    senderId = sender._id;
+    senderId = sender?._id;
   }
 
   const scheduledFor = computeScheduledFor(
     prefsForEmail(user, sender ?? undefined),
   );
 
-  let sanitizedHtmlBody = payload.HtmlBody || "";
+  let sanitizedHtmlBody =
+    typeof payload.HtmlBody === "string" ? payload.HtmlBody : "";
   if (sanitizedHtmlBody) {
     try {
       sanitizedHtmlBody = sanitizeEmailHtml(sanitizedHtmlBody);
-    } catch {
-      sanitizedHtmlBody = payload.HtmlBody || "";
+    } catch (err) {
+      console.error("[inbound] HTML sanitization failed, dropping HTML body:", err);
+      sanitizedHtmlBody = "";
     }
   }
 
   const email = await emails.create({
     userId: user._id,
     senderId,
-    fromEmail: payload.From,
-    fromName: payload.FromName || "",
+    fromEmail,
+    fromName,
     to: payload.OriginalRecipient,
-    subject: payload.Subject || "",
-    textBody: payload.TextBody || "",
+    subject: typeof payload.Subject === "string" ? payload.Subject : "",
+    textBody: typeof payload.TextBody === "string" ? payload.TextBody : "",
     htmlBody: sanitizedHtmlBody,
-    date: payload.Date || new Date().toISOString(),
+    date:
+      typeof payload.Date === "string" && payload.Date
+        ? payload.Date
+        : new Date().toISOString(),
     messageId: payload.MessageID,
     ...(scheduledFor !== undefined ? { scheduledFor } : {}),
   });

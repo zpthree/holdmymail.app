@@ -1,17 +1,32 @@
 import { error } from "@sveltejs/kit";
-import { INTERNAL_API_URL, PUBLIC_API_URL, type PublicLink } from "$lib/api";
+import {
+  INTERNAL_API_URL,
+  PUBLIC_API_URL,
+  type LinkComment,
+  type PublicLink,
+} from "$lib/api";
 import type { PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({ params, fetch, setHeaders }) => {
   setHeaders({ "cache-control": "no-store" });
   const base = INTERNAL_API_URL || PUBLIC_API_URL || (import.meta.env.DEV ? "http://localhost:3000" : "");
   if (!base) error(500, "API is not configured");
-  const res = await fetch(`${base}/public/${encodeURIComponent(params.username)}/links/${encodeURIComponent(params.id)}`,
-    { credentials: "omit" });
+  const linkEndpoint = `${base}/public/${encodeURIComponent(params.username)}/links/${encodeURIComponent(params.id)}`;
+  const [res, commentsRes] = await Promise.all([
+    fetch(linkEndpoint, { credentials: "omit" }),
+    fetch(`${linkEndpoint}/comments`, { credentials: "omit" }).catch(() => null),
+  ]);
   if (res.status === 404) error(404, "Link not found");
   if (!res.ok) error(502, "Could not load shared link");
 
   const { username, link }: { username: string; link: PublicLink & { screenshot?: string } } = await res.json();
+  let comments: LinkComment[] = [];
+  if (commentsRes?.ok) {
+    const parsed = (await commentsRes.json().catch(() => null)) as {
+      comments?: LinkComment[];
+    } | null;
+    if (Array.isArray(parsed?.comments)) comments = parsed.comments;
+  }
   const feedPath = `/feed/${encodeURIComponent(username)}`;
   const path = `${feedPath}/links/${link._id}`;
   let destination: URL;
@@ -26,10 +41,12 @@ export const load: PageServerLoad = async ({ params, fetch, setHeaders }) => {
     } catch { /* Use the site's share image for an invalid source image. */ }
   }
   return {
+    linkId: link._id,
     username, feedPath, path, url: destination.href, host: destination.hostname,
     title: link.title || link.ogTitle || destination.hostname,
     description: link.description || link.ogDescription || `A link from ${destination.hostname}, shared by ${username}.`,
     image, screenshot: link.screenshot?.startsWith("data:image/jpeg;base64,") ? link.screenshot : undefined,
     tags: link.tags,
+    comments,
   };
 };

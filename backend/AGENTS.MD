@@ -65,9 +65,12 @@ The Hono backend handles authentication, REST API endpoints (with cursor-based p
 - `GET /link/urls` - Retrieves a lightweight list of all saved link URLs (`{ urls }`).
 - `PATCH /link/bulk/visibility` - Hides/shows links on the public feed (`{ ids, hidden }`).
 - `GET /link/:id` - Retrieves a specific saved link.
-- `DELETE /link/:id` - Deletes a specific saved link.
+- `DELETE /link/:id` - Deletes a specific saved link (and its comments).
 - `DELETE /link/bulk` - Bulk deletes saved links.
 - `PUT /link/:id` - Updates a specific saved link -- can add tags to group common links, or set `hidden` to hide it from the public feed.
+- `GET /link/:id/comments` - Lists comments and replies on the owner's saved link.
+- `POST /link/:id/comments` - Adds a comment or reply (`{ body, parentId? }`) on the owner's saved link.
+- `DELETE /link/:id/comments/:commentId` - Deletes a comment (and its descendant replies) on the owner's saved link.
 
 ## Public Links Feed
 
@@ -75,8 +78,11 @@ Users can make their links feed public by setting `linksPublic: true` via `PUT /
 
 - `GET /public/:username` - Returns the username and the tags used on visible links.
 - `GET /public/:username/links` - Paginated visible links (`?limit=N&cursor=C`, `?tag=name` repeatable).
+- `GET /public/:username/links/:id/comments` - Lists comments and replies on a visible public link.
+- `POST /public/:username/links/:id/comments` - Authenticated user adds a comment or reply (`{ body, parentId? }`) on a visible public link.
+- `DELETE /public/:username/links/:id/comments/:commentId` - Authenticated comment author or link owner deletes a comment (and its descendant replies).
 
-Authenticated subscribers can use `GET`, `PUT`, and `DELETE /public/:username/follow` to check, follow, and unfollow a feed. Scheduled digests include visible links saved since following and since the last successful digest while the source feed remains public and eligible.
+Authenticated subscribers can use `GET`, `PUT`, and `DELETE /public/:username/follow` (with optional repeatable `?tag=name` query params or `{ tags }` body on `PUT`/`DELETE` to target a tag-filtered feed view) to check, follow, and unfollow a feed or filtered view. Scheduled digests include visible links matching each followed view saved since following and since the last successful digest while the source feed remains public and eligible.
 
 ## Billing & Subscriptions (Stripe)
 
