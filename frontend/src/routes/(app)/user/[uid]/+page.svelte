@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { auth, clearAuth } from "$lib/stores/auth";
   import { authApi, billingApi, type ThemePreference } from "$lib/api";
   import {
@@ -23,8 +23,7 @@
   });
 
   // Initial values from loaded data
-  // eslint-disable-next-line -- intentionally capturing initial load values for form fields
-  const loadedUser = data.user;
+  const loadedUser = untrack(() => data.user);
   const {
     email: initialEmail = "",
     deliveryEmail: initialDeliveryEmail = loadedUser?.deliveryEmail || "",
@@ -36,7 +35,7 @@
     createdAt = 0,
   } = loadedUser ?? {};
   const mailAddress = username ? `${username}@inbox.holdmymail.app` : "";
-  const seoUserId = loadedUser?.id || uid;
+  const seoUserId = $derived(data.user?.id || uid);
   const seoTitle = loadedUser?.username || "Account Settings";
 
   const groups = [
@@ -95,15 +94,16 @@
 
   let avatarFailed = $state(false);
   let noticeTimer: ReturnType<typeof setTimeout>;
-  let profileEmail = $state(initialEmail);
+  const profileEmail = $derived(data.user?.email ?? "");
 
   // Account fields
   let email = $state(initialEmail);
+  let emailPassword = $state("");
   let currentPassword = $state("");
   let newPassword = $state("");
 
   // Delivery settings
-  let deliveryEmail = $state(initialDeliveryEmail || email);
+  let deliveryEmail = $state(initialDeliveryEmail || initialEmail);
   let digestFrequency = $state(initialDigestFrequency);
   let digestDay = $state(initialDigestDay);
   let digestTime = $state(initialDigestTime);
@@ -175,11 +175,11 @@
     try {
       await authApi.updateUser(
         $auth.user.id,
-        { email: email.trim() },
+        { email: email.trim(), currentPassword: emailPassword },
         $auth.token,
       );
-      profileEmail = email.trim();
-      showMessage("Email updated");
+      emailPassword = "";
+      showMessage("Check your new email address to confirm the change.");
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to update email");
     } finally {
@@ -391,7 +391,7 @@
       {#if loadedUser?.isAdmin}
         <a href="/admin">Admin tools</a>
       {/if}
-      <a href="/auth/logout">Log out</a>
+      <a href="/auth/logout" data-sveltekit-preload-data="off">Log out</a>
     </nav>
     <div class="settings-content" bind:this={settingsContent}>
         <section id="account-info" class="card">
@@ -561,6 +561,10 @@
             <label>
               <span>Email</span>
               <input type="email" bind:value={email} required />
+            </label>
+            <label>
+              <span>Current password</span>
+              <input type="password" autocomplete="current-password" bind:value={emailPassword} required />
             </label>
             <button type="submit" class="btn btn-black" disabled={saving}>
               {saving ? "Saving…" : "Update Email"}

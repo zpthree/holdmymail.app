@@ -3,11 +3,9 @@ import { browser } from "$app/environment";
 import {
   AUTH_EMAIL_COOKIE,
   AUTH_TIMEZONE_COOKIE,
-  AUTH_TOKEN_COOKIE,
   AUTH_USER_ID_COOKIE,
   AUTH_USERNAME_COOKIE,
   clearCookie,
-  readCookie,
   writeCookie,
 } from "$lib/auth-cookies";
 
@@ -32,7 +30,7 @@ interface AuthState {
 
 const initialState: AuthState = {
   user: null,
-  token: browser ? readCookie(AUTH_TOKEN_COOKIE) : null,
+  token: null,
   loading: true,
 };
 
@@ -41,13 +39,12 @@ export const auth = writable<AuthState>(initialState);
 export function setAuth(user: User | null, token: string | null) {
   if (browser) {
     if (token && user) {
-      writeCookie(AUTH_TOKEN_COOKIE, token);
       writeCookie(AUTH_USER_ID_COOKIE, user.id);
       writeCookie(AUTH_EMAIL_COOKIE, user.email);
       writeCookie(AUTH_USERNAME_COOKIE, user.username);
       writeCookie(AUTH_TIMEZONE_COOKIE, user.timezone || "");
     } else {
-      clearCookie(AUTH_TOKEN_COOKIE);
+      clearCookie("hmm_token");
       clearCookie(AUTH_USER_ID_COOKIE);
       clearCookie(AUTH_EMAIL_COOKIE);
       clearCookie(AUTH_USERNAME_COOKIE);
@@ -67,7 +64,7 @@ export function setAuth(user: User | null, token: string | null) {
 
 export function clearAuth() {
   if (browser) {
-    clearCookie(AUTH_TOKEN_COOKIE);
+    clearCookie("hmm_token");
     clearCookie(AUTH_USER_ID_COOKIE);
     clearCookie(AUTH_EMAIL_COOKIE);
     clearCookie(AUTH_USERNAME_COOKIE);

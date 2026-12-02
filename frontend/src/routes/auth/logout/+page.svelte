@@ -1,13 +1,15 @@
 <script lang="ts">
   import { authApi } from "$lib/api";
-  import { auth, clearAuth } from "$lib/stores/auth";
+  import { clearAuth } from "$lib/stores/auth";
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
 
+  let { data } = $props();
+
   onMount(async () => {
-    if ($auth.token) {
+    if (data.token) {
       try {
-        await authApi.logout($auth.token);
+        await authApi.logout(data.token);
       } catch {
         // Ignore logout errors
       }

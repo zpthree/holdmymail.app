@@ -41,7 +41,7 @@ export function safeRelativePath(
   }
   try {
     const resolved = new URL(trimmed, "https://local.invalid");
-    if (resolved.origin !== "https://local.invalid") return fallback;
+    if (resolved.origin !== "https://local.invalid" || resolved.pathname.startsWith("//")) return fallback;
     return `${resolved.pathname}${resolved.search}${resolved.hash}`;
   } catch {
     return fallback;

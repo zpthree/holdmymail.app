@@ -1,51 +1,68 @@
 <script lang="ts">
+  import { onDestroy, untrack } from "svelte";
   import { auth } from "$lib/stores/auth";
   import { clearEmailCache } from "$lib/stores/emailCache";
   import { senderApi, type Sender } from "$lib/api";
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
-  import { onMount } from "svelte";
 
-  let sender = $state<Sender | null>(null);
-  let loading = $state(true);
+  let { data } = $props();
+
+  let sender = $derived<Sender | null>(data.sender);
+  let error = $derived(data.loadError || "");
   let saving = $state(false);
-  let error = $state("");
   let saveError = $state("");
+  let saveVersion = 0;
 
-  // Form fields
-  let name = $state("");
-  let email = $state("");
-  let color = $state("#0066cc");
-  let tags = $state("");
-  let digestFrequency = $state("");
-  let digestDay = $state("monday");
-  let digestTime = $state("09:00");
+  const initialSender = untrack(() => data.sender);
+  let syncedUid = initialSender?._id ?? null;
+
+  // Form fields initialized synchronously for SSR and re-synced only on sender change
+  let name = $state(initialSender?.name ?? "");
+  let email = $state(initialSender?.email ?? "");
+  let color = $state(initialSender?.color || "#0066cc");
+  let tags = $state(initialSender ? initialSender.tags.map((t) => t.name).join(", ") : "");
+  let digestFrequency = $state(initialSender?.digestFrequency || "");
+  let digestDay = $state(initialSender?.digestDay || "monday");
+  let digestTime = $state(initialSender?.digestTime || "09:00");
 
   const uid = $derived($page.params.uid);
 
-  onMount(async () => {
-    if (!$auth.token || !uid) return;
+  onDestroy(() => {
+    saveVersion += 1;
+  });
 
-    try {
-      sender = await senderApi.get(uid, $auth.token);
-      name = sender.name;
-      email = sender.email;
-      color = sender.color || "#0066cc";
-      tags = sender.tags.map((t) => t.name).join(", ");
-      digestFrequency = sender.digestFrequency || "";
-      digestDay = sender.digestDay || "monday";
-      digestTime = sender.digestTime || "09:00";
-    } catch (err) {
-      error = err instanceof Error ? err.message : "Failed to load source";
-    } finally {
-      loading = false;
+  $effect(() => {
+    const s = data.sender;
+    if (!s) {
+      syncedUid = null;
+      saveVersion += 1;
+      saving = false;
+      saveError = "";
+      return;
     }
+    if (s._id === syncedUid) return;
+    syncedUid = s._id;
+    saveVersion += 1;
+    saving = false;
+    name = s.name;
+    email = s.email;
+    color = s.color || "#0066cc";
+    tags = s.tags.map((t) => t.name).join(", ");
+    digestFrequency = s.digestFrequency || "";
+    digestDay = s.digestDay || "monday";
+    digestTime = s.digestTime || "09:00";
+    saveError = "";
   });
 
   async function handleSave(e: SubmitEvent) {
     e.preventDefault();
-    if (!$auth.token || !uid) return;
+    if (saving) return;
+    const token = $auth.token || data.token;
+    const targetUid = uid;
+    if (!token || !targetUid) return;
 
+    const version = ++saveVersion;
     saving = true;
     saveError = "";
 
@@ -56,7 +73,7 @@
         .filter(Boolean);
 
       await senderApi.update(
-        uid,
+        targetUid,
         {
           name: name.trim(),
           email: email.trim(),
@@ -69,15 +86,21 @@
               ? digestTime
               : undefined,
         },
-        $auth.token,
+        token,
       );
 
       clearEmailCache();
-      goto(`/sources/${uid}`);
+      if (version === saveVersion) {
+        await goto(`/sources/${targetUid}`);
+      }
     } catch (err) {
-      saveError = err instanceof Error ? err.message : "Failed to save changes";
+      if (version === saveVersion) {
+        saveError = err instanceof Error ? err.message : "Failed to save changes";
+      }
     } finally {
-      saving = false;
+      if (version === saveVersion) {
+        saving = false;
+      }
     }
   }
 </script>
@@ -87,9 +110,7 @@
     <a href="/sources/{uid}" class="back">← Back</a>
   </nav>
 
-  {#if loading}
-    <div class="loading">Loading...</div>
-  {:else if error}
+  {#if error}
     <div class="error">{error}</div>
   {:else if sender}
     <h1>Edit {sender.name}</h1>
@@ -391,7 +412,6 @@
     font-size: 0.86rem;
   }
 
-  .loading,
   .error {
     padding: 2.5rem;
     color: var(--ink-muted);

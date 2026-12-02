@@ -1,5 +1,6 @@
 import { accountEmail } from "../emails/layout";
 import { Hono } from "hono";
+import { isDuplicateKey } from "../db/mongo";
 import { users } from "../db";
 import { authMiddleware } from "../middleware/auth";
 import { isAdmin } from "../admin";
@@ -28,6 +29,10 @@ const FRONTEND_URL = (
 ).replace(/\/+$/, "");
 
 const USERNAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{1,31}$/;
+function validEmail(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 254 && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(value.trim());
+}
+
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_LENGTH = 128;
 const VALID_DIGEST_FREQUENCIES = new Set([
@@ -74,10 +79,7 @@ const policyLinks = [
 async function sendVerificationEmail(email: string, token: string) {
   const postmarkToken = process.env.POSTMARK_SERVER_TOKEN;
   if (!postmarkToken) {
-    console.error(
-      "POSTMARK_SERVER_TOKEN not set — skipping verification email",
-    );
-    return;
+    throw new Error("Verification email service is unavailable");
   }
 
   const verifyUrl = `${FRONTEND_URL}/auth/verify-email?token=${token}`;
@@ -115,6 +117,7 @@ async function sendVerificationEmail(email: string, token: string) {
       `[auth] Failed to send verification email (${res.status}):`,
       await res.text().catch(() => ""),
     );
+    throw new Error("Verification email delivery failed");
   }
 }
 
@@ -122,7 +125,7 @@ authRoutes.get("/username-availability", async (c) => {
   const username = c.req.query("username")?.trim();
   if (!username) return c.json({ error: "Username required" }, 400);
   c.header("Cache-Control", "no-store");
-  if (!USERNAME_RE.test(username)) {
+  if (!USERNAME_RE.test(username) || isAdmin(username)) {
     return c.json({ available: false });
   }
   return c.json({ available: await users.isUsernameAvailable(username) });
@@ -159,6 +162,8 @@ authRoutes.post("/register", async (c) => {
       400,
     );
   }
+  if (!validEmail(email)) return c.json({ error: "Valid email is required" }, 400);
+  if (isAdmin(username.trim())) return c.json({ error: "Username unavailable" }, 409);
   if (!USERNAME_RE.test(username.trim())) {
     return c.json(
       {
@@ -270,6 +275,7 @@ authRoutes.post("/login", async (c) => {
     token,
     userId: user._id,
     expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000, // 30 days
+    credentialVersion: user.credentialVersion ?? 0,
   });
 
   return c.json({ token, userId: user._id });
@@ -298,7 +304,18 @@ authRoutes.post("/verify-email", async (c) => {
     );
   }
 
-  await users.verifyEmail(verificationToken.userId);
+  if (verificationToken.newEmail) {
+    try {
+      const user = await users.confirmEmailChange(verificationToken.userId, token, verificationToken.newEmail);
+      if (!user) return c.json({ error: "This email change is no longer pending" }, 400);
+      await syncCustomerEmail(user, user.email);
+    } catch (err) {
+      if (isDuplicateKey(err)) return c.json({ error: "Email already exists" }, 409);
+      throw err;
+    }
+  } else {
+    await users.verifyEmail(verificationToken.userId);
+  }
   await users.deleteVerificationToken(token);
 
   return c.json({ message: "Email verified successfully" });
@@ -367,6 +384,7 @@ authRoutes.post("/forgot-password", async (c) => {
 
   const resetToken = crypto.randomUUID();
   await users.createPasswordResetToken({
+    credentialVersion: user.credentialVersion ?? 0,
     token: resetToken,
     userId: user._id,
     expiresAt: Date.now() + 60 * 60 * 1000, // 1 hour
@@ -450,7 +468,9 @@ authRoutes.post("/reset-password", async (c) => {
   }
 
   const passwordHash = await Bun.password.hash(password);
-  await users.updatePassword(resetToken.userId, passwordHash);
+  if (!await users.updatePassword(resetToken.userId, passwordHash, resetToken.credentialVersion ?? 0)) {
+    return c.json({ error: "Invalid or expired reset link" }, 400);
+  }
   await users.deletePasswordResetTokensForUser(resetToken.userId);
   await users.deleteAllTokensForUser(resetToken.userId);
 
@@ -486,12 +506,16 @@ authRoutes.post("/token", async (c) => {
     await users.deleteToken(existingToken);
     return c.json({ error: "Unauthorized" }, 401);
   }
+  if ((authToken.credentialVersion ?? 0) !== (existingUser.credentialVersion ?? 0)) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
 
   const newToken = crypto.randomUUID();
   await users.createToken({
     token: newToken,
     userId: authToken.userId,
     expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000, // 30 days
+    credentialVersion: existingUser.credentialVersion ?? 0,
   });
 
   return c.json({ token: newToken, userId: authToken.userId });
@@ -532,32 +556,28 @@ authRoutes.get("/:id", authMiddleware, async (c) => {
     return c.json({ error: "Forbidden" }, 403);
   }
 
-  try {
-    const user = await users.getById(id);
+  const user = await users.getById(id);
 
-    if (!user) {
-      return c.json({ error: "User not found" }, 404);
-    }
-
-    return c.json({
-      id: user._id,
-      email: user.email,
-      username: user.username,
-      deliveryEmail: user.deliveryEmail || "",
-      digestFrequency: user.digestFrequency || "none",
-      digestDay: user.digestDay || "monday",
-      digestTime: user.digestTime || "09:00",
-      timezone: user.timezone || "",
-      linksPublic: Boolean(user.linksPublic),
-      newLinksPublic: user.newLinksPublic ?? true,
-      theme: user.theme ?? "system",
-      createdAt: user._creationTime,
-      isAdmin: isAdmin(user.username, user.email),
-      subscription: serializeSubscription(user),
-    });
-  } catch {
+  if (!user) {
     return c.json({ error: "User not found" }, 404);
   }
+
+  return c.json({
+    id: user._id,
+    email: user.email,
+    username: user.username,
+    deliveryEmail: user.deliveryEmail || "",
+    digestFrequency: user.digestFrequency || "none",
+    digestDay: user.digestDay || "monday",
+    digestTime: user.digestTime || "09:00",
+    timezone: user.timezone || "",
+    linksPublic: Boolean(user.linksPublic),
+    newLinksPublic: user.newLinksPublic ?? true,
+    theme: user.theme ?? "system",
+    createdAt: user._creationTime,
+    isAdmin: isAdmin(user.username, user.email),
+    subscription: serializeSubscription(user),
+  });
 });
 
 // PUT /auth/:id
@@ -582,7 +602,7 @@ authRoutes.put("/:id", authMiddleware, async (c) => {
   const updates: Record<string, string | boolean> = {};
 
   if (body.email !== undefined) {
-    if (typeof body.email !== "string" || !body.email.trim()) {
+    if (!validEmail(body.email)) {
       return c.json({ error: "Valid email is required" }, 400);
     }
     const normalizedEmail = body.email.trim().toLowerCase();
@@ -596,7 +616,11 @@ authRoutes.put("/:id", authMiddleware, async (c) => {
       if (!(await users.isEmailAvailable(normalizedEmail, id))) {
         return c.json({ error: "Email already exists" }, 409);
       }
-      updates.email = normalizedEmail;
+      if (typeof body.currentPassword !== "string" || body.currentPassword.length > MAX_PASSWORD_LENGTH ||
+          !await Bun.password.verify(body.currentPassword, currentUser.passwordHash)) {
+        return c.json({ error: "Current password is incorrect" }, 403);
+      }
+      updates.pendingEmailToken = crypto.randomUUID();
     }
   }
 
@@ -635,7 +659,7 @@ authRoutes.put("/:id", authMiddleware, async (c) => {
     updates.theme = body.theme;
   }
   if (body.deliveryEmail !== undefined) {
-    if (typeof body.deliveryEmail !== "string") {
+    if (typeof body.deliveryEmail !== "string" || (body.deliveryEmail.trim() && !validEmail(body.deliveryEmail))) {
       return c.json({ error: "Invalid deliveryEmail" }, 400);
     }
     updates.deliveryEmail = body.deliveryEmail.trim();
@@ -682,19 +706,45 @@ authRoutes.put("/:id", authMiddleware, async (c) => {
     updates.newLinksPublic = body.newLinksPublic;
   }
 
-  const user = await users.update(id, updates);
+  if (typeof updates.pendingEmailToken === "string" && !process.env.POSTMARK_SERVER_TOKEN) {
+    return c.json({ error: "Email verification service is not configured" }, 503);
+  }
+
+  const sensitive = passwordChanged || Boolean(updates.pendingEmailToken);
+  const currentToken = passwordChanged
+    ? extractBearerToken(c.req.header("Authorization")) ?? undefined
+    : undefined;
+  const user = await users.update(
+    id,
+    updates,
+    sensitive ? currentUser.passwordHash : undefined,
+    sensitive ? (currentUser.credentialVersion ?? 0) : undefined,
+  );
 
   if (!user) {
-    return c.json({ error: "User not found" }, 404);
+    return c.json(
+      { error: sensitive ? "Credentials changed concurrently, please retry" : "User not found" },
+      sensitive ? 409 : 404,
+    );
   }
 
   if (passwordChanged) {
-    const currentToken = extractBearerToken(c.req.header("Authorization")) ?? undefined;
+    if (currentToken) {
+      await users.updateTokenCredentialVersion(
+        currentToken,
+        user.credentialVersion ?? 0,
+      );
+    }
     await users.deleteAllTokensForUser(id, currentToken);
   }
 
-  if (typeof updates.email === "string") {
-    await syncCustomerEmail(user, updates.email);
+  if (typeof updates.pendingEmailToken === "string") {
+    const newEmail = body.email.trim().toLowerCase();
+    await users.createVerificationToken({
+      userId: id, token: updates.pendingEmailToken, newEmail,
+      expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+    });
+    await sendVerificationEmail(newEmail, updates.pendingEmailToken);
   }
 
   const digestSettingsChanged =

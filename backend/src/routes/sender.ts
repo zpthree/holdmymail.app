@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { emails, senders } from "../db";
 import { authMiddleware } from "../middleware/auth";
 import { subscriptionMiddleware } from "../middleware/subscription";
-import { resolveTagNames, hydrateItem, hydrateItems } from "../tags";
+import { validTagNames, resolveTagNames, hydrateItem, hydrateItems } from "../tags";
 import { rescheduleUndeliveredForUser } from "../inbound/ingest";
 import { deliverDueEmails } from "../jobs/deliverDueEmails";
 
@@ -18,9 +18,20 @@ export const senderRoutes = new Hono<Env>();
 senderRoutes.use("*", authMiddleware);
 senderRoutes.use("*", subscriptionMiddleware);
 
+function validSenderInput(body: Record<string, unknown> | null): boolean {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return false;
+  for (const field of ["name", "email", "color", "digestFrequency", "digestDay", "digestTime"]) {
+    const value = body[field];
+    if (value !== undefined && (typeof value !== "string" || value.length > 320)) return false;
+  }
+  return body.tags === undefined || validTagNames(body.tags);
+}
+
 // POST /sender
 senderRoutes.post("/", async (c) => {
   const userId = c.get("userId");
+  const body = await c.req.json().catch(() => null);
+  if (!validSenderInput(body)) return c.json({ error: "Invalid sender details" }, 400);
   const {
     email,
     name,
@@ -29,7 +40,7 @@ senderRoutes.post("/", async (c) => {
     digestFrequency,
     digestDay,
     digestTime,
-  } = await c.req.json();
+  } = body;
 
   if (!email || !name) {
     return c.json({ error: "Email and name required" }, 400);
@@ -103,7 +114,8 @@ senderRoutes.put("/:id", async (c) => {
       return c.json({ error: "Sender not found" }, 404);
     }
 
-    const body = await c.req.json();
+    const body = await c.req.json().catch(() => null);
+    if (!validSenderInput(body)) return c.json({ error: "Invalid sender details" }, 400);
 
     // Resolve tag names to IDs if provided
     const tagIds = body.tags

@@ -22,6 +22,8 @@ export interface UserDoc {
   passwordHash: string;
   username: string;
   emailVerified?: boolean;
+  pendingEmailToken?: string;
+  credentialVersion?: number;
   theme?: "system" | "light" | "dark";
   deliveryEmail?: string;
   digestFrequency?: string;
@@ -33,6 +35,7 @@ export interface UserDoc {
   followedFeeds?: FollowedFeed[];
   stripeCustomerId?: string;
   stripeSubscriptionId?: string;
+  subscriptionRevision?: number;
   stripePriceId?: string;
   subscriptionStatus?: SubscriptionStatus;
   subscriptionInterval?: BillingInterval;
@@ -46,13 +49,18 @@ export interface UserDoc {
 export interface StripeWebhookEventDoc {
   eventId: string;
   type: string;
-  processedAt: number;
+  processedAt?: number;
+  leaseId?: string;
+  leaseUntil?: number;
 }
 
 export interface TokenDoc {
   token: string;
   userId: string;
   expiresAt: number;
+  expireDate?: Date;
+  newEmail?: string;
+  credentialVersion?: number;
   _creationTime: number;
 }
 
@@ -64,6 +72,7 @@ export interface TagDoc {
 }
 
 export interface SenderDoc {
+  inboundManaged?: boolean;
   userId: string;
   email: string;
   name: string;
@@ -93,6 +102,11 @@ export interface EmailDoc {
 }
 
 export interface DigestDoc {
+  // Legacy completed digests have neither field.
+  deliveryState?: "pending" | "sending" | "accepted" | "superseded";
+  activeDelivery?: true;
+  sendAttemptedAt?: number;
+  summaryHtml?: string;
   userId: string;
   emailIds: string[];
   subject: string;

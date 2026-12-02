@@ -1,4 +1,4 @@
-import { col, serialize, serializeMany, toId } from "./mongo";
+import { isDuplicateKey, col, serialize, serializeMany, toId } from "./mongo";
 import { removeBySender } from "./emails";
 import type { SenderDoc } from "./types";
 
@@ -20,6 +20,22 @@ export async function create(args: {
     _creationTime: Date.now(),
   });
   return serialize(await senders().findOne({ _id: result.insertedId }));
+}
+
+export async function getOrCreateInbound(userId: string, email: string, name: string) {
+  try {
+    const doc = await senders().findOneAndUpdate(
+      { userId, email },
+      { $setOnInsert: { userId, email, name, color: "#0066cc", inboundManaged: true, _creationTime: Date.now() } },
+      { upsert: true, returnDocument: "after", sort: { _id: 1 } },
+    );
+    return serialize(doc);
+  } catch (err) {
+    if (!isDuplicateKey(err)) throw err;
+    const winner = await getByUserAndEmail(userId, email);
+    if (!winner) throw err;
+    return winner;
+  }
 }
 
 export async function listByUser(userId: string) {

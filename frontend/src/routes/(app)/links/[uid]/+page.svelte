@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { safeHttpUrl, safeScreenshotUrl } from "$lib/safeUrl";
   import DeleteLinksButton from "$lib/components/DeleteLinksButton.svelte";
   import LinkComments from "$lib/components/LinkComments.svelte";
   import LinkImagePreview from "$lib/components/LinkImagePreview.svelte";
@@ -14,7 +15,7 @@
 
   let { data } = $props();
   let link = $derived<Link | null>(data.link);
-  let image = $derived(link?.screenshot || link?.ogImage);
+  let image = $derived(safeScreenshotUrl(link?.screenshot) || safeHttpUrl(link?.ogImage));
   let error = $state("");
   let deleting = $state(false);
   let updatingVisibility = $state(false);
@@ -105,9 +106,9 @@
     <header>
       <h1>{link.title || link.ogTitle || link.url}</h1>
       <div class="meta">
-        {#if link.favicon}
+        {#if safeHttpUrl(link.favicon)}
           <img
-            src={link.favicon}
+            src={safeHttpUrl(link.favicon) ?? undefined}
             alt=""
             class="favicon"
             width="16"
@@ -119,7 +120,7 @@
           />
         {/if}
         <a
-          href={link.url}
+          href={safeHttpUrl(link.url) ?? undefined}
           target="_blank"
           rel="noopener noreferrer"
           class="url"
@@ -160,7 +161,7 @@
 
     <div class="actions">
       <a
-        href={link.url}
+        href={safeHttpUrl(link.url) ?? undefined}
         target="_blank"
         rel="noopener noreferrer"
         class="btn btn-white"
@@ -185,16 +186,18 @@
       <p class="error">{error}</p>
     {/if}
 
-    <LinkComments
-      comments={data.comments}
-      currentUsername={data.user?.username ?? null}
-      isLinkOwner={true}
-      canComment={Boolean($auth.token)}
-      onCreate={(body, parentId) =>
-        linkApi.createComment(link!._id, { body, parentId }, $auth.token!)}
-      onDelete={async (commentId) =>
-        (await linkApi.deleteComment(link!._id, commentId, $auth.token!)).deletedIds}
-    />
+    {#key link._id}
+      <LinkComments
+        comments={data.comments}
+        currentUsername={data.user?.username ?? null}
+        isLinkOwner={true}
+        canComment={Boolean(data.token && data.user)}
+        onCreate={(body, parentId) =>
+          linkApi.createComment(link!._id, { body, parentId }, data.token!)}
+        onDelete={async (commentId) =>
+          (await linkApi.deleteComment(link!._id, commentId, data.token!)).deletedIds}
+      />
+    {/key}
   {/if}
 </div>
 

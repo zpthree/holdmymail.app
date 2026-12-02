@@ -1,4 +1,5 @@
-import { col, serialize, serializeMany, toId, type Serialized } from "./mongo";
+import type { Filter } from "mongodb";
+import { isDuplicateKey, col, serialize, serializeMany, toId, type Serialized } from "./mongo";
 import type {
   BillingInterval,
   StripeWebhookEventDoc,
@@ -185,6 +186,8 @@ export async function list(): Promise<Serialized<UserDoc>[]> {
 export async function update(
   id: string,
   updates: Record<string, unknown>,
+  expectedPasswordHash?: string,
+  expectedCredentialVersion?: number,
 ): Promise<Serialized<UserDoc> | null> {
   const oid = toId(id);
   if (!oid) return null;
@@ -192,7 +195,27 @@ export async function update(
     Object.entries(updates).filter(([, v]) => v !== undefined),
   );
   if (Object.keys(filtered).length > 0) {
-    await users().updateOne({ _id: oid }, { $set: filtered });
+    const changedPassword = typeof filtered.passwordHash === "string";
+    const filter: Record<string, unknown> = {
+      _id: oid,
+      ...(expectedPasswordHash ? { passwordHash: expectedPasswordHash } : {}),
+    };
+    if (expectedCredentialVersion !== undefined) {
+      filter.$or =
+        expectedCredentialVersion === 0
+          ? [{ credentialVersion: 0 }, { credentialVersion: { $exists: false } }]
+          : [{ credentialVersion: expectedCredentialVersion }];
+    }
+    const updated = await users().findOneAndUpdate(
+      filter,
+      {
+        $set: filtered,
+        ...(changedPassword ? { $inc: { credentialVersion: 1 } } : {}),
+        ...(changedPassword && !filtered.pendingEmailToken ? { $unset: { pendingEmailToken: "" } } : {}),
+      },
+      { returnDocument: "after" },
+    );
+    return serialize(updated);
   }
   return serialize(await users().findOne({ _id: oid }));
 }
@@ -234,8 +257,17 @@ export async function createToken(args: {
   token: string;
   userId: string;
   expiresAt: number;
+  credentialVersion?: number;
 }): Promise<void> {
-  await tokens().insertOne({ ...args, _creationTime: now() });
+  await tokens().insertOne({ ...args, expireDate: new Date(args.expiresAt), _creationTime: now() });
+}
+
+export async function updateTokenCredentialVersion(
+  token: string,
+  credentialVersion: number,
+): Promise<void> {
+  if (typeof token !== "string" || !token) return;
+  await tokens().updateOne({ token }, { $set: { credentialVersion } });
 }
 
 export async function getToken(
@@ -261,11 +293,12 @@ export async function deleteAllTokensForUser(
 }
 
 export async function createVerificationToken(args: {
+  newEmail?: string;
   token: string;
   userId: string;
   expiresAt: number;
 }): Promise<void> {
-  await verificationTokens().insertOne({ ...args, _creationTime: now() });
+  await verificationTokens().insertOne({ ...args, expireDate: new Date(args.expiresAt), _creationTime: now() });
 }
 
 export async function getVerificationToken(
@@ -280,6 +313,16 @@ export async function deleteVerificationToken(token: string): Promise<void> {
   await verificationTokens().deleteOne({ token });
 }
 
+export async function confirmEmailChange(id: string, token: string, email: string) {
+  const oid = toId(id);
+  if (!oid) return null;
+  return serialize(await users().findOneAndUpdate(
+    { _id: oid, pendingEmailToken: token },
+    { $set: { email, emailVerified: true }, $inc: { credentialVersion: 1 }, $unset: { pendingEmailToken: "" } },
+    { returnDocument: "after" },
+  ));
+}
+
 export async function verifyEmail(userId: string): Promise<void> {
   const oid = toId(userId);
   if (!oid) return;
@@ -287,11 +330,12 @@ export async function verifyEmail(userId: string): Promise<void> {
 }
 
 export async function createPasswordResetToken(args: {
+  credentialVersion: number;
   token: string;
   userId: string;
   expiresAt: number;
 }): Promise<void> {
-  await passwordResetTokens().insertOne({ ...args, _creationTime: now() });
+  await passwordResetTokens().insertOne({ ...args, expireDate: new Date(args.expiresAt), _creationTime: now() });
 }
 
 export async function getPasswordResetToken(
@@ -316,10 +360,18 @@ export async function deletePasswordResetTokensForUser(
 export async function updatePassword(
   userId: string,
   passwordHash: string,
-): Promise<void> {
+  credentialVersion: number,
+): Promise<boolean> {
   const oid = toId(userId);
-  if (!oid) return;
-  await users().updateOne({ _id: oid }, { $set: { passwordHash } });
+  if (!oid) return false;
+  const version = credentialVersion === 0
+    ? { $or: [{ credentialVersion: 0 }, { credentialVersion: { $exists: false } }] }
+    : { credentialVersion };
+  const result = await users().updateOne(
+    { _id: oid, ...version },
+    { $set: { passwordHash }, $inc: { credentialVersion: 1 }, $unset: { pendingEmailToken: "" } },
+  );
+  return result.matchedCount === 1;
 }
 
 export async function getByStripeCustomerId(
@@ -349,6 +401,7 @@ export interface SubscriptionUpdate {
 export async function updateSubscription(
   userId: string,
   updates: SubscriptionUpdate,
+  expectedRevision?: number,
 ): Promise<Serialized<UserDoc> | null> {
   const oid = toId(userId);
   if (!oid) return null;
@@ -370,40 +423,52 @@ export async function updateSubscription(
   if (Object.keys(unsetFields).length > 0) updateOp.$unset = unsetFields;
 
   if (Object.keys(updateOp).length > 0) {
-    await users().updateOne({ _id: oid }, updateOp);
+    const filter: Filter<UserDoc> = { _id: oid };
+    if (expectedRevision !== undefined) {
+      if (expectedRevision === 0) {
+        filter.$or = [
+          { subscriptionRevision: 0 },
+          { subscriptionRevision: { $exists: false } },
+        ];
+      } else {
+        filter.subscriptionRevision = expectedRevision;
+      }
+      updateOp.$inc = { subscriptionRevision: 1 };
+    }
+    const updated = await users().findOneAndUpdate(filter, updateOp, {
+      returnDocument: "after",
+    });
+    return serialize(updated);
   }
 
   return serialize(await users().findOne({ _id: oid }));
 }
 
-export async function deleteStripeWebhookEvent(eventId: string): Promise<void> {
-  await stripeWebhookEvents().deleteOne({ eventId });
+// A completed legacy event has processedAt but no lease fields.
+export async function claimStripeEvent(eventId: string, type: string, leaseId: string) {
+  try {
+    const time = now();
+    await stripeWebhookEvents().updateOne(
+      { eventId, processedAt: { $exists: false }, leaseUntil: { $lte: time } },
+      { $set: { type, leaseId, leaseUntil: time + 10 * 60_000 } },
+      { upsert: true },
+    );
+    return true;
+  } catch (err) {
+    if (!isDuplicateKey(err)) throw err;
+    const completed = await stripeWebhookEvents().findOne({ eventId, processedAt: { $exists: true } });
+    if (completed) return false;
+    throw new Error("Webhook is already being processed");
+  }
 }
 
-/**
- * Records a Stripe webhook event ID for idempotency.
- * Returns true if this event has not been processed yet, false if duplicate.
- */
-export async function recordStripeWebhookEvent(
-  eventId: string,
-  type: string,
-): Promise<boolean> {
-  try {
-    await stripeWebhookEvents().insertOne({
-      eventId,
-      type,
-      processedAt: now(),
-    });
-    return true;
-  } catch (err: unknown) {
-    if (
-      typeof err === "object" &&
-      err !== null &&
-      "code" in err &&
-      (err as { code?: number }).code === 11000
-    ) {
-      return false;
-    }
-    throw err;
-  }
+export async function completeStripeEvent(eventId: string, leaseId: string) {
+  const result = await stripeWebhookEvents().updateOne(
+    { eventId, leaseId }, { $set: { processedAt: now() }, $unset: { leaseId: "", leaseUntil: "" } },
+  );
+  if (!result.matchedCount) throw new Error("Webhook processing lease expired");
+}
+
+export async function releaseStripeEvent(eventId: string, leaseId: string) {
+  await stripeWebhookEvents().deleteOne({ eventId, leaseId });
 }

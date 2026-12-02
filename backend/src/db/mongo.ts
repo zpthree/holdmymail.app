@@ -25,6 +25,16 @@ export async function connectMongo(): Promise<Db> {
   return db;
 }
 
+export async function closeMongo() {
+  await client?.close();
+  client = null;
+  db = null;
+}
+
+export function isDuplicateKey(err: unknown): boolean {
+  return typeof err === "object" && err !== null && "code" in err && err.code === 11000;
+}
+
 export function getDb(): Db {
   if (!db) {
     throw new Error("MongoDB is not connected. Call connectMongo() first.");
@@ -123,13 +133,18 @@ async function ensureIndexes(database: Db) {
   await database
     .collection("stripeWebhookEvents")
     .createIndex({ eventId: 1 }, { unique: true });
-  await database.collection("tokens").createIndex({ token: 1 }, { unique: true });
-  await database
-    .collection("verificationTokens")
-    .createIndex({ token: 1 }, { unique: true });
-  await database
-    .collection("passwordResetTokens")
-    .createIndex({ token: 1 }, { unique: true });
+  for (const name of ["tokens", "verificationTokens", "passwordResetTokens"]) {
+    const collection = database.collection(name);
+    await collection.createIndexes([
+      { key: { token: 1 }, unique: true },
+      { key: { userId: 1 } },
+      { key: { expireDate: 1 }, expireAfterSeconds: 0 },
+    ]);
+    await collection.updateMany(
+      { expireDate: { $exists: false }, expiresAt: { $type: "number" } },
+      [{ $set: { expireDate: { $toDate: "$expiresAt" } } }],
+    );
+  }
   await database.collection("tags").createIndexes([
     { key: { userId: 1 } },
     { key: { userId: 1, name: 1 }, unique: true },
@@ -137,6 +152,8 @@ async function ensureIndexes(database: Db) {
   await database.collection("senders").createIndexes([
     { key: { userId: 1 } },
     { key: { userId: 1, email: 1 } },
+    // Legacy senders can share an address and have distinct user-managed settings.
+    { key: { email: 1, userId: 1 }, unique: true, partialFilterExpression: { inboundManaged: true } },
     { key: { userId: 1, tagIds: 1 } },
   ]);
   await database.collection("emails").createIndexes([
@@ -147,13 +164,99 @@ async function ensureIndexes(database: Db) {
     { key: { userId: 1, senderId: 1 } },
     { key: { userId: 1, fromEmail: 1 } },
     { key: { delivered: 1, scheduledFor: 1 } },
-    { key: { userId: 1, messageId: 1 }, unique: true, sparse: true },
+    // Reversed key order lets the replacement build alongside the legacy indexes.
+    { key: { messageId: 1, userId: 1 }, unique: true, partialFilterExpression: { messageId: { $type: "string" } } },
   ]);
-  await database.collection("digests").createIndexes([
+  for (const name of ["messageId_1", "userId_1_messageId_1"]) {
+    try {
+      await database.collection("emails").dropIndex(name);
+    } catch (err) {
+      if (!(err && typeof err === "object" && "code" in err && err.code === 27)) throw err;
+    }
+  }
+  const digestsCol = database.collection("digests");
+  let existingDigestIndexes: Array<{
+    name?: string;
+    unique?: boolean;
+    key?: Record<string, unknown>;
+    partialFilterExpression?: Record<string, unknown>;
+  }> = [];
+  try {
+    existingDigestIndexes = await digestsCol.indexes();
+  } catch (err) {
+    if (!(err && typeof err === "object" && "code" in err && err.code === 26)) throw err;
+  }
+  const targetActiveIndex = existingDigestIndexes.find(
+    (idx) =>
+      idx.unique === true &&
+      idx.key?.userId === 1 &&
+      Object.keys(idx.key).length === 1 &&
+      idx.partialFilterExpression?.activeDelivery === true &&
+      Object.keys(idx.partialFilterExpression).length === 1,
+  );
+  if (!targetActiveIndex) {
+    await digestsCol.updateMany(
+      { deliveryState: { $in: ["pending", "sending", "accepted"] }, activeDelivery: { $ne: true } },
+      { $set: { activeDelivery: true } },
+    );
+    await digestsCol.updateMany(
+      { deliveryState: { $nin: ["pending", "sending", "accepted"] }, activeDelivery: { $exists: true } },
+      { $unset: { activeDelivery: "" } },
+    );
+    const dupActiveUsers = await digestsCol
+      .aggregate<{ _id: string; docs: Array<{ _id: ObjectId; deliveryState?: string }> }>([
+        { $match: { activeDelivery: true } },
+        { $sort: { _id: -1 } },
+        { $group: { _id: "$userId", count: { $sum: 1 }, docs: { $push: { _id: "$_id", deliveryState: "$deliveryState" } } } },
+        { $match: { count: { $gt: 1 } } },
+      ])
+      .toArray();
+    const stateRank = (state?: string) => (state === "accepted" ? 3 : state === "sending" ? 2 : 1);
+    for (const group of dupActiveUsers) {
+      const sorted = [...group.docs].sort((a, b) => stateRank(b.deliveryState) - stateRank(a.deliveryState));
+      const extras = sorted.slice(1);
+      const conflictingInFlight = extras.filter((d) => d.deliveryState !== "pending");
+      if (conflictingInFlight.length > 0) {
+        throw new Error(
+          `Multiple in-flight digests exist for user ${group._id}: ${sorted.map((d) => `${d._id.toHexString()}(${d.deliveryState})`).join(", ")}`,
+        );
+      }
+      const dedupeResult = await digestsCol.updateMany(
+        { _id: { $in: extras.map((d) => d._id) }, deliveryState: "pending" },
+        { $set: { deliveryState: "superseded" }, $unset: { summaryHtml: "", sendAttemptedAt: "", activeDelivery: "" } },
+      );
+      if (dedupeResult.modifiedCount !== extras.length) {
+        throw new Error(
+          `Concurrent digest state change during startup dedupe for user ${group._id} (expected ${extras.length}, updated ${dedupeResult.modifiedCount})`,
+        );
+      }
+    }
+  }
+  await digestsCol.createIndexes([
     { key: { userId: 1 } },
     { key: { userId: 1, _id: -1 } },
     { key: { userId: 1, sentAt: -1 } },
+    ...(!targetActiveIndex
+      ? [
+          {
+            key: { userId: 1 },
+            name: "userId_1_active_delivery_v2",
+            unique: true,
+            partialFilterExpression: { activeDelivery: true },
+          },
+        ]
+      : []),
   ]);
+  const legacyActiveIndex = existingDigestIndexes.find(
+    (idx) => idx.name === "userId_1_active_delivery" && idx !== targetActiveIndex,
+  );
+  if (legacyActiveIndex) {
+    try {
+      await digestsCol.dropIndex("userId_1_active_delivery");
+    } catch (err) {
+      if (!(err && typeof err === "object" && "code" in err && err.code === 27)) throw err;
+    }
+  }
   await database.collection("links").createIndexes([
     { key: { userId: 1 } },
     { key: { userId: 1, _id: -1 } },

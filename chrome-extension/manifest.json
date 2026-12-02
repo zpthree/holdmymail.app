@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Hold My Link",
   "description": "Save links to Hold My Mail with notes, tags, and optional marked screenshots.",
-  "version": "1.0.16",
+  "version": "1.0.17",
   "permissions": ["activeTab", "scripting", "storage", "tabs"],
   "host_permissions": ["https://api.holdmymail.app/*"],
   "homepage_url": "https://holdmymail.app",

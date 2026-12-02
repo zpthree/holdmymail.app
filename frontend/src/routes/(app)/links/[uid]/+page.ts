@@ -6,7 +6,7 @@ export const load: PageLoad = async ({ params, parent, fetch }) => {
   if (!token) return { link: null as Link | null, comments: [] as LinkComment[] };
 
   const [link, commentsRes] = await Promise.all([
-    linkApi.get(params.uid, token),
+    linkApi.get(params.uid, token, fetch),
     linkApi.listComments(params.uid, token, fetch).catch(() => ({ comments: [] as LinkComment[] })),
   ]);
   return { link, comments: commentsRes.comments };

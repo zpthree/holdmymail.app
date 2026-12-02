@@ -1,3 +1,5 @@
+import { closeMongo } from "./db/mongo";
+import { rateLimit } from "./middleware/rateLimit";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { compress } from "hono/compress";
@@ -13,7 +15,7 @@ import { publicRoutes } from "./routes/public";
 import { billingRoutes } from "./routes/billing";
 import { buildDigestSummaryHtml } from "./emails/digest";
 import { connectMongo } from "./db";
-import { deliverDueEmails } from "./jobs/deliverDueEmails";
+import { deliverDueEmails, drainDigestQueue } from "./jobs/deliverDueEmails";
 
 const app = new Hono();
 
@@ -21,6 +23,7 @@ const ALLOWED_ORIGINS = new Set<string>(
   [
     process.env.FRONTEND_URL || "https://holdmymail.app",
     "https://holdmymail.app",
+    `chrome-extension://${process.env.CHROME_EXTENSION_ID || "afnocnphhpklmalefkmocoofjpkmfdca"}`,
     ...(process.env.NODE_ENV !== "production"
       ? ["http://localhost:5173", "http://127.0.0.1:5173"]
       : []),
@@ -29,15 +32,6 @@ const ALLOWED_ORIGINS = new Set<string>(
 
 // Compress JSON & HTML responses (slashes email/digest payloads by ~80-90%)
 app.use("*", compress());
-
-// Enforce request payload ceiling (5 MB accommodates inbound mail & base64 screenshots)
-app.use(
-  "*",
-  bodyLimit({
-    maxSize: 5 * 1024 * 1024,
-    onError: (c) => c.json({ error: "Request body too large" }, 413),
-  }),
-);
 
 // Baseline security headers
 app.use("*", async (c, next) => {
@@ -53,13 +47,31 @@ app.use(
   cors({
     origin: (origin) => {
       if (!origin) return "";
-      if (ALLOWED_ORIGINS.has(origin) || origin.startsWith("chrome-extension://")) {
+      if (ALLOWED_ORIGINS.has(origin)) {
         return origin;
       }
       return "";
     },
     allowHeaders: ["Content-Type", "Authorization"],
     allowMethods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  }),
+);
+
+app.use("/auth/*", rateLimit(600));
+const limitCredentials = rateLimit(60);
+for (const path of ["login", "register", "forgot-password", "resend-verification", "reset-password"]) {
+  app.use(`/auth/${path}`, limitCredentials);
+}
+app.use("/public/*", rateLimit(600));
+app.use("/mail/*", rateLimit(600));
+app.use("/billing/*", rateLimit(300));
+
+// Enforce request payload ceiling (5 MB accommodates inbound mail & base64 screenshots)
+app.use(
+  "*",
+  bodyLimit({
+    maxSize: 5 * 1024 * 1024,
+    onError: (c) => c.json({ error: "Request body too large" }, 413),
   }),
 );
 
@@ -105,14 +117,15 @@ app.route("/billing", billingRoutes);
 
 await connectMongo();
 
-if (
-  !process.env.POSTMARK_INBOUND_USER &&
-  !process.env.POSTMARK_INBOUND_PASS &&
-  !process.env.POSTMARK_INBOUND_SECRET
-) {
-  console.warn(
-    "[mail] WARNING: POSTMARK_INBOUND_USER/POSTMARK_INBOUND_PASS (or POSTMARK_INBOUND_SECRET) not set — POST /mail is accepting unauthenticated requests",
-  );
+const inboundUser = process.env.POSTMARK_INBOUND_USER?.trim();
+const inboundPass = process.env.POSTMARK_INBOUND_PASS?.trim();
+if (Boolean(inboundUser) !== Boolean(inboundPass)) {
+  console.warn("[mail] Configure both POSTMARK_INBOUND_USER and POSTMARK_INBOUND_PASS for Basic Auth");
+}
+if (!(inboundUser && inboundPass) && !process.env.POSTMARK_INBOUND_SECRET?.trim()) {
+  console.warn(process.env.NODE_ENV === "production"
+    ? "[mail] Inbound delivery disabled until webhook credentials are configured"
+    : "[mail] Development inbound endpoint accepts unauthenticated requests");
 }
 
 const MINUTE_MS = 60 * 1000;
@@ -133,15 +146,30 @@ async function runDeliverDueEmails() {
   }
 }
 
-runDeliverDueEmails();
-setInterval(runDeliverDueEmails, MINUTE_MS);
+let activeRun = runDeliverDueEmails();
+const timer = setInterval(() => {
+  if (!digestRunning) activeRun = runDeliverDueEmails();
+}, MINUTE_MS);
 
 const port = Number(process.env.PORT) || 3000;
 
-Bun.serve({
+const server = Bun.serve({
   port,
   hostname: "0.0.0.0",
   fetch: app.fetch.bind(app),
 });
+
+let stopping = false;
+async function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  clearInterval(timer);
+  await server.stop();
+  await activeRun;
+  await drainDigestQueue();
+  await closeMongo();
+}
+process.once("SIGTERM", shutdown);
+process.once("SIGINT", shutdown);
 
 console.log(`🚀 Server running at http://0.0.0.0:${port}`);

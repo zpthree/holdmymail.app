@@ -1,5 +1,6 @@
+import { ObjectId } from "mongodb";
 import { emails, users, senders, tags, links, digests } from "../db";
-import type { FollowedFeed } from "../db/types";
+import type { DigestDoc, FollowedFeed } from "../db/types";
 import { buildDigestHtml, buildDigestSummaryHtml, type DigestLink } from "../emails/digest";
 import { hasActiveSubscription } from "../billing/subscription";
 
@@ -54,41 +55,195 @@ export async function collectFollowedLinks(
 
 let digestQueue: Promise<unknown> = Promise.resolve();
 
+export async function drainDigestQueue() {
+  await digestQueue.catch(() => {});
+}
+
+export function withDigestLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = digestQueue.then(fn, fn);
+  digestQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
 export function deliverDueEmails(): Promise<{
   due: number;
   delivered: number;
 }> {
-  const run = digestQueue.then(
-    () => deliverDueEmailsInner(),
-    () => deliverDueEmailsInner(),
-  );
-  digestQueue = run;
-  return run;
+  return withDigestLock(deliverDueEmailsInner);
+}
+
+const SENDING_RECONCILE_GRACE_MS = 2 * 60_000;
+
+async function checkPostmarkSent(
+  digestId: string,
+  token: string,
+): Promise<"sent" | "not_sent" | "unknown"> {
+  try {
+    const res = await fetch(
+      `https://api.postmarkapp.com/messages/outbound?count=1&offset=0&metadata_digestId=${encodeURIComponent(digestId)}`,
+      {
+        headers: {
+          Accept: "application/json",
+          "X-Postmark-Server-Token": token,
+        },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      console.error(
+        `[digest] Postmark outbound lookup failed for digest ${digestId} (${res.status}): ${body.slice(0, 300)}`,
+      );
+      return "unknown";
+    }
+    const data = (await res.json().catch(() => null)) as { TotalCount?: number } | null;
+    if (typeof data?.TotalCount !== "number") {
+      console.error(`[digest] Postmark outbound lookup returned unexpected payload for digest ${digestId}`);
+      return "unknown";
+    }
+    return data.TotalCount > 0 ? "sent" : "not_sent";
+  } catch (err) {
+    console.error(`[digest] Postmark outbound lookup threw for digest ${digestId}:`, err);
+    return "unknown";
+  }
+}
+
+async function sendPreparedDigest(
+  digest: Pick<DigestDoc, "emailIds" | "subject" | "summaryHtml" | "deliveryState"> & { _id: ObjectId },
+  to: string,
+  token: string,
+) {
+  const { _id: id, emailIds, subject, summaryHtml } = digest;
+  if (digest.deliveryState !== "accepted") {
+    if (!summaryHtml) throw new Error("Missing digest summary");
+    const claimed = await digests.markSending(id);
+    if (!claimed) {
+      throw new Error(`Digest ${id.toHexString()} is no longer pending`);
+    }
+    const response = await fetch("https://api.postmarkapp.com/email", {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "X-Postmark-Server-Token": token,
+      },
+      signal: AbortSignal.timeout(15_000),
+      body: JSON.stringify({
+        From: "Hold My Mail <digest@holdmymail.app>",
+        To: to,
+        Subject: subject,
+        HtmlBody: summaryHtml,
+        MessageStream: "outbound",
+        Metadata: { digestId: id.toHexString() },
+      }),
+    });
+    if (!response.ok) {
+      // Only revert clear 4xx rejections to pending; keep 5xx in "sending"
+      // so the next run reconciles via Postmark outbound API before retrying.
+      if (response.status >= 400 && response.status < 500) {
+        await digests.markPending(id);
+      }
+      throw new Error(`Postmark send failed (${response.status}): ${await response.text()}`);
+    }
+    const accepted = await digests.markAccepted(id);
+    if (!accepted) {
+      throw new Error(`Digest ${id.toHexString()} changed state before markAccepted`);
+    }
+  }
+  await emails.markEmailsDelivered(emailIds);
+  const finished = await digests.finishDelivery(id);
+  if (!finished) {
+    throw new Error(`Digest ${id.toHexString()} changed state before finishDelivery`);
+  }
+}
+
+async function reconcilePendingDigests(postmarkToken: string | undefined): Promise<{
+  deferredUsers: Set<string>;
+  finalizedEmails: number;
+}> {
+  const deferredUsers = new Set<string>();
+  let finalizedEmails = 0;
+  const allPending = await digests.listPending();
+
+  for (const pending of allPending) {
+    try {
+      if (pending.deliveryState === "accepted") {
+        await emails.markEmailsDelivered(pending.emailIds);
+        if (await digests.finishDelivery(pending._id)) {
+          finalizedEmails += pending.emailIds.length;
+        }
+        continue;
+      }
+      if (pending.deliveryState === "sending") {
+        if (!postmarkToken) {
+          deferredUsers.add(pending.userId);
+          continue;
+        }
+        const outcome = await checkPostmarkSent(pending._id.toHexString(), postmarkToken);
+        if (outcome === "sent") {
+          const accepted = await digests.markAccepted(pending._id);
+          if (!accepted) {
+            deferredUsers.add(pending.userId);
+            continue;
+          }
+          await emails.markEmailsDelivered(pending.emailIds);
+          if (await digests.finishDelivery(pending._id)) {
+            finalizedEmails += pending.emailIds.length;
+          }
+          continue;
+        }
+        const elapsed = Date.now() - (pending.sendAttemptedAt ?? pending.sentAt);
+        if (outcome !== "not_sent" || elapsed < SENDING_RECONCILE_GRACE_MS) {
+          console.warn(
+            `[digest] Deferring retry for user ${pending.userId}: digest ${pending._id.toHexString()} outcome is ${outcome} (elapsed=${Math.round(elapsed / 1000)}s)`,
+          );
+          deferredUsers.add(pending.userId);
+          continue;
+        }
+      }
+      // Unsent pending (or confirmed-unsent sending) archive: supersede so any
+      // still-due emails are rebuilt fresh with current link visibility.
+      await digests.supersede(pending._id);
+    } catch (err) {
+      console.error(
+        `[digest] Error reconciling digest ${pending._id.toHexString()} for user ${pending.userId}:`,
+        err,
+      );
+      deferredUsers.add(pending.userId);
+    }
+  }
+
+  return { deferredUsers, finalizedEmails };
 }
 
 async function deliverDueEmailsInner(): Promise<{
   due: number;
   delivered: number;
 }> {
+  const postmarkToken = process.env.POSTMARK_SERVER_TOKEN;
+  const { deferredUsers, finalizedEmails } = await reconcilePendingDigests(postmarkToken);
+
   const due = await emails.getDueEmails();
-  if (due.length === 0) return { due: 0, delivered: 0 };
+  if (due.length === 0) return { due: finalizedEmails, delivered: finalizedEmails };
 
   const byUser = new Map<string, typeof due>();
   for (const email of due) {
-    if (email.delivered) continue;
+    if (email.delivered || deferredUsers.has(email.userId)) continue;
     if (!byUser.has(email.userId)) byUser.set(email.userId, []);
     byUser.get(email.userId)!.push(email);
   }
+  if (byUser.size === 0) return { due: due.length + finalizedEmails, delivered: finalizedEmails };
 
-  const postmarkToken = process.env.POSTMARK_SERVER_TOKEN;
   if (!postmarkToken) {
     throw new Error("POSTMARK_SERVER_TOKEN environment variable is required");
   }
 
-  let totalDelivered = 0;
+  let totalDelivered = finalizedEmails;
 
   for (const [userId, userEmails] of byUser) {
-    let createdDigestId: string | null = null;
     try {
       const user = await users.getById(userId);
       if (!user) continue;
@@ -164,28 +319,10 @@ async function deliverDueEmailsInner(): Promise<{
 
       const subject = `Your ${freqCap}Hold My Mail Digest – ${userEmails.length} email${userEmails.length === 1 ? "" : "s"} waiting`;
 
-      const digest = await digests.create({
-        userId,
-        emailIds: userEmails.map((e) => e._id),
-        subject,
-        htmlBody: "",
-        sentAt,
-        emailCount: userEmails.length,
-      });
-
-      if (!digest?._id) {
-        throw new Error("Failed to create digest record");
-      }
-      createdDigestId = digest._id;
-
-      const digestHtml = buildDigestHtml(
-        digestEmails,
-        new Date(sentAt),
-        digest._id,
-        freq,
-        digestLinks,
-        followedLinks,
-      );
+      const id = new ObjectId();
+      const digestId = id.toHexString();
+      const emailIds = userEmails.map(email => email._id);
+      const htmlBody = buildDigestHtml(digestEmails, new Date(sentAt), digestId, freq, digestLinks, followedLinks);
 
       let safeTimeZone: string | undefined;
       if (user.timezone) {
@@ -197,48 +334,19 @@ async function deliverDueEmailsInner(): Promise<{
         }
       }
 
-      const postmarkRes = await fetch("https://api.postmarkapp.com/email", {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-          "X-Postmark-Server-Token": postmarkToken,
-        },
-        signal: AbortSignal.timeout(15_000),
-        body: JSON.stringify({
-          From: "Hold My Mail <digest@holdmymail.app>",
-          To: to,
-          Subject: subject,
-          HtmlBody: buildDigestSummaryHtml({
-            date: new Date(sentAt),
-            timeZone: safeTimeZone,
-            frequency: freq,
-            digestId: digest._id,
-            emailCount: digestEmails.length,
-            savedLinkCount: digestLinks.length,
-            followedLinkCount: followedLinks.length,
-            username: user.username,
-          }),
-          MessageStream: "outbound",
-        }),
+      const summaryHtml = buildDigestSummaryHtml({
+        date: new Date(sentAt), timeZone: safeTimeZone, frequency: freq, digestId,
+        emailCount: digestEmails.length, savedLinkCount: digestLinks.length,
+        followedLinkCount: followedLinks.length, username: user.username,
       });
-
-      if (!postmarkRes.ok) {
-        const body = await postmarkRes.text();
-        throw new Error(`Postmark send failed (${postmarkRes.status}): ${body}`);
-      }
-
-      await digests.updateHtmlBody(digest._id, digestHtml);
-      createdDigestId = null;
-      await emails.markEmailsDelivered(userEmails.map((e) => e._id));
+      const archive = { _id: id, userId, emailIds, subject, htmlBody, summaryHtml, sentAt, emailCount: emailIds.length };
+      await digests.prepare(id, archive);
+      await sendPreparedDigest(archive, to, postmarkToken);
       totalDelivered += userEmails.length;
     } catch (err) {
-      if (createdDigestId) {
-        await digests.remove(createdDigestId).catch(() => {});
-      }
       console.error(`[digest] Failed to deliver digest for user ${userId}:`, err);
     }
   }
 
-  return { due: due.length, delivered: totalDelivered };
+  return { due: due.length + finalizedEmails, delivered: totalDelivered };
 }

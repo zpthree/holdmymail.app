@@ -3,6 +3,10 @@ import { tags } from "../db";
 import { authMiddleware } from "../middleware/auth";
 import { subscriptionMiddleware } from "../middleware/subscription";
 
+function validColor(value: unknown) {
+  return value === undefined || (typeof value === "string" && value.length <= 64);
+}
+
 type Env = {
   Variables: {
     userId: string;
@@ -21,9 +25,9 @@ tagRoutes.get("/", async (c) => {
 
 tagRoutes.post("/", async (c) => {
   const userId = c.get("userId");
-  const { name, color } = await c.req.json();
+  const { name, color } = (await c.req.json().catch(() => null)) ?? {};
 
-  if (!name?.trim()) {
+  if (typeof name !== "string" || !name.trim() || name.length > 100 || !validColor(color)) {
     return c.json({ error: "Tag name is required" }, 400);
   }
 
@@ -45,9 +49,13 @@ tagRoutes.put("/:id", async (c) => {
     return c.json({ error: "Tag not found" }, 404);
   }
 
-  const body = await c.req.json();
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body) || !validColor(body.color) ||
+      (body.name !== undefined && (typeof body.name !== "string" || !body.name.trim() || body.name.length > 100))) {
+    return c.json({ error: "Invalid tag" }, 400);
+  }
   const tag = await tags.update(id, {
-    name: body.name,
+    name: body.name?.trim(),
     color: body.color,
   });
 

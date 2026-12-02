@@ -358,7 +358,7 @@
     <span>Signed in as <strong>{username}</strong>.</span>
     <a href="/user/{username}">Account settings</a>
     &middot;
-    <a href="/auth/logout">Log out</a>
+    <a href="/auth/logout" data-sveltekit-preload-data="off">Log out</a>
   </div>
 </div>
 

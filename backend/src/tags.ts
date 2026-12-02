@@ -1,5 +1,10 @@
 import { tags } from "./db";
 
+export function validTagNames(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length <= 50 &&
+    value.every(name => typeof name === "string" && name.trim().length > 0 && name.length <= 100);
+}
+
 export interface HydratedTag {
   _id: string;
   name: string;

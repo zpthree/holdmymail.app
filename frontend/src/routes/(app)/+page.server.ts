@@ -3,7 +3,7 @@ import { api } from "$lib/api";
 import type { Actions } from "./$types";
 
 export const actions: Actions = {
-  claim: async ({ request }) => {
+  claim: async ({ request, fetch }) => {
     const fields = await request.formData();
     const source = fields.get("source") === "cta" ? "cta" : "home";
     const username = String(fields.get("username") ?? "")
@@ -17,7 +17,7 @@ export const actions: Actions = {
     try {
       const { available } = await api<{ available: boolean }>(
         `/auth/username-availability?${query}`,
-        { cache: "no-store" },
+        { cache: "no-store", fetch },
       );
       if (!available) {
         return fail(409, {

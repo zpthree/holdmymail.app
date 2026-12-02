@@ -24,6 +24,7 @@
     void data.links;
     void data.selectedTags;
     loadMoreVersion++;
+    loadingMore = false;
     extraLinks = [];
     linkOverrides = {};
     selected = new Set();
@@ -164,8 +165,17 @@
     const ids = [...selected];
     for (const id of ids) pendingVisibility.add(id);
     try {
-      await linkApi.bulkSetHidden(ids, hidden, $auth.token);
-      selected = new Set();
+      const token = $auth.token;
+      for (let start = 0; start < ids.length; start += 200) {
+        const batch = ids.slice(start, start + 200);
+        await linkApi.bulkSetHidden(batch, hidden, token);
+        const remaining = new Set(selected);
+        for (const id of batch) {
+          remaining.delete(id);
+          linkOverrides[id] = { hidden };
+        }
+        selected = remaining;
+      }
       await invalidateAll();
     } catch (err) {
       visibilityError =

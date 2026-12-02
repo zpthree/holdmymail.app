@@ -1,11 +1,6 @@
 <script lang="ts">
   import { authApi } from "$lib/api";
-  import { browser } from "$app/environment";
-  import {
-    AUTH_TOKEN_COOKIE,
-    AUTH_USER_ID_COOKIE,
-    readCookie,
-  } from "$lib/auth-cookies";
+  import { page } from "$app/state";
   import { onMount } from "svelte";
   import SEO from "$lib/components/SEO.svelte";
 
@@ -13,38 +8,11 @@
   let password = $state("");
   let error = $state("");
   let loading = $state(false);
+  let validState = $derived(Boolean(page.url.searchParams.get("state")?.trim()));
   let success = $state(false);
 
-  // If already logged in with a valid extension state, mint a separate token for the extension
-  onMount(async () => {
-    if (!browser) return;
-    const currentUrl = new URL(window.location.href);
-    if (
-      new URLSearchParams(location.hash.slice(1)).has("hmm_token") ||
-      currentUrl.searchParams.has("hmm_token")
-    ) {
-      success = true;
-      return;
-    }
-
-    // Require an extension-initiated `state` nonce before auto-minting on load
-    if (!currentUrl.searchParams.has("state")) {
-      return;
-    }
-
-    const token = readCookie(AUTH_TOKEN_COOKIE);
-    const userId = readCookie(AUTH_USER_ID_COOKIE);
-
-    if (token && userId) {
-      try {
-        // Create an independent token so the extension and web app don't share one
-        const { token: extToken, userId: extUserId } =
-          await authApi.mintToken(token);
-        completeAuth(extToken, extUserId);
-      } catch {
-        // Token invalid — fall through to login form
-      }
-    }
+  onMount(() => {
+    success = validState && new URLSearchParams(location.hash.slice(1)).has("hmm_token");
   });
 
   function completeAuth(token: string, userId: string) {
@@ -57,6 +25,7 @@
 
   async function handleSubmit(e: Event) {
     e.preventDefault();
+    if (!validState || loading) return;
     error = "";
     loading = true;
 
@@ -84,6 +53,8 @@
 
 {#if success}
   <p class="info">Connected! This tab will close automatically…</p>
+{:else if !validState}
+  <p class="info">Start sign-in from the Hold My Link extension.</p>
 {:else}
   <p class="info">
     Sign in to connect the Hold My Mail Chrome extension to your account.

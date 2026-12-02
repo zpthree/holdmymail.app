@@ -226,7 +226,7 @@ export async function syncSubscriptionObject(
   sub: Stripe.Subscription,
   fallbackUserId?: string,
 ): Promise<Serialized<UserDoc> | null> {
-  const user = await resolveUserForSubscription(sub, fallbackUserId);
+  let user = await resolveUserForSubscription(sub, fallbackUserId);
   if (!user) {
     console.warn(
       `[billing] Could not resolve user for Stripe subscription ${sub.id}`,
@@ -234,41 +234,17 @@ export async function syncSubscriptionObject(
     return null;
   }
 
-  const customerId = getStringId(sub.customer) || user.stripeCustomerId;
-  const priceId = sub.items?.data?.[0]?.price?.id ?? null;
-  const interval = extractInterval(sub, priceId);
-  const status = normalizeStatus(sub.status);
-  const currentPeriodEnd = extractCurrentPeriodEndMs(sub);
-  const trialEnd = typeof sub.trial_end === "number" ? sub.trial_end * 1000 : null;
-  const hasHadTrial =
-    Boolean(user.hasHadTrial) ||
-    status === "trialing" ||
-    status === "active" ||
-    trialEnd !== null;
-
-  // If this webhook is for an older canceled subscription while the user already
-  // has a newer active/trialing subscription, avoid clobbering the active one.
-  if (
-    user.stripeSubscriptionId &&
-    user.stripeSubscriptionId !== sub.id &&
-    (status === "canceled" || status === "incomplete_expired") &&
-    (user.subscriptionStatus === "active" ||
-      user.subscriptionStatus === "trialing")
-  ) {
-    return user;
+  // Read Stripe after observing the database revision. A concurrent commit forces
+  // a fresh Stripe read, so a delayed response cannot overwrite newer state.
+  const stripe = getStripe();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const latest = await stripe.subscriptions.retrieve(sub.id);
+    const updated = await applySubscriptionSnapshot(latest, user);
+    if (updated) return updated;
+    user = await users.getById(user._id);
+    if (!user) return null;
   }
-
-  return users.updateSubscription(user._id, {
-    ...(customerId ? { stripeCustomerId: customerId } : {}),
-    stripeSubscriptionId: sub.id,
-    stripePriceId: priceId,
-    subscriptionStatus: status,
-    subscriptionInterval: interval,
-    subscriptionCurrentPeriodEnd: currentPeriodEnd,
-    subscriptionTrialEnd: trialEnd,
-    subscriptionCancelAtPeriodEnd: Boolean(sub.cancel_at_period_end),
-    hasHadTrial,
-  });
+  throw new Error("Subscription changed during reconciliation. Please retry.");
 }
 
 const STATUS_PRIORITY: Record<string, number> = {
@@ -281,6 +257,74 @@ const STATUS_PRIORITY: Record<string, number> = {
   canceled: 0,
   incomplete_expired: 0,
 };
+
+function isStripeNotFound(err: unknown): boolean {
+  if (
+    err instanceof Stripe.errors.StripeInvalidRequestError &&
+    err.code === "resource_missing"
+  ) {
+    return true;
+  }
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "statusCode" in err &&
+    (err as { statusCode?: number }).statusCode === 404
+  );
+}
+
+async function applySubscriptionSnapshot(sub: Stripe.Subscription, user: Serialized<UserDoc>) {
+  const customerId = getStringId(sub.customer) || user.stripeCustomerId;
+  const priceId = sub.items?.data?.[0]?.price?.id ?? null;
+  const interval = extractInterval(sub, priceId);
+  const status = normalizeStatus(sub.status);
+  const currentPeriodEnd = extractCurrentPeriodEndMs(sub);
+  const trialEnd = typeof sub.trial_end === "number" ? sub.trial_end * 1000 : null;
+  const hasHadTrial =
+    Boolean(user.hasHadTrial) ||
+    status === "trialing" ||
+    status === "active" ||
+    trialEnd !== null;
+
+  // If this webhook/sync is for a different subscription than what MongoDB records,
+  // verify the stored subscription in Stripe before replacing it so lower-priority or
+  // older snapshots (e.g. a concurrent trialing/canceled sub) cannot overwrite active state.
+  // Propagate transient Stripe errors so webhooks retry instead of overwriting active state.
+  if (user.stripeSubscriptionId && user.stripeSubscriptionId !== sub.id) {
+    let storedSub: Stripe.Subscription | null = null;
+    try {
+      storedSub = await getStripe().subscriptions.retrieve(
+        user.stripeSubscriptionId,
+      );
+    } catch (err) {
+      if (!isStripeNotFound(err)) {
+        throw err;
+      }
+    }
+    if (storedSub) {
+      const storedPriority = STATUS_PRIORITY[storedSub.status] ?? 0;
+      const incomingPriority = STATUS_PRIORITY[status] ?? 0;
+      if (
+        storedPriority > incomingPriority ||
+        (storedPriority === incomingPriority && storedSub.created >= sub.created)
+      ) {
+        return user;
+      }
+    }
+  }
+
+  return users.updateSubscription(user._id, {
+    ...(customerId ? { stripeCustomerId: customerId } : {}),
+    stripeSubscriptionId: sub.id,
+    stripePriceId: priceId,
+    subscriptionStatus: status,
+    subscriptionInterval: interval,
+    subscriptionCurrentPeriodEnd: currentPeriodEnd,
+    subscriptionTrialEnd: trialEnd,
+    subscriptionCancelAtPeriodEnd: Boolean(sub.cancel_at_period_end),
+    hasHadTrial,
+  }, user.subscriptionRevision ?? 0);
+}
 
 export async function syncCustomerSubscriptions(
   user: Serialized<UserDoc>,
@@ -484,8 +528,8 @@ export async function handleStripeWebhook(
     webhookSecret,
   );
 
-  const isNew = await users.recordStripeWebhookEvent(event.id, event.type);
-  if (!isNew) {
+  const leaseId = crypto.randomUUID();
+  if (!await users.claimStripeEvent(event.id, event.type, leaseId)) {
     return { received: true, duplicate: true, type: event.type };
   }
 
@@ -515,10 +559,7 @@ export async function handleStripeWebhook(
       case "customer.subscription.updated":
       case "customer.subscription.deleted": {
         const eventSub = event.data.object as Stripe.Subscription;
-        const latestSub = await stripe.subscriptions
-          .retrieve(eventSub.id)
-          .catch(() => eventSub);
-        await syncSubscriptionObject(latestSub);
+        await syncSubscriptionObject(eventSub);
         break;
       }
 
@@ -536,9 +577,9 @@ export async function handleStripeWebhook(
       default:
         break;
     }
+    await users.completeStripeEvent(event.id, leaseId);
   } catch (err) {
-    // Allow Stripe retries to reprocess if a transient error occurred
-    await users.deleteStripeWebhookEvent(event.id).catch(() => {});
+    await users.releaseStripeEvent(event.id, leaseId).catch(() => {});
     throw err;
   }
 
