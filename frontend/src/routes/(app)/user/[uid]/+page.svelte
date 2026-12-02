@@ -391,7 +391,7 @@
       {#if loadedUser?.isAdmin}
         <a href="/admin">Admin tools</a>
       {/if}
-      <a href="/auth/logout">Log out</a>
+      <a href="/auth/logout" data-sveltekit-preload-data="off">Log out</a>
     </nav>
     <div class="settings-content" bind:this={settingsContent}>
         <section id="account-info" class="card">

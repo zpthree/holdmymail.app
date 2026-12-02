@@ -4,8 +4,14 @@ import type { Handle, HandleFetch } from "@sveltejs/kit";
 import { INTERNAL_API_URL, PUBLIC_API_URL } from "$lib/api";
 
 export const handle: Handle = async ({ event, resolve }) => {
+  const hadAuthCookie = Boolean(event.cookies.get("hmm_session") || event.cookies.get("hmm_token"));
   const response = await resolve(event, { filterSerializedResponseHeaders: name => name === "content-type" });
-  if (event.cookies.get("hmm_session") || event.cookies.get("hmm_token")) {
+  if (
+    hadAuthCookie ||
+    event.cookies.get("hmm_session") ||
+    event.cookies.get("hmm_token") ||
+    event.url.pathname === "/auth/logout"
+  ) {
     response.headers.set("Cache-Control", "private, no-store");
   }
   response.headers.set("X-Content-Type-Options", "nosniff");

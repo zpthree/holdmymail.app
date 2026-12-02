@@ -175,11 +175,26 @@ async function ensureIndexes(database: Db) {
     }
   }
   const digestsCol = database.collection("digests");
-  const existingDigestIndexes = await digestsCol.indexes().catch(() => []);
-  const hasActiveDeliveryV2 = existingDigestIndexes.some(
-    (idx) => idx.name === "userId_1_active_delivery_v2",
+  let existingDigestIndexes: Array<{
+    name?: string;
+    unique?: boolean;
+    key?: Record<string, unknown>;
+    partialFilterExpression?: Record<string, unknown>;
+  }> = [];
+  try {
+    existingDigestIndexes = await digestsCol.indexes();
+  } catch (err) {
+    if (!(err && typeof err === "object" && "code" in err && err.code === 26)) throw err;
+  }
+  const targetActiveIndex = existingDigestIndexes.find(
+    (idx) =>
+      idx.unique === true &&
+      idx.key?.userId === 1 &&
+      Object.keys(idx.key).length === 1 &&
+      idx.partialFilterExpression?.activeDelivery === true &&
+      Object.keys(idx.partialFilterExpression).length === 1,
   );
-  if (!hasActiveDeliveryV2) {
+  if (!targetActiveIndex) {
     await digestsCol.updateMany(
       { deliveryState: { $in: ["pending", "sending", "accepted"] }, activeDelivery: { $ne: true } },
       { $set: { activeDelivery: true } },
@@ -221,14 +236,21 @@ async function ensureIndexes(database: Db) {
     { key: { userId: 1 } },
     { key: { userId: 1, _id: -1 } },
     { key: { userId: 1, sentAt: -1 } },
-    {
-      key: { userId: 1 },
-      name: "userId_1_active_delivery_v2",
-      unique: true,
-      partialFilterExpression: { activeDelivery: true },
-    },
+    ...(!targetActiveIndex
+      ? [
+          {
+            key: { userId: 1 },
+            name: "userId_1_active_delivery_v2",
+            unique: true,
+            partialFilterExpression: { activeDelivery: true },
+          },
+        ]
+      : []),
   ]);
-  if (existingDigestIndexes.some((idx) => idx.name === "userId_1_active_delivery")) {
+  const legacyActiveIndex = existingDigestIndexes.find(
+    (idx) => idx.name === "userId_1_active_delivery" && idx !== targetActiveIndex,
+  );
+  if (legacyActiveIndex) {
     try {
       await digestsCol.dropIndex("userId_1_active_delivery");
     } catch (err) {
