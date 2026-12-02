@@ -260,16 +260,23 @@ async function applySubscriptionSnapshot(sub: Stripe.Subscription, user: Seriali
     status === "active" ||
     trialEnd !== null;
 
-  // If this webhook is for an older canceled subscription while the user already
-  // has a newer active/trialing subscription, avoid clobbering the active one.
+  // If this webhook/sync is for a non-active subscription while MongoDB records a
+  // different active/trialing subscription, verify in Stripe that the stored
+  // subscription is still actually active/trialing before keeping it.
   if (
     user.stripeSubscriptionId &&
     user.stripeSubscriptionId !== sub.id &&
-    (status !== "active" && status !== "trialing") &&
+    status !== "active" &&
+    status !== "trialing" &&
     (user.subscriptionStatus === "active" ||
       user.subscriptionStatus === "trialing")
   ) {
-    return user;
+    const storedSub = await getStripe()
+      .subscriptions.retrieve(user.stripeSubscriptionId)
+      .catch(() => null);
+    if (storedSub && (storedSub.status === "active" || storedSub.status === "trialing")) {
+      return user;
+    }
   }
 
   return users.updateSubscription(user._id, {

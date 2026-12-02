@@ -26,6 +26,12 @@ export const authMiddleware = createMiddleware<Env>(async (c, next) => {
     return c.json({ error: "Token expired" }, 401);
   }
 
+  const user = await users.getById(authToken.userId);
+  if (!user || (authToken.credentialVersion ?? 0) !== (user.credentialVersion ?? 0)) {
+    await users.deleteToken(token);
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+
   c.set("userId", authToken.userId);
   await next();
 });

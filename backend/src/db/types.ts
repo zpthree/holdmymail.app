@@ -103,7 +103,8 @@ export interface EmailDoc {
 
 export interface DigestDoc {
   // Legacy completed digests have neither field.
-  deliveryState?: "pending" | "accepted" | "superseded";
+  deliveryState?: "pending" | "sending" | "accepted" | "superseded";
+  sendAttemptedAt?: number;
   summaryHtml?: string;
   userId: string;
   emailIds: string[];

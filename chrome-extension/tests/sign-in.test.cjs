@@ -75,9 +75,14 @@ test("pin attempts are scoped to the current tab, URL and attempt ID", async () 
     storage: {
       onChanged: event("storage"),
       session: {
-        get: async key => ({ [key]: session.get(key) }),
+        get: async key =>
+          key === null
+            ? Object.fromEntries(session.entries())
+            : { [key]: session.get(key) },
         set: async items => { for (const [key, value] of Object.entries(items)) session.set(key, value); },
-        remove: async key => { session.delete(key); },
+        remove: async keys => {
+          for (const key of Array.isArray(keys) ? keys : [keys]) session.delete(key);
+        },
       },
     },
   };
@@ -91,10 +96,12 @@ test("pin attempts are scoped to the current tab, URL and attempt ID", async () 
   assert.equal(await send({ type: "START_PIN_SESSION", tabId: tab.id, url, attempt: "one" }, popup), true);
   assert.equal(await send({ type: "START_PIN_SESSION", tabId: tab.id, url, attempt: "two" }, popup), true);
   await send({ type: "CANCEL_PIN", attempt: "one" }, page);
-  assert.equal(session.get("pin:4").attempt, "two");
+  assert.equal(session.has("pin:4:one"), false);
+  assert.equal(session.get("pin:4:two").attempt, "two");
   await send({ type: "CANCEL_PIN", attempt: "two" }, page);
-  assert.equal(session.has("pin:4"), false);
+  assert.equal(session.has("pin:4:two"), false);
   await send({ type: "START_PIN_SESSION", tabId: tab.id, url, attempt: "three" }, popup);
   events.removed(tab.id);
-  assert.equal(session.has("pin:4"), false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(session.has("pin:4:three"), false);
 });

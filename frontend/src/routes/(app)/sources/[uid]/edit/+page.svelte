@@ -4,15 +4,15 @@
   import { senderApi, type Sender } from "$lib/api";
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
-  import { onMount } from "svelte";
 
-  let sender = $state<Sender | null>(null);
-  let loading = $state(true);
+  let { data } = $props();
+
+  let sender = $derived<Sender | null>(data.sender);
+  let error = $derived(data.loadError || "");
   let saving = $state(false);
-  let error = $state("");
   let saveError = $state("");
 
-  // Form fields
+  // Form fields synced from loaded sender
   let name = $state("");
   let email = $state("");
   let color = $state("#0066cc");
@@ -23,28 +23,23 @@
 
   const uid = $derived($page.params.uid);
 
-  onMount(async () => {
-    if (!$auth.token || !uid) return;
-
-    try {
-      sender = await senderApi.get(uid, $auth.token);
-      name = sender.name;
-      email = sender.email;
-      color = sender.color || "#0066cc";
-      tags = sender.tags.map((t) => t.name).join(", ");
-      digestFrequency = sender.digestFrequency || "";
-      digestDay = sender.digestDay || "monday";
-      digestTime = sender.digestTime || "09:00";
-    } catch (err) {
-      error = err instanceof Error ? err.message : "Failed to load source";
-    } finally {
-      loading = false;
-    }
+  $effect(() => {
+    const s = data.sender;
+    if (!s) return;
+    name = s.name;
+    email = s.email;
+    color = s.color || "#0066cc";
+    tags = s.tags.map((t) => t.name).join(", ");
+    digestFrequency = s.digestFrequency || "";
+    digestDay = s.digestDay || "monday";
+    digestTime = s.digestTime || "09:00";
+    saveError = "";
   });
 
   async function handleSave(e: SubmitEvent) {
     e.preventDefault();
-    if (!$auth.token || !uid) return;
+    const token = data.token || $auth.token;
+    if (!token || !uid) return;
 
     saving = true;
     saveError = "";
@@ -69,7 +64,7 @@
               ? digestTime
               : undefined,
         },
-        $auth.token,
+        token,
       );
 
       clearEmailCache();
@@ -87,9 +82,7 @@
     <a href="/sources/{uid}" class="back">← Back</a>
   </nav>
 
-  {#if loading}
-    <div class="loading">Loading...</div>
-  {:else if error}
+  {#if error}
     <div class="error">{error}</div>
   {:else if sender}
     <h1>Edit {sender.name}</h1>
@@ -391,7 +384,6 @@
     font-size: 0.86rem;
   }
 
-  .loading,
   .error {
     padding: 2.5rem;
     color: var(--ink-muted);

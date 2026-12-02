@@ -6,7 +6,10 @@ const digests = () => col<DigestDoc>("digests");
 
 /** Exclude heavy htmlBody from listing and latest-timestamp queries */
 const LIST_PROJECTION = { htmlBody: 0, summaryHtml: 0 };
-const SENT: Filter<DigestDoc> = { deliveryState: { $nin: ["pending", "superseded"] }, htmlBody: { $ne: "" } };
+const SENT: Filter<DigestDoc> = {
+  deliveryState: { $nin: ["pending", "sending", "superseded"] },
+  htmlBody: { $ne: "" },
+};
 
 export async function getLatestByUser(userId: string) {
   const doc = await digests()
@@ -18,21 +21,42 @@ export async function getLatestByUser(userId: string) {
 }
 
 export function pendingByUser(userId: string) {
-  return digests().findOne({ userId, deliveryState: { $in: ["pending", "accepted"] } }, { projection: { htmlBody: 0 } });
+  return digests().findOne(
+    { userId, deliveryState: { $in: ["pending", "sending", "accepted"] } },
+    { projection: { htmlBody: 0 } },
+  );
 }
 
 export async function prepare(id: ObjectId, digest: Omit<DigestDoc, "_creationTime">) {
   await digests().insertOne({ ...digest, _id: id, deliveryState: "pending", _creationTime: digest.sentAt });
 }
 
+export async function markSending(id: ObjectId) {
+  await digests().updateOne(
+    { _id: id, deliveryState: "pending" },
+    { $set: { deliveryState: "sending", sendAttemptedAt: Date.now() } },
+  );
+}
+
+export async function markPending(id: ObjectId) {
+  await digests().updateOne(
+    { _id: id, deliveryState: "sending" },
+    { $set: { deliveryState: "pending" }, $unset: { sendAttemptedAt: "" } },
+  );
+}
+
 export async function markAccepted(id: ObjectId) {
-  await digests().updateOne({ _id: id }, { $set: { deliveryState: "accepted" }, $unset: { summaryHtml: "" } });
+  await digests().updateOne(
+    { _id: id },
+    { $set: { deliveryState: "accepted" }, $unset: { summaryHtml: "", sendAttemptedAt: "" } },
+  );
 }
 
 export async function supersede(id: ObjectId) {
-  await digests().updateOne({ _id: id, deliveryState: "pending" }, {
-    $set: { deliveryState: "superseded" }, $unset: { summaryHtml: "" },
-  });
+  await digests().updateOne(
+    { _id: id, deliveryState: { $in: ["pending", "sending"] } },
+    { $set: { deliveryState: "superseded" }, $unset: { summaryHtml: "", sendAttemptedAt: "" } },
+  );
 }
 
 export async function finishDelivery(id: ObjectId) {

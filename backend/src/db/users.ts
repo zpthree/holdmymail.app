@@ -245,8 +245,17 @@ export async function createToken(args: {
   token: string;
   userId: string;
   expiresAt: number;
+  credentialVersion?: number;
 }): Promise<void> {
   await tokens().insertOne({ ...args, expireDate: new Date(args.expiresAt), _creationTime: now() });
+}
+
+export async function updateTokenCredentialVersion(
+  token: string,
+  credentialVersion: number,
+): Promise<void> {
+  if (typeof token !== "string" || !token) return;
+  await tokens().updateOne({ token }, { $set: { credentialVersion } });
 }
 
 export async function getToken(

@@ -71,6 +71,32 @@ export function deliverDueEmails(): Promise<{
   return run;
 }
 
+const SENDING_RECONCILE_GRACE_MS = 2 * 60_000;
+
+async function checkPostmarkSent(
+  digestId: string,
+  token: string,
+): Promise<"sent" | "not_sent" | "unknown"> {
+  try {
+    const res = await fetch(
+      `https://api.postmarkapp.com/messages/outbound?count=1&offset=0&metadata_digestId=${encodeURIComponent(digestId)}`,
+      {
+        headers: {
+          Accept: "application/json",
+          "X-Postmark-Server-Token": token,
+        },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (!res.ok) return "unknown";
+    const data = (await res.json().catch(() => null)) as { TotalCount?: number } | null;
+    if (typeof data?.TotalCount !== "number") return "unknown";
+    return data.TotalCount > 0 ? "sent" : "not_sent";
+  } catch {
+    return "unknown";
+  }
+}
+
 async function sendPreparedDigest(
   digest: Pick<DigestDoc, "emailIds" | "subject" | "summaryHtml" | "deliveryState"> & { _id: ObjectId },
   to: string,
@@ -79,6 +105,7 @@ async function sendPreparedDigest(
   const { _id: id, emailIds, subject, summaryHtml } = digest;
   if (digest.deliveryState !== "accepted") {
     if (!summaryHtml) throw new Error("Missing digest summary");
+    await digests.markSending(id);
     const response = await fetch("https://api.postmarkapp.com/email", {
       method: "POST",
       headers: {
@@ -88,11 +115,18 @@ async function sendPreparedDigest(
       },
       signal: AbortSignal.timeout(15_000),
       body: JSON.stringify({
-        From: "Hold My Mail <digest@holdmymail.app>", To: to,
-        Subject: subject, HtmlBody: summaryHtml, MessageStream: "outbound",
+        From: "Hold My Mail <digest@holdmymail.app>",
+        To: to,
+        Subject: subject,
+        HtmlBody: summaryHtml,
+        MessageStream: "outbound",
+        Metadata: { digestId: id.toHexString() },
       }),
     });
-    if (!response.ok) throw new Error(`Postmark send failed (${response.status}): ${await response.text()}`);
+    if (!response.ok) {
+      await digests.markPending(id);
+      throw new Error(`Postmark send failed (${response.status}): ${await response.text()}`);
+    }
     await digests.markAccepted(id);
   }
   await emails.markEmailsDelivered(emailIds);
@@ -138,13 +172,31 @@ async function deliverDueEmailsInner(): Promise<{
 
       const pending = await digests.pendingByUser(userId);
       if (pending) {
-        const dueIds = new Set(userEmails.map(email => email._id));
-        if (pending.deliveryState === "accepted" || pending.emailIds.every(id => dueIds.has(id))) {
+        const dueIds = new Set(userEmails.map((email) => email._id));
+        if (pending.deliveryState === "accepted") {
           await sendPreparedDigest(pending, to, postmarkToken);
-          totalDelivered += pending.emailIds.filter(id => dueIds.has(id)).length;
+          totalDelivered += pending.emailIds.filter((id) => dueIds.has(id)).length;
           continue;
         }
-        // A deletion or schedule change invalidated the unsent batch.
+        if (pending.deliveryState === "sending") {
+          const outcome = await checkPostmarkSent(pending._id.toHexString(), postmarkToken);
+          if (outcome === "sent") {
+            await digests.markAccepted(pending._id);
+            await emails.markEmailsDelivered(pending.emailIds);
+            await digests.finishDelivery(pending._id);
+            totalDelivered += pending.emailIds.filter((id) => dueIds.has(id)).length;
+            continue;
+          }
+          const elapsed = Date.now() - (pending.sendAttemptedAt ?? pending.sentAt);
+          if (outcome !== "not_sent" || elapsed < SENDING_RECONCILE_GRACE_MS) {
+            console.warn(
+              `[digest] Deferring retry for user ${userId}: digest ${pending._id.toHexString()} outcome is ${outcome}`,
+            );
+            continue;
+          }
+        }
+        // Unsent pending (or confirmed-unsent sending) archive: supersede and rebuild
+        // fresh so links hidden since the original attempt are never published.
         await digests.supersede(pending._id);
       }
       const senderIds = [
