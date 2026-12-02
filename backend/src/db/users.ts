@@ -425,11 +425,20 @@ export async function updateSubscription(
   if (Object.keys(updateOp).length > 0) {
     const filter: Filter<UserDoc> = { _id: oid };
     if (expectedRevision !== undefined) {
-      filter.subscriptionRevision = expectedRevision || { $exists: false };
+      if (expectedRevision === 0) {
+        filter.$or = [
+          { subscriptionRevision: 0 },
+          { subscriptionRevision: { $exists: false } },
+        ];
+      } else {
+        filter.subscriptionRevision = expectedRevision;
+      }
       updateOp.$inc = { subscriptionRevision: 1 };
     }
-    const result = await users().updateOne(filter, updateOp);
-    if (!result.matchedCount) return null;
+    const updated = await users().findOneAndUpdate(filter, updateOp, {
+      returnDocument: "after",
+    });
+    return serialize(updated);
   }
 
   return serialize(await users().findOne({ _id: oid }));

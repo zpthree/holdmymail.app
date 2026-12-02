@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { auth } from "$lib/stores/auth";
   import { clearEmailCache } from "$lib/stores/emailCache";
   import { senderApi, type Sender } from "$lib/api";
@@ -12,6 +12,7 @@
   let error = $derived(data.loadError || "");
   let saving = $state(false);
   let saveError = $state("");
+  let saveVersion = 0;
 
   const initialSender = untrack(() => data.sender);
   let syncedUid = initialSender?._id ?? null;
@@ -27,15 +28,23 @@
 
   const uid = $derived($page.params.uid);
 
+  onDestroy(() => {
+    saveVersion += 1;
+  });
+
   $effect(() => {
     const s = data.sender;
     if (!s) {
       syncedUid = null;
+      saveVersion += 1;
+      saving = false;
       saveError = "";
       return;
     }
     if (s._id === syncedUid) return;
     syncedUid = s._id;
+    saveVersion += 1;
+    saving = false;
     name = s.name;
     email = s.email;
     color = s.color || "#0066cc";
@@ -53,6 +62,7 @@
     const targetUid = uid;
     if (!token || !targetUid) return;
 
+    const version = ++saveVersion;
     saving = true;
     saveError = "";
 
@@ -80,15 +90,17 @@
       );
 
       clearEmailCache();
-      if (uid === targetUid) {
+      if (version === saveVersion) {
         await goto(`/sources/${targetUid}`);
       }
     } catch (err) {
-      if (uid === targetUid) {
+      if (version === saveVersion) {
         saveError = err instanceof Error ? err.message : "Failed to save changes";
       }
     } finally {
-      saving = false;
+      if (version === saveVersion) {
+        saving = false;
+      }
     }
   }
 </script>

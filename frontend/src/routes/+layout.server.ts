@@ -22,7 +22,11 @@ function clearAllAuthCookies(cookies: Cookies) {
   cookies.delete(AUTH_TIMEZONE_COOKIE, { path: "/" });
 }
 
-export const load: LayoutServerLoad = async ({ cookies, fetch }) => {
+export const load: LayoutServerLoad = async ({ cookies, fetch, url }) => {
+  if (url.pathname === "/auth/logout") {
+    return { token: null, user: null };
+  }
+
   const legacyToken = cookies.get("hmm_token");
   const token = cookies.get(AUTH_TOKEN_COOKIE) ?? legacyToken;
   const userId = cookies.get(AUTH_USER_ID_COOKIE);

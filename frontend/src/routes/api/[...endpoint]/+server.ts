@@ -18,22 +18,33 @@ const proxy: RequestHandler = async ({ request, url, cookies, fetch }) => {
   const base = INTERNAL_API_URL || PUBLIC_API_URL || (import.meta.env.DEV ? "http://localhost:3000" : "");
   if (!base) error(503);
   const logout = request.method === "POST" && path === "/auth/logout";
+  const headers = { "content-type": "application/json", "cache-control": "private, no-store" };
   if (logout) {
     cookies.delete(AUTH_TOKEN_COOKIE, { path: "/" });
     cookies.delete("hmm_token", { path: "/" });
   }
-  const upstream = await fetch(base.replace(/\/+$/, "") + path + url.search, {
-    method: request.method,
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${session}` },
-    body: request.body,
-    duplex: "half",
-    credentials: "omit",
-    redirect: "error",
-    signal: request.signal,
-  } as RequestInit);
-  const headers = { "content-type": "application/json", "cache-control": "private, no-store" };
+  let upstream: Response;
+  try {
+    upstream = await fetch(base.replace(/\/+$/, "") + path + url.search, {
+      method: request.method,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${session}` },
+      body: request.body,
+      duplex: "half",
+      credentials: "omit",
+      redirect: "error",
+      signal: request.signal,
+    } as RequestInit);
+  } catch {
+    if (logout) {
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers });
+    }
+    error(502, "API unavailable");
+  }
   if (upstream.status !== 204 && !upstream.headers.get("content-type")?.includes("application/json")) {
     await upstream.body?.cancel();
+    if (logout) {
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers });
+    }
     error(502, "API unavailable");
   }
   return new Response(upstream.body, { status: upstream.status, headers });

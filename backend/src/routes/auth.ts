@@ -706,6 +706,10 @@ authRoutes.put("/:id", authMiddleware, async (c) => {
     updates.newLinksPublic = body.newLinksPublic;
   }
 
+  if (typeof updates.pendingEmailToken === "string" && !process.env.POSTMARK_SERVER_TOKEN) {
+    return c.json({ error: "Email verification service is not configured" }, 503);
+  }
+
   const sensitive = passwordChanged || Boolean(updates.pendingEmailToken);
   const currentToken = passwordChanged
     ? extractBearerToken(c.req.header("Authorization")) ?? undefined

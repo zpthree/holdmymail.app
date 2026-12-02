@@ -157,8 +157,9 @@ export const authApi = {
       body: { email, password },
     }),
 
-  logout: (token: string) =>
+  logout: (token: string, fetch?: typeof globalThis.fetch) =>
     api<{ message: string }>("/auth/logout", {
+      fetch,
       method: "POST",
       token,
     }),
