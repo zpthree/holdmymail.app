@@ -66,10 +66,18 @@ digestRoutes.get("/:id", async (c) => {
       const images = await links.getPreviewImages(ownerId, group.map(link => link.url), Boolean(feed));
       for (const link of group) link.ogImage = images.get(links.normalizeUrl(link.url));
     }
-    const states = await emails.getReadStates(digest.emailIds, userId);
+    const meta = await emails.getDigestMeta(digest.emailIds, userId);
     const emailGroups = items.emailGroups.map(group => ({
       ...group,
-      emails: group.emails.map(email => ({ ...email, read: states.get(email.id) ?? null })),
+      emails: group.emails.map(email => {
+        const entry = meta.get(email.id);
+        return {
+          ...email,
+          read: entry?.read ?? null,
+          ...(entry?.previewImage ? { previewImage: entry.previewImage } : {}),
+          ...(entry?.excerpt ? { excerpt: entry.excerpt } : {}),
+        };
+      }),
     }));
     c.header("Cache-Control", "private, no-store");
     return c.json({ ...summary, ...items, emailGroups });

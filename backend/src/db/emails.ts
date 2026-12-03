@@ -1,4 +1,5 @@
 import { col, paginateByUser, serialize, serializeMany, toId } from "./mongo";
+import { extractEmailExcerpt, extractEmailPreviewImage } from "../emails/digestItems";
 import type { EmailDoc } from "./types";
 
 const emails = () => col<EmailDoc>("emails");
@@ -156,6 +157,29 @@ export async function getReadStates(ids: string[], userId: string) {
   const oids = ids.map(toId).filter((id) => id !== null);
   const docs = await emails().find({ _id: { $in: oids }, userId }, { projection: { read: 1 } }).toArray();
   return new Map(docs.map(doc => [doc._id.toString(), Boolean(doc.read)]));
+}
+
+export async function getDigestMeta(ids: string[], userId: string) {
+  const oids = ids.map(toId).filter((id) => id !== null);
+  if (oids.length === 0) {
+    return new Map<string, { read: boolean; previewImage?: string; excerpt?: string }>();
+  }
+  const docs = await emails()
+    .find(
+      { _id: { $in: oids }, userId },
+      { projection: { read: 1, htmlBody: 1, textBody: 1 } },
+    )
+    .toArray();
+  return new Map(
+    docs.map((doc) => [
+      doc._id.toString(),
+      {
+        read: Boolean(doc.read),
+        previewImage: extractEmailPreviewImage(doc.htmlBody),
+        excerpt: extractEmailExcerpt(doc.textBody, doc.htmlBody),
+      },
+    ]),
+  );
 }
 
 export async function getDueEmails() {

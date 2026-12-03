@@ -650,7 +650,15 @@ export interface Digest {
 export interface DigestDetail extends Digest {
   emailGroups: {
     tag: string | null;
-    emails: { id: string; subject: string; sender: string; date?: string; read: boolean | null }[];
+    emails: {
+      id: string;
+      subject: string;
+      sender: string;
+      date?: string;
+      read: boolean | null;
+      previewImage?: string;
+      excerpt?: string;
+    }[];
   }[];
   links: { url: string; title: string; source: string; date?: string; followed?: boolean; ogImage?: string }[];
 }
