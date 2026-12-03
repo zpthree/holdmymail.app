@@ -318,6 +318,7 @@ async function resumePinSave(tab) {
   url.searchParams.set("sourceTab", String(tab.id));
 
   const hasParentBounds =
+    parent?.state !== "minimized" &&
     Number.isFinite(parent?.left) &&
     Number.isFinite(parent?.top) &&
     Number.isFinite(parent?.width) &&

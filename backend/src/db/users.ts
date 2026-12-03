@@ -58,7 +58,9 @@ export async function register(args: {
 }): Promise<{ id: string; email: string; username: string; name?: string }> {
   const normalizedEmail = args.email.trim().toLowerCase();
   const normalizedUsername = args.username.trim().toLowerCase();
-  const normalizedName = args.name?.trim().replace(/\s+/g, " ") || undefined;
+  const normalizedName =
+    args.name?.replace(/[\p{Cc}\p{Cf}]/gu, "").trim().replace(/\s+/g, " ") ||
+    undefined;
 
   if (!(await isEmailAvailable(normalizedEmail))) {
     throw new Error("Email already exists");
@@ -129,6 +131,22 @@ export async function getByIds(ids: string[]): Promise<Serialized<UserDoc>[]> {
   if (oids.length === 0) return [];
   const results = await users().find({ _id: { $in: oids } }).toArray();
   return serializeMany(results);
+}
+
+export async function getAuthorProfilesByIds(
+  ids: string[],
+): Promise<Array<{ _id: string; name?: string }>> {
+  const oids = [...new Set(ids)]
+    .map(toId)
+    .filter((id): id is NonNullable<typeof id> => Boolean(id));
+  if (oids.length === 0) return [];
+  const results = await users()
+    .find({ _id: { $in: oids } }, { projection: { name: 1 } })
+    .toArray();
+  return results.map((doc) => ({
+    _id: doc._id.toString(),
+    ...(doc.name ? { name: doc.name } : {}),
+  }));
 }
 
 export function normalizeFollowTags(raw?: readonly string[]): string[] {

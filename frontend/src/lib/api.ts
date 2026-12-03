@@ -9,6 +9,16 @@ export const INTERNAL_API_URL =
   ).process?.env?.INTERNAL_API_URL || "";
 const DEFAULT_DEV_API_URL = "http://localhost:3000";
 
+export function resolvePublicApiUrl(path?: string | null): string | null {
+  if (!path) return null;
+  if (/^https?:\/\//i.test(path)) return path;
+  if (!path.startsWith("/")) return null;
+  const base = (
+    PUBLIC_API_URL || (import.meta.env.DEV ? DEFAULT_DEV_API_URL : "")
+  ).replace(/\/+$/, "");
+  return base ? `${base}${path}` : path;
+}
+
 interface ApiOptions {
   cache?: RequestCache;
   method?: string;

@@ -2,6 +2,7 @@
   import { publicApi, type PublicLink } from "$lib/api";
   import { PAGE_SIZE } from "$lib/constants";
   import SEO from "$lib/components/SEO.svelte";
+  import Avatar from "$lib/components/Avatar.svelte";
   import LinkList from "$lib/components/LinkList.svelte";
   import TagFilter from "$lib/components/TagFilter.svelte";
   import TagHash from "$lib/components/TagHash.svelte";
@@ -72,11 +73,6 @@
 
   let feedPath = $derived(`/feed/${data.username}`);
   let displayName = $derived(data.firstName || data.username);
-  let avatarFailed = $state(false);
-  $effect(() => {
-    void data.avatarUrl;
-    avatarFailed = false;
-  });
   let filtering = $derived(data.selectedTags.length > 0);
   // Current view (feed + active tag filter), used for sharing and canonical URL
   let viewPath = $derived(tagFilterHref(feedPath, data.selectedTags));
@@ -121,17 +117,7 @@
 
 <div class="feed">
   <header>
-    <span class="feed-avatar" aria-hidden="true">
-      {#if data.avatarUrl && !avatarFailed}
-        <img
-          src={data.avatarUrl}
-          alt=""
-          onerror={() => (avatarFailed = true)}
-        />
-      {:else}
-        {displayName.slice(0, 1).toUpperCase()}
-      {/if}
-    </span>
+    <Avatar src={data.avatarUrl} label={displayName} class="feed-avatar" />
     <h1>{displayName}’s links</h1>
   </header>
 
@@ -229,26 +215,14 @@
     padding-bottom: 1rem;
   }
 
-  .feed-avatar {
-    display: grid;
-    place-items: center;
-    flex: none;
+  header :global(.feed-avatar) {
     border: 1px solid var(--border-hairline);
-    border-radius: var(--br-circle);
     background: var(--surface-subtle);
     width: 2.5rem;
     height: 2.5rem;
-    overflow: hidden;
     color: var(--ink-muted);
     font-weight: 700;
     font-size: var(--fs-md);
-    line-height: 1;
-  }
-
-  .feed-avatar img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
   }
 
   h1 {

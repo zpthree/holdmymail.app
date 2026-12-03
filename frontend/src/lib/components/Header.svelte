@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
+  import Avatar from "$lib/components/Avatar.svelte";
   import Logo from "$lib/components/StampLogo.svelte";
   import User from "$lib/components/User.svelte";
   import { auth } from "$lib/stores/auth";
@@ -12,13 +13,6 @@
     isMobileMenuOpen?: boolean;
     gravatarUrl?: string | null;
   } = $props();
-
-  // Gravatar returns 404 when the user has no avatar
-  let avatarFailed = $state(false);
-  $effect(() => {
-    gravatarUrl;
-    avatarFailed = false;
-  });
 
   const topLevel = $derived("/" + page.url.pathname.split("/")[1]);
   const fromParam = $derived(page.url.searchParams.get("from"));
@@ -121,15 +115,17 @@
           href="/user/{username}"
           title="Account settings"
         >
-          {#if gravatarUrl && !avatarFailed}
-            <img
-              src={gravatarUrl}
-              alt="{username}'s avatar"
-              onerror={() => (avatarFailed = true)}
-            />
-          {:else}
-            <User />
-          {/if}
+          <Avatar
+            src={gravatarUrl}
+            label={username}
+            alt="{username}'s avatar"
+            ariaHidden={false}
+            class="header-avatar"
+          >
+            {#snippet fallback()}
+              <User />
+            {/snippet}
+          </Avatar>
         </a>
         <button
           type="button"
@@ -297,6 +293,11 @@
       height: 0.95rem;
       color: currentColor;
     }
+
+    :global(.header-avatar) {
+      width: 100%;
+      height: 100%;
+    }
   }
 
   .inbox {
@@ -325,12 +326,6 @@
 
   .avatar {
     overflow: hidden;
-
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
   }
 
   .btn-mobile-menu {

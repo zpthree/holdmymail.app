@@ -16,9 +16,12 @@ export interface PublicComment {
   isLinkOwner: boolean;
 }
 
+const CONTROL_OR_FORMAT_RE = /[\p{Cc}\p{Cf}]/gu;
+
 export function extractFirstName(name?: string | null): string | undefined {
   if (typeof name !== "string") return undefined;
-  const first = name.trim().split(/\s+/)[0];
+  const cleaned = name.replace(CONTROL_OR_FORMAT_RE, "").trim();
+  const first = cleaned.split(/\s+/)[0];
   return first || undefined;
 }
 
@@ -33,19 +36,23 @@ export function gravatarUrlForEmail(
   return `https://www.gravatar.com/avatar/${hash}?d=404&s=${size}`;
 }
 
+export function publicAvatarPath(username: string, size = 80): string {
+  return `/public/${encodeURIComponent(username)}/avatar?s=${size}`;
+}
+
 export function serializeComment(
   comment: Serialized<LinkCommentDoc>,
   linkOwnerUserId: string,
-  author?: Pick<UserDoc, "name" | "email"> | null,
+  author?: Pick<UserDoc, "name"> | null,
 ): PublicComment {
   const firstName = extractFirstName(author?.name) ?? comment.username;
-  const avatarUrl = gravatarUrlForEmail(author?.email);
+  const avatarUrl = publicAvatarPath(comment.username, 80);
   return {
     _id: comment._id,
     linkId: comment.linkId,
     username: comment.username,
     firstName,
-    ...(avatarUrl ? { avatarUrl } : {}),
+    avatarUrl,
     ...(comment.parentId ? { parentId: comment.parentId } : {}),
     body: comment.body,
     _creationTime: comment._creationTime,
@@ -59,7 +66,7 @@ export async function serializeComments(
 ): Promise<PublicComment[]> {
   if (items.length === 0) return [];
   const authorIds = [...new Set(items.map((item) => item.userId))];
-  const authors = await users.getByIds(authorIds);
+  const authors = await users.getAuthorProfilesByIds(authorIds);
   const authorsById = new Map(authors.map((author) => [author._id, author]));
   return items.map((comment) =>
     serializeComment(comment, linkOwnerUserId, authorsById.get(comment.userId)),

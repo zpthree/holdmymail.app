@@ -251,4 +251,46 @@ test("resumePinSave prefers chrome.action.openPopup and falls back with safe bou
     assert.equal(windowsCreated.length, 1);
     assert.equal(windowsCreated[0].url, "chrome-extension://extension/popup.html?sourceTab=4");
   }
+
+  // 5. Minimized parent window on Windows reports sentinel bounds (-32000) -> opens unbounded popup
+  {
+    const { send, windowsCreated } = loadHarness({
+      tabState: { active: true, windowId: 9 },
+      parentBounds: { state: "minimized", left: -32000, top: -32000, width: 160, height: 28 },
+      openPopupImpl: async () => { throw new Error("window minimized"); },
+    });
+    const tab = { id: 4, url };
+    const page = { id: popup.id, frameId: 0, tab, url };
+    assert.equal(await send({ type: "START_PIN_SESSION", tabId: tab.id, url, attempt: "a5" }, popup), true);
+    assert.equal(await send({ type: "RESUME_PIN_SAVE", attempt: "a5" }, page), true);
+    assert.equal(windowsCreated.length, 1);
+    assert.deepEqual(windowsCreated[0], {
+      url: "chrome-extension://extension/popup.html?sourceTab=4",
+      type: "popup",
+      focused: true,
+      width: 380,
+      height: 680,
+    });
+  }
+
+  // 6. chrome.windows.get rejects -> opens unbounded popup
+  {
+    const { send, windowsCreated } = loadHarness({
+      tabState: { active: true, windowId: 9 },
+      parentBounds: Promise.reject(new Error("No window")),
+      openPopupImpl: async () => { throw new Error("no popup"); },
+    });
+    const tab = { id: 4, url };
+    const page = { id: popup.id, frameId: 0, tab, url };
+    assert.equal(await send({ type: "START_PIN_SESSION", tabId: tab.id, url, attempt: "a6" }, popup), true);
+    assert.equal(await send({ type: "RESUME_PIN_SAVE", attempt: "a6" }, page), true);
+    assert.equal(windowsCreated.length, 1);
+    assert.deepEqual(windowsCreated[0], {
+      url: "chrome-extension://extension/popup.html?sourceTab=4",
+      type: "popup",
+      focused: true,
+      width: 380,
+      height: 680,
+    });
+  }
 });

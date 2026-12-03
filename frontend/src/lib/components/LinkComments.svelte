@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { LinkComment } from "$lib/api";
+  import Avatar from "$lib/components/Avatar.svelte";
   import {
     buildCommentTree,
     formatCommentTime,
@@ -40,11 +41,6 @@
   let confirmingDeleteId = $state<string | null>(null);
   let deletingId = $state<string | null>(null);
   let deleteError = $state("");
-  let failedAvatars = $state<Record<string, boolean>>({});
-
-  function markAvatarFailed(url: string) {
-    failedAvatars = { ...failedAvatars, [url]: true };
-  }
 
   function displayName(comment: LinkComment): string {
     return comment.firstName || comment.username;
@@ -161,20 +157,16 @@
   <li class="comment-item" class:nested={depth > 0}>
     <div class="comment-card">
       <div class="comment-meta">
-        <span class="comment-avatar" aria-hidden="true">
-          {#if node.avatarUrl && !failedAvatars[node.avatarUrl]}
-            <img
-              src={node.avatarUrl}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              onerror={() => markAvatarFailed(node.avatarUrl!)}
-            />
-          {:else}
-            {authorLabel.slice(0, 1).toUpperCase()}
-          {/if}
-        </span>
-        <span class="comment-author">{authorLabel}</span>
+        <Avatar
+          src={node.avatarUrl}
+          label={authorLabel}
+          loading="lazy"
+          class="comment-avatar"
+        />
+        <span class="comment-author" title={`@${node.username}`}>{authorLabel}</span>
+        {#if authorLabel.toLowerCase() !== node.username.toLowerCase()}
+          <span class="comment-handle">@{node.username}</span>
+        {/if}
         {#if node.isLinkOwner}
           <span class="owner-badge">Author</span>
         {/if}
@@ -524,31 +516,24 @@
     font-size: var(--fs-sm);
   }
 
-  .comment-avatar {
-    display: grid;
-    place-items: center;
-    flex: none;
+  .comment-meta :global(.comment-avatar) {
     border: 1px solid var(--border-hairline);
-    border-radius: var(--br-circle);
     background: var(--surface-subtle);
     width: 1.5rem;
     height: 1.5rem;
-    overflow: hidden;
     color: var(--ink-muted);
     font-weight: 600;
     font-size: var(--fs-xs);
-    line-height: 1;
-  }
-
-  .comment-avatar img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
   }
 
   .comment-author {
     color: var(--ink);
     font-weight: 700;
+  }
+
+  .comment-handle {
+    color: var(--ink-muted);
+    font-size: var(--fs-xs);
   }
 
   .owner-badge {

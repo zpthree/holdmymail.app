@@ -222,9 +222,7 @@ describe("public link comments", () => {
     const bobComment = await bobPost.json();
     expect(bobComment.username).toBe("bob");
     expect(bobComment.firstName).toBe("Bob");
-    expect(bobComment.avatarUrl).toMatch(
-      /^https:\/\/www\.gravatar\.com\/avatar\/[a-f0-9]{64}\?d=404&s=80$/,
-    );
+    expect(bobComment.avatarUrl).toBe("/public/bob/avatar?s=80");
     expect(bobComment.body).toBe("Great find!");
     expect(bobComment.isLinkOwner).toBe(false);
     expect(bobComment.userId).toBeUndefined();
@@ -246,9 +244,7 @@ describe("public link comments", () => {
     const replyDoc = await aliceReply.json();
     expect(replyDoc.username).toBe("alice");
     expect(replyDoc.firstName).toBe("Alice");
-    expect(replyDoc.avatarUrl).toMatch(
-      /^https:\/\/www\.gravatar\.com\/avatar\/[a-f0-9]{64}\?d=404&s=80$/,
-    );
+    expect(replyDoc.avatarUrl).toBe("/public/alice/avatar?s=80");
     expect(replyDoc.parentId).toBe(bobComment._id);
     expect(replyDoc.isLinkOwner).toBe(true);
 
@@ -269,7 +265,7 @@ describe("public link comments", () => {
     expect(nestedDoc.firstName).toBe("carol");
     expect(nestedDoc.parentId).toBe(replyDoc._id);
 
-    // Listing returns all 3 comments chronologically with hydrated firstName and avatarUrl
+    // Listing returns all 3 comments chronologically with hydrated firstName and proxied avatarUrl
     const listRes = await app.request(publicCommentsPath);
     expect(listRes.status).toBe(200);
     const { comments } = await listRes.json();
@@ -283,11 +279,11 @@ describe("public link comments", () => {
       "Alice",
       "carol",
     ]);
-    expect(
-      comments.every((c: { avatarUrl?: string }) =>
-        Boolean(c.avatarUrl?.startsWith("https://www.gravatar.com/avatar/")),
-      ),
-    ).toBe(true);
+    expect(comments.map((c: { avatarUrl?: string }) => c.avatarUrl)).toEqual([
+      "/public/bob/avatar?s=80",
+      "/public/alice/avatar?s=80",
+      "/public/carol/avatar?s=80",
+    ]);
 
     // Carol cannot delete Bob's comment
     const forbiddenDelete = await app.request(

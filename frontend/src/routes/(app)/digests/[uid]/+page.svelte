@@ -21,7 +21,28 @@
   let digest = $derived(data.digest);
   const uid = $derived(page.params.uid);
   let requestId = 0;
+  let transitionId = 0;
+  let closing = false;
   let savedScrollY = 0;
+  let wasSelected = false;
+
+  function emailHref(emailId: string) {
+    return `/inbox/${encodeURIComponent(emailId)}?from=${encodeURIComponent(`/digests/${uid}`)}`;
+  }
+
+  $effect(() => {
+    const isSelected = Boolean(page.state.selected);
+    if (wasSelected && !isSelected && !closing) {
+      const target = savedScrollY;
+      void tick().then(() => {
+        window.scrollTo({ top: target, behavior: "instant" });
+      });
+    }
+    if (!isSelected) {
+      closing = false;
+    }
+    wasSelected = isSelected;
+  });
 
   let overrides = $derived.by((): Record<string, boolean> => {
     // A freshly loaded digest already contains the latest saved states.
@@ -71,12 +92,15 @@
       return;
     }
 
+    const currentTransitionId = ++transitionId;
     document.documentElement.dataset.digestTransition = "true";
     const transition = document.startViewTransition(apply);
     transition.finished
       .catch(() => {})
       .finally(() => {
-        delete document.documentElement.dataset.digestTransition;
+        if (transitionId === currentTransitionId) {
+          delete document.documentElement.dataset.digestTransition;
+        }
       });
 
     await transition.updateCallbackDone.catch(() => {});
@@ -93,7 +117,7 @@
       return;
     event.preventDefault();
     const id = ++requestId;
-    const href = `/inbox/${encodeURIComponent(emailId)}`;
+    const href = emailHref(emailId);
     const currentUrl = page.url.href;
     try {
       const email = await getCachedEmail(emailId, $auth.token);
@@ -116,27 +140,32 @@
   }
 
   function closeEmail() {
-    if (!page.state.selected) return;
+    if (closing || !page.state.selected) return;
+    closing = true;
     requestId++;
     const scrollTarget = savedScrollY;
     void runViewTransition(
       () =>
         new Promise<void>((resolve) => {
           let settled = false;
+          let timer: ReturnType<typeof setTimeout>;
           const done = () => {
             if (settled) return;
             settled = true;
+            clearTimeout(timer);
             window.removeEventListener("popstate", done);
             resolve();
           };
           window.addEventListener("popstate", done, { once: true });
           history.back();
-          setTimeout(done, 250);
+          timer = setTimeout(done, 250);
         }),
       () => {
         window.scrollTo({ top: scrollTarget, behavior: "instant" });
       },
-    );
+    ).finally(() => {
+      closing = false;
+    });
   }
 </script>
 
@@ -198,10 +227,7 @@
               {@const read = overrides[email.id] ?? email.read}
               <li class="email-row" id={`email-${email.id}`}>
                 <a
-                  href={`/inbox/${encodeURIComponent(email.id)}`}
-                  aria-current={page.state.selected?.email?._id === email.id
-                    ? "true"
-                    : undefined}
+                  href={emailHref(email.id)}
                   onclick={(event) => openEmail(event, email.id)}
                   onpointerenter={() =>
                     $auth.token && prefetchEmail(email.id, $auth.token)}
@@ -395,15 +421,14 @@
     line-height: 1.3;
   }
   li a:hover strong,
-  li a:focus-visible strong,
-  li a[aria-current] strong {
+  li a:focus-visible strong {
     text-decoration: underline;
     text-underline-offset: 0.15em;
   }
   .email-row strong.read {
     text-decoration-line: line-through;
   }
-  .email-row a:is(:hover, :focus-visible, [aria-current]) strong.read {
+  .email-row a:is(:hover, :focus-visible) strong.read {
     text-decoration-line: underline line-through;
   }
   small {

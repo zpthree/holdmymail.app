@@ -9,6 +9,7 @@
   } from "$lib/billing";
   import { goto, invalidateAll } from "$app/navigation";
   import { page } from "$app/stores";
+  import Avatar from "$lib/components/Avatar.svelte";
   import SEO from "$lib/components/SEO.svelte";
 
   let { data } = $props();
@@ -93,11 +94,9 @@
     };
   });
 
-  let avatarFailed = $state(false);
   let noticeTimer: ReturnType<typeof setTimeout>;
   const profileEmail = $derived(data.user?.email ?? "");
   const profileName = $derived(data.user?.name?.trim() || username);
-  const avatarInitial = $derived((profileName || username).slice(0, 1).toUpperCase());
 
   // Account fields
   let name = $state(initialName);
@@ -172,7 +171,7 @@
   }
 
   async function saveProfile() {
-    if (!$auth.token || !$auth.user) return;
+    if (savingProfile || !$auth.token || !$auth.user) return;
     const normalized = name.trim().replace(/\s+/g, " ");
     if (normalized.length > 100) {
       return showError("Name must be at most 100 characters");
@@ -396,13 +395,11 @@
   <div class="settings-layout">
     <nav aria-label="Account settings">
       <div class="identity">
-        <span class="profile-avatar">
-          {#if data.gravatarUrl && !avatarFailed}
-            <img src={data.gravatarUrl} alt="" onerror={() => (avatarFailed = true)} />
-          {:else}
-            {avatarInitial}
-          {/if}
-        </span>
+        <Avatar
+          src={data.gravatarUrl}
+          label={profileName || username}
+          class="profile-avatar"
+        />
         <div><strong>{profileName}</strong><span>{profileEmail}</span></div>
       </div>
       {#each groups as group}
@@ -768,17 +765,11 @@
   }
   .identity div strong { display: block; line-height: 1.15; }
   .identity div span { display: block; color: var(--ink-muted); font-size: var(--fs-sm); line-height: 1.2; }
-  .profile-avatar {
-    display: grid;
-    place-items: center;
-    flex: none;
+  .identity :global(.profile-avatar) {
     width: 2.25rem;
     height: 2.25rem;
-    overflow: hidden;
-    border-radius: var(--br-circle);
     background: var(--surface-subtle);
   }
-  .profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
   .nav-group h2 {
     margin: 1rem 0 0.3rem;
     padding-inline: 0.75rem;

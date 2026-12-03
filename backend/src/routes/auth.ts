@@ -37,11 +37,16 @@ const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_LENGTH = 128;
 const MAX_NAME_LENGTH = 100;
 
+const CONTROL_OR_FORMAT_RE = /[\p{Cc}\p{Cf}]/u;
+
 function parseName(value: unknown): { ok: true; value: string } | { ok: false; error: string } {
   if (typeof value !== "string") {
     return { ok: false, error: "Name must be a string" };
   }
   const normalized = value.trim().replace(/\s+/g, " ");
+  if (CONTROL_OR_FORMAT_RE.test(normalized)) {
+    return { ok: false, error: "Name contains invalid characters" };
+  }
   if (normalized.length > MAX_NAME_LENGTH) {
     return { ok: false, error: `Name must be at most ${MAX_NAME_LENGTH} characters` };
   }
@@ -163,7 +168,7 @@ authRoutes.post("/register", async (c) => {
   }
 
   let normalizedName: string | undefined;
-  if (name !== undefined && name !== null && name !== "") {
+  if (name !== undefined) {
     const parsedName = parseName(name);
     if (!parsedName.ok) return c.json({ error: parsedName.error }, 400);
     normalizedName = parsedName.value || undefined;

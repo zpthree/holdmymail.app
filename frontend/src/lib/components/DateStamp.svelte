@@ -1,3 +1,28 @@
+<script module lang="ts">
+  const FORMATTER_CACHE_LIMIT = 64;
+  const formatterCache = new Map<
+    string,
+    { month: Intl.DateTimeFormat; day: Intl.DateTimeFormat }
+  >();
+
+  function getFormatters(locale?: string, timeZone?: string) {
+    const key = `${locale ?? ""}\0${timeZone ?? ""}`;
+    let entry = formatterCache.get(key);
+    if (!entry) {
+      if (formatterCache.size >= FORMATTER_CACHE_LIMIT) {
+        const oldest = formatterCache.keys().next().value;
+        if (oldest !== undefined) formatterCache.delete(oldest);
+      }
+      entry = {
+        month: new Intl.DateTimeFormat(locale, { month: "short", timeZone }),
+        day: new Intl.DateTimeFormat(locale, { day: "numeric", timeZone }),
+      };
+      formatterCache.set(key, entry);
+    }
+    return entry;
+  }
+</script>
+
 <script lang="ts">
   import { contrastInk } from "$lib/contrastInk";
   import { resolveStampColor, type StampColor } from "$lib/stampColors";
@@ -61,21 +86,16 @@
 
   let isoDate = $derived(parsedDate ? parsedDate.toISOString() : undefined);
 
-  let monthFormatter = $derived(
-    new Intl.DateTimeFormat(locale, { month: "short", timeZone }),
-  );
-  let dayFormatter = $derived(
-    new Intl.DateTimeFormat(locale, { day: "numeric", timeZone }),
-  );
+  let formatters = $derived(getFormatters(locale, timeZone));
 
   let displayMonth = $derived(
-    month ?? (parsedDate ? monthFormatter.format(parsedDate) : ""),
+    month ?? (parsedDate ? formatters.month.format(parsedDate) : ""),
   );
   let displayDay = $derived(
     day !== undefined
       ? String(day)
       : parsedDate
-        ? dayFormatter.format(parsedDate)
+        ? formatters.day.format(parsedDate)
         : "",
   );
 
@@ -85,6 +105,7 @@
 
 <time
   class="date-stamp size-{size} {className}"
+  class:auto-ink={!ink}
   datetime={isoDate}
   aria-label={ariaLabel}
   style:--stamp-fill={resolvedFill}
@@ -143,8 +164,12 @@
     line-height: 1;
     color: var(--stamp-ink, #fff);
     user-select: none;
-    filter: drop-shadow(0 1px 1.25px rgba(24, 16, 8, 0.28))
-      drop-shadow(0 2px 3.5px rgba(24, 16, 8, 0.14));
+  }
+
+  @supports (color: contrast-color(white)) {
+    .date-stamp.auto-ink {
+      --stamp-ink: contrast-color(var(--stamp-fill, #365d38));
+    }
   }
 
   .date-stamp.size-sm {

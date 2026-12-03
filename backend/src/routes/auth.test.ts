@@ -17,16 +17,44 @@ function setupAuthMocks() {
     _creationTime: Date.now(),
   };
 
-  const usersList = [user];
+  const usersList: Array<Record<string, unknown> & { _id: ObjectId }> = [user];
 
   spyOn(mongo, "col").mockImplementation(((name: string) => {
     const collections = {
       users: {
-        findOne: (filter: { _id?: ObjectId }) => {
+        findOne: (filter: { _id?: ObjectId; email?: string | RegExp; username?: string | RegExp }) => {
           if (filter._id) {
             return usersList.find((u) => u._id.equals(filter._id!)) ?? null;
           }
+          if (filter.email) {
+            return (
+              usersList.find((u) =>
+                filter.email instanceof RegExp
+                  ? filter.email.test(String(u.email))
+                  : u.email === filter.email,
+              ) ?? null
+            );
+          }
+          if (filter.username) {
+            return (
+              usersList.find((u) =>
+                filter.username instanceof RegExp
+                  ? filter.username.test(String(u.username))
+                  : u.username === filter.username,
+              ) ?? null
+            );
+          }
           return null;
+        },
+        find: () => ({
+          sort: () => ({
+            toArray: async () => usersList,
+          }),
+        }),
+        insertOne: async (doc: Record<string, unknown>) => {
+          const insertedId = new ObjectId();
+          usersList.push({ _id: insertedId, ...doc });
+          return { insertedId };
         },
         findOneAndUpdate: (
           filter: { _id?: ObjectId },
@@ -53,6 +81,9 @@ function setupAuthMocks() {
           };
         },
       },
+      verificationTokens: {
+        insertOne: async () => ({ insertedId: new ObjectId() }),
+      },
     };
     if (!(name in collections)) {
       throw new Error(`Unexpected collection: ${name}`);
@@ -62,7 +93,7 @@ function setupAuthMocks() {
     ] as unknown as ReturnType<typeof mongo.col>;
   }) as unknown as typeof mongo.col);
 
-  return { user };
+  return { user, usersList };
 }
 
 afterEach(() => mock.restore());
@@ -105,5 +136,59 @@ describe("user profile name", () => {
     });
     expect(clearRes.status).toBe(200);
     expect((await clearRes.json()).name).toBe("");
+
+    for (const invalidName of [null, 42, { first: "Alice" }, "Alice\u200B", "Ali\u202Ece", "A\u0000B"]) {
+      const invalidRes = await app.request(path, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ name: invalidName }),
+      });
+      expect(invalidRes.status).toBe(400);
+    }
+  });
+
+  test("POST /auth/register normalizes valid names and rejects invalid or invisible names", async () => {
+    const { usersList } = setupAuthMocks();
+    const headers = { "Content-Type": "application/json" };
+
+    const validRes = await app.request("/auth/register", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        email: "bob@example.test",
+        username: "bob",
+        password: "password123",
+        name: "  Bob   Builder  ",
+      }),
+    });
+    expect(validRes.status).toBe(201);
+    expect(usersList.find((u) => u.username === "bob")?.name).toBe("Bob Builder");
+
+    const blankRes = await app.request("/auth/register", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        email: "carol@example.test",
+        username: "carol",
+        password: "password123",
+        name: "   ",
+      }),
+    });
+    expect(blankRes.status).toBe(201);
+    expect(usersList.find((u) => u.username === "carol")?.name).toBeUndefined();
+
+    for (const badName of [null, 123, "a".repeat(101), "\u200B", "Dan\u202E"]) {
+      const badRes = await app.request("/auth/register", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          email: "dan@example.test",
+          username: "dan",
+          password: "password123",
+          name: badName,
+        }),
+      });
+      expect(badRes.status).toBe(400);
+    }
   });
 });

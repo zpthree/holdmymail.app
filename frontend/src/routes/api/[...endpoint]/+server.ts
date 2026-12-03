@@ -8,16 +8,23 @@ function matchesOrigin(request: Request, url: URL): boolean {
   if (!origin) return true;
   if (origin === url.origin) return true;
   if (import.meta.env.DEV) {
-    const proto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-    const host =
-      request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
-      request.headers.get("host");
-    if (
-      host &&
-      (origin === `${proto || "https"}://${host}` ||
-        origin === `${url.protocol}//${host}`)
-    ) {
-      return true;
+    const rawProto = request.headers
+      .get("x-forwarded-proto")
+      ?.split(",")[0]
+      ?.trim()
+      .toLowerCase();
+    const proto =
+      rawProto === "http" || rawProto === "https" ? `${rawProto}:` : null;
+    const forwardedHost = request.headers
+      .get("x-forwarded-host")
+      ?.split(",")[0]
+      ?.trim();
+    const host = forwardedHost || request.headers.get("host");
+    if (host && (forwardedHost || proto)) {
+      const scheme = proto || url.protocol;
+      if (origin === `${scheme}//${host}`) {
+        return true;
+      }
     }
   }
   return false;
