@@ -113,17 +113,17 @@
   <picture class="gallery-screenshot">
     <source
       media="(width < 768px) and (prefers-color-scheme: dark)"
-      srcset={`/screenshots/${shot.filename}-mobile-dark.webp?v=390x844`}
+      srcset={`/screenshots/${shot.filename}-mobile-dark.webp?v=20261203-1`}
     />
     <source
       media="(width < 768px)"
-      srcset={`/screenshots/${shot.filename}-mobile.webp?v=390x844`}
+      srcset={`/screenshots/${shot.filename}-mobile.webp?v=20261203-1`}
     />
     <source
       media="(prefers-color-scheme: dark)"
-      srcset={`/screenshots/${shot.filename}-dark.webp?v=20261130-2`}
+      srcset={`/screenshots/${shot.filename}-dark.webp?v=20261203-1`}
     />
-    <img src={`/screenshots/${shot.filename}.webp?v=20261130-2`} alt={shot.alt} loading="lazy" />
+    <img src={`/screenshots/${shot.filename}.webp?v=20261203-1`} alt={shot.alt} loading="lazy" />
   </picture>
 {/snippet}
 
