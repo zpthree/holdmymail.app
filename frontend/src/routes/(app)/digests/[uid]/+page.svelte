@@ -12,6 +12,9 @@
   import InboxUID from "../../inbox/[uid]/+page.svelte";
   import { tagFilterHref } from "$lib/tagFilter";
 
+  type DigestEmail = DigestDetail["emailGroups"][number]["emails"][number];
+  type TaggedEmail = DigestEmail & { tag: string | null };
+
   let {
     data,
   }: {
@@ -167,7 +170,256 @@
       closing = false;
     });
   }
+
+  function hideMedia(img: HTMLImageElement) {
+    const figure = img.closest("figure");
+    if (figure) {
+      figure.setAttribute("hidden", "");
+    } else {
+      img.setAttribute("hidden", "");
+    }
+  }
+
+  function handleMediaLoad(event: Event) {
+    const img = event.currentTarget as HTMLImageElement;
+    // Drop tiny icons, spacers, or undetected tracking pixels that slipped through.
+    if (img.naturalWidth < 160 || img.naturalHeight < 80) {
+      hideMedia(img);
+    }
+  }
+
+  function handleMediaError(event: Event) {
+    hideMedia(event.currentTarget as HTMLImageElement);
+  }
+
+  let editionLabel = $derived.by(() => {
+    const subject = digest?.subject || "";
+    const match = subject.match(/\b(Daily|Weekly|Monthly|Biweekly)\b/i);
+    return match ? `${match[1]} Edition` : "Special Edition";
+  });
+
+  let formattedDate = $derived.by(() => {
+    if (!digest) return "";
+    return new Intl.DateTimeFormat("en-US", {
+      dateStyle: "full",
+      timeZone: $auth.user?.timezone || "UTC",
+    }).format(digest.sentAt);
+  });
+
+  function hashSeed(input: string): number {
+    let h = 2166136261;
+    for (let i = 0; i < input.length; i++) {
+      h ^= input.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function seededShuffle<T>(items: readonly T[], seed: number): T[] {
+    const result = [...items];
+    let state = seed >>> 0;
+    for (let i = result.length - 1; i > 0; i--) {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      const rand = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      const j = Math.floor(rand * (i + 1));
+      [result[i], result[j]] = [result[j], result[i]];
+    }
+    return result;
+  }
+
+  // Partition emails into a front-page Featured section (lead + up to 3 rail stories)
+  // and remaining categorized subsections so no story is duplicated.
+  // Order is deterministically shuffled per digest so alphabetical tags don't always lead.
+  let paper = $derived.by(() => {
+    if (!digest) {
+      return {
+        lead: null as TaggedEmail | null,
+        secondary: [] as TaggedEmail[],
+        railImageId: null as string | null,
+        subsections: [] as {
+          tag: string | null;
+          emails: DigestEmail[];
+          illustratedIds: Set<string>;
+        }[],
+      };
+    }
+
+    const baseSeed = hashSeed(digest._id);
+    const namedGroups = digest.emailGroups.filter((g) => g.tag !== "Other");
+    const otherGroups = digest.emailGroups.filter((g) => g.tag === "Other");
+    const orderedGroups = [
+      ...seededShuffle(namedGroups, baseSeed),
+      ...otherGroups,
+    ].map((group) => ({
+      ...group,
+      emails: seededShuffle(
+        group.emails,
+        hashSeed(`${digest._id}:${group.tag ?? "untagged"}`),
+      ),
+    }));
+
+    const allEmails: TaggedEmail[] = orderedGroups.flatMap((group) =>
+      group.emails.map((email) => ({ ...email, tag: group.tag })),
+    );
+
+    if (allEmails.length === 0) {
+      return {
+        lead: null,
+        secondary: [],
+        railImageId: null,
+        subsections: [],
+      };
+    }
+
+    // Interleave across shuffled groups when picking featured candidates so
+    // larger tags don't crowd out smaller ones and the first tag doesn't always dominate.
+    const interleavedCandidates: TaggedEmail[] = [];
+    const maxGroupLen = Math.max(...orderedGroups.map((g) => g.emails.length));
+    for (let i = 0; i < maxGroupLen; i++) {
+      for (const group of orderedGroups) {
+        const email = group.emails[i];
+        if (email) interleavedCandidates.push({ ...email, tag: group.tag });
+      }
+    }
+
+    // Prefer an illustrated story for the front-page lead.
+    const lead =
+      interleavedCandidates.find(
+        (e) => e.read !== true && Boolean(safeHttpUrl(e.previewImage)),
+      ) ??
+      interleavedCandidates.find((e) => Boolean(safeHttpUrl(e.previewImage))) ??
+      interleavedCandidates[0];
+
+    const featuredIds = new Set<string>([lead.id]);
+    const secondary: TaggedEmail[] = [];
+    const maxSecondary = Math.min(3, Math.max(0, allEmails.length - 1));
+
+    if (maxSecondary > 0) {
+      const usedSenders = new Set<string>([lead.sender.toLowerCase()]);
+      const usedTags = new Set<string>(lead.tag ? [lead.tag] : []);
+      const candidates = interleavedCandidates.filter((e) => !featuredIds.has(e.id));
+
+      // First pass: diversify both tag and sender for a balanced front page.
+      for (const email of candidates) {
+        if (secondary.length >= maxSecondary) break;
+        const senderKey = email.sender.toLowerCase();
+        if (usedSenders.has(senderKey)) continue;
+        if (email.tag && usedTags.has(email.tag)) continue;
+        secondary.push(email);
+        featuredIds.add(email.id);
+        usedSenders.add(senderKey);
+        if (email.tag) usedTags.add(email.tag);
+      }
+
+      // Second pass: diversify sender.
+      for (const email of candidates) {
+        if (secondary.length >= maxSecondary) break;
+        if (featuredIds.has(email.id)) continue;
+        const senderKey = email.sender.toLowerCase();
+        if (usedSenders.has(senderKey)) continue;
+        secondary.push(email);
+        featuredIds.add(email.id);
+        usedSenders.add(senderKey);
+      }
+
+      // Fallback pass: fill remaining rail slots.
+      for (const email of candidates) {
+        if (secondary.length >= maxSecondary) break;
+        if (featuredIds.has(email.id)) continue;
+        secondary.push(email);
+        featuredIds.add(email.id);
+      }
+    }
+
+    // Show at most one compact image in the featured side rail to keep hierarchy crisp.
+    const railImageId =
+      secondary.find((e) => Boolean(safeHttpUrl(e.previewImage)))?.id ?? null;
+
+    const subsections = orderedGroups
+      .map((group) => {
+        const remaining = group.emails.filter((e) => !featuredIds.has(e.id));
+        // Show images selectively inside subsections (up to 2 illustrated stories per section).
+        const illustratedIds = new Set<string>();
+        const maxSectionImages = remaining.length <= 3 ? 1 : 2;
+        for (const email of remaining) {
+          if (illustratedIds.size >= maxSectionImages) break;
+          if (safeHttpUrl(email.previewImage)) {
+            illustratedIds.add(email.id);
+          }
+        }
+        return {
+          tag: group.tag,
+          emails: remaining,
+          illustratedIds,
+        };
+      })
+      .filter((group) => group.emails.length > 0);
+
+    return { lead, secondary, railImageId, subsections };
+  });
+
+  let savedLinks = $derived(
+    digest ? digest.links.filter((link) => !link.followed) : [],
+  );
+  let followedLinks = $derived(
+    digest ? digest.links.filter((link) => Boolean(link.followed)) : [],
+  );
+
+  function gridFillers(count: number) {
+    const f2 = count % 2;
+    const f3 = (3 - (count % 3)) % 3;
+    const total = Math.max(f2, f3);
+    return Array.from({ length: total }, (_, i) => ({
+      tablet: i < f2,
+      desktop: i < f3,
+    }));
+  }
 </script>
+
+{#snippet readToggleButton(email: DigestEmail, read: boolean | null)}
+  {#if read !== null}
+    <button
+      type="button"
+      class="read-toggle"
+      disabled={!$auth.token || pending[email.id]}
+      title={read ? "Mark as unread" : "Mark as read"}
+      aria-label={`Mark ${email.subject || "this email"} as ${read ? "unread" : "read"}`}
+      onclick={() => setRead(email.id, !read)}
+    >
+      <svg
+        aria-hidden="true"
+        width="10"
+        height="10"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        {#if read}
+          <path d="M8 4 3 9l5 5M3 9h11a6 6 0 0 1 0 12" />
+        {:else}
+          <path d="m4 12 5 5L20 6" />
+        {/if}
+      </svg>
+    </button>
+  {/if}
+{/snippet}
+
+{#snippet kickerLabel(tag: string | null)}
+  {#if tag}
+    <span class="kicker">
+      {#if tag === "Other"}
+        {tag}
+      {:else}
+        <a href={tagFilterHref("/inbox", [tag])}>{tag}</a>
+      {/if}
+    </span>
+  {/if}
+{/snippet}
 
 {#if !page.state.selected}
   <SEO
@@ -191,279 +443,326 @@
     <nav class="digest-nav">
       <a href="/digests" class="back">← Back to Digests</a>
     </nav>
+
     {#if digest}
-    <article class="items">
-      <header class="masthead">
-        <div class="digest-logo" role="img" aria-label="Hold My Mail">
-          <Logo />
-        </div>
-        <h1>{digest.subject.split(" – ")[0] || "Hold My Mail Digest"}</h1>
-        <p>
-          {new Intl.DateTimeFormat("en-US", {
-            dateStyle: "full",
-            timeZone: $auth.user?.timezone || "UTC",
-          }).format(digest.sentAt)} ·
-          {digest.emailCount}
-          {digest.emailCount === 1
-            ? "email"
-            : "emails"}{#if digest.links.length}
-            · {digest.links.length}
-            {digest.links.length === 1 ? "link" : "links"}{/if}
-        </p>
-      </header>
-      {#if digest.emailGroups.length}
-        {#each digest.emailGroups as group}
-          {#if group.tag}
-            <h2 class="tag">
-              {#if group.tag === "Other"}
-                {group.tag}
-              {:else}
-                <a href={tagFilterHref("/inbox", [group.tag])}>{group.tag}</a>
-              {/if}
-            </h2>
-          {/if}
-          <ul>
-            {#each group.emails as email}
-              {@const read = overrides[email.id] ?? email.read}
-              <li class="email-row" id={`email-${email.id}`}>
+      <article class="newspaper">
+        <header class="masthead">
+          <div class="masthead-top">
+            <span class="edition-meta">{editionLabel}</span>
+            <div class="digest-logo" role="img" aria-label="Hold My Mail">
+              <Logo />
+            </div>
+            <span class="edition-meta edition-counts">
+              {digest.emailCount} {digest.emailCount === 1 ? "Story" : "Stories"}{#if digest.links.length}
+                · {digest.links.length} {digest.links.length === 1 ? "Link" : "Links"}{/if}
+            </span>
+          </div>
+
+          <h1 class="nameplate">
+            {digest.subject.split(" – ")[0] || "Hold My Mail Digest"}
+          </h1>
+
+          <div class="dateline">
+            <span>{formattedDate}</span>
+          </div>
+        </header>
+
+        {#if paper.lead}
+          {@const lead = paper.lead}
+          {@const leadRead = overrides[lead.id] ?? lead.read}
+          {@const leadImage = safeHttpUrl(lead.previewImage)}
+          <section class="featured-section" aria-label="Featured stories">
+            <div class="section-bar">
+              <span class="section-kicker">Featured</span>
+              <span class="section-meta">Front Page</span>
+            </div>
+
+            <div class="featured-grid" class:solo={!paper.secondary.length}>
+              <article class="lead-story" id={`email-${lead.id}`}>
+                <div class="story-eyebrow">
+                  {@render kickerLabel(lead.tag)}
+                  {@render readToggleButton(lead, leadRead)}
+                </div>
+
                 <a
-                  href={emailHref(email.id)}
-                  onclick={(event) => openEmail(event, email.id)}
+                  class="story-link"
+                  href={emailHref(lead.id)}
+                  onclick={(event) => openEmail(event, lead.id)}
                   onpointerenter={() =>
-                    $auth.token && prefetchEmail(email.id, $auth.token)}
+                    $auth.token && prefetchEmail(lead.id, $auth.token)}
                   onfocus={() =>
-                    $auth.token && prefetchEmail(email.id, $auth.token)}
+                    $auth.token && prefetchEmail(lead.id, $auth.token)}
                 >
-                  <small>{email.sender}</small>
-                  <strong class:read>{email.subject || "(No subject)"}</strong>
-                  {#if email.date}<small class="date">{email.date}</small>{/if}
-                </a>
-                {#if read !== null}
-                  <button type="button" class="read-toggle" disabled={!$auth.token || pending[email.id]}
-                    title={read ? "Mark as unread" : "Mark as read"}
-                    aria-label={`Mark ${email.subject || "this email"} as ${read ? "unread" : "read"}`}
-                    onclick={() => setRead(email.id, !read)}>
-                    <svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      {#if read}
-                        <path d="M8 4 3 9l5 5M3 9h11a6 6 0 0 1 0 12" />
-                      {:else}
-                        <path d="m4 12 5 5L20 6" />
-                      {/if}
-                    </svg>
-                  </button>
-                  {#if errors[email.id]}<span role="alert">{errors[email.id]}</span>{/if}
-                {/if}
-              </li>
-            {/each}
-          </ul>
-        {/each}
-      {/if}
-      {#each [false, true] as followed}
-        {@const links = digest.links.filter(
-          (link) => Boolean(link.followed) === followed,
-        )}
-        {#if links.length}
-          <section class="links">
-            <h2>{followed ? "From feeds you follow" : "Saved Links"}</h2>
-            <ul>
-              {#each links as link}
-                <li>
-                  <a href={safeHttpUrl(link.url) ?? undefined} target="_blank" rel="noopener noreferrer">
-                    {#if safeHttpUrl(link.ogImage)}
+                  <h2 class="lead-headline" class:read={leadRead}>
+                    {lead.subject || "(No subject)"}
+                  </h2>
+
+                  <p class="byline">
+                    <span class="sender">{lead.sender}</span>
+                    {#if lead.date}
+                      <span class="byline-sep" aria-hidden="true">·</span>
+                      <span class="date">{lead.date}</span>
+                    {/if}
+                  </p>
+
+                  {#if leadImage}
+                    <figure class="story-media lead-media">
                       <img
-                        class="link-preview"
-                        src={safeHttpUrl(link.ogImage) ?? undefined}
+                        src={leadImage}
                         alt=""
-                        loading="lazy"
+                        loading="eager"
                         decoding="async"
                         referrerpolicy="no-referrer"
-                        onerror={(event) =>
-                          event.currentTarget.setAttribute("hidden", "")}
+                        onload={handleMediaLoad}
+                        onerror={handleMediaError}
                       />
-                    {/if}
-                    <strong>{link.title}</strong>
-                    <small>{link.source}</small>
-                    <small class="url">{link.url}</small>
-                    {#if link.date}<small class="date">{link.date}</small>{/if}
-                  </a>
-                </li>
-              {/each}
-            </ul>
+                    </figure>
+                  {/if}
+
+                  {#if lead.excerpt}
+                    <p class="lead-excerpt">{lead.excerpt}</p>
+                  {/if}
+                </a>
+
+                {#if errors[lead.id]}
+                  <span class="row-error" role="alert">{errors[lead.id]}</span>
+                {/if}
+              </article>
+
+              {#if paper.secondary.length}
+                <div class="featured-rail">
+                  {#each paper.secondary as email (email.id)}
+                    {@const read = overrides[email.id] ?? email.read}
+                    {@const railImg =
+                      email.id === paper.railImageId
+                        ? safeHttpUrl(email.previewImage)
+                        : null}
+                    <article class="rail-story" id={`email-${email.id}`}>
+                      <div class="story-eyebrow">
+                        {@render kickerLabel(email.tag)}
+                        {@render readToggleButton(email, read)}
+                      </div>
+
+                      <a
+                        class="story-link"
+                        href={emailHref(email.id)}
+                        onclick={(event) => openEmail(event, email.id)}
+                        onpointerenter={() =>
+                          $auth.token && prefetchEmail(email.id, $auth.token)}
+                        onfocus={() =>
+                          $auth.token && prefetchEmail(email.id, $auth.token)}
+                      >
+                        {#if railImg}
+                          <figure class="story-media rail-media">
+                            <img
+                              src={railImg}
+                              alt=""
+                              loading="lazy"
+                              decoding="async"
+                              referrerpolicy="no-referrer"
+                              onload={handleMediaLoad}
+                              onerror={handleMediaError}
+                            />
+                          </figure>
+                        {/if}
+
+                        <h3 class="rail-headline" class:read>
+                          {email.subject || "(No subject)"}
+                        </h3>
+
+                        <p class="byline">
+                          <span class="sender">{email.sender}</span>
+                          {#if email.date}
+                            <span class="byline-sep" aria-hidden="true">·</span>
+                            <span class="date">{email.date}</span>
+                          {/if}
+                        </p>
+
+                        {#if email.excerpt}
+                          <p class="story-excerpt">{email.excerpt}</p>
+                        {/if}
+                      </a>
+
+                      {#if errors[email.id]}
+                        <span class="row-error" role="alert">{errors[email.id]}</span>
+                      {/if}
+                    </article>
+                  {/each}
+                </div>
+              {/if}
+            </div>
           </section>
         {/if}
-      {/each}
-      {#if !digest.links.length && !digest.emailGroups.length}
-        <p>This digest has no emails or links.</p>
-      {/if}
-    </article>
-  {:else}
-    <div class="error">Digest not found</div>
-  {/if}
+
+        {#if paper.subsections.length}
+          <div class="subsections">
+            {#each paper.subsections as group (group.tag ?? "untagged")}
+              <section class="subsection">
+                <div class="section-bar">
+                  <h2 class="section-heading">
+                    {#if !group.tag}
+                      More Stories
+                    {:else if group.tag === "Other"}
+                      {group.tag}
+                    {:else}
+                      <a href={tagFilterHref("/inbox", [group.tag])}>{group.tag}</a>
+                    {/if}
+                  </h2>
+                  <span class="section-meta">
+                    {group.emails.length}
+                    {group.emails.length === 1 ? "story" : "stories"}
+                  </span>
+                </div>
+
+                <ul class="story-grid">
+                  {#each group.emails as email (email.id)}
+                    {@const read = overrides[email.id] ?? email.read}
+                    {@const showImg =
+                      group.illustratedIds.has(email.id)
+                        ? safeHttpUrl(email.previewImage)
+                        : null}
+                    <li
+                      class="story-card"
+                      class:has-media={Boolean(showImg)}
+                      id={`email-${email.id}`}
+                    >
+                      <div class="story-eyebrow">
+                        <span class="byline-sender">{email.sender}</span>
+                        {@render readToggleButton(email, read)}
+                      </div>
+
+                      <a
+                        class="story-link"
+                        href={emailHref(email.id)}
+                        onclick={(event) => openEmail(event, email.id)}
+                        onpointerenter={() =>
+                          $auth.token && prefetchEmail(email.id, $auth.token)}
+                        onfocus={() =>
+                          $auth.token && prefetchEmail(email.id, $auth.token)}
+                      >
+                        {#if showImg}
+                          <figure class="story-media card-media">
+                            <img
+                              src={showImg}
+                              alt=""
+                              loading="lazy"
+                              decoding="async"
+                              referrerpolicy="no-referrer"
+                              onload={handleMediaLoad}
+                              onerror={handleMediaError}
+                            />
+                          </figure>
+                        {/if}
+
+                        <strong class="story-headline" class:read>
+                          {email.subject || "(No subject)"}
+                        </strong>
+
+                        {#if email.excerpt}
+                          <p class="story-excerpt">{email.excerpt}</p>
+                        {/if}
+
+                        {#if email.date}
+                          <small class="date">{email.date}</small>
+                        {/if}
+                      </a>
+
+                      {#if errors[email.id]}
+                        <span class="row-error" role="alert">{errors[email.id]}</span>
+                      {/if}
+                    </li>
+                  {/each}
+                  {#each gridFillers(group.emails.length) as filler}
+                    <li
+                      class="story-card story-filler"
+                      class:filler-2={filler.tablet}
+                      class:filler-3={filler.desktop}
+                      aria-hidden="true"
+                    ></li>
+                  {/each}
+                </ul>
+              </section>
+            {/each}
+          </div>
+        {/if}
+
+        {#each [
+          { title: "Saved Links", items: savedLinks },
+          { title: "From Feeds You Follow", items: followedLinks },
+        ] as linkSection}
+          {#if linkSection.items.length}
+            <section class="subsection links-section">
+              <div class="section-bar">
+                <h2 class="section-heading">{linkSection.title}</h2>
+                <span class="section-meta">
+                  {linkSection.items.length}
+                  {linkSection.items.length === 1 ? "link" : "links"}
+                </span>
+              </div>
+
+              <ul class="story-grid links-grid">
+                {#each linkSection.items as link}
+                  {@const ogImg = safeHttpUrl(link.ogImage)}
+                  <li class="story-card link-card">
+                    <a
+                      class="story-link"
+                      href={safeHttpUrl(link.url) ?? undefined}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {#if ogImg}
+                        <figure class="story-media link-media">
+                          <img
+                            src={ogImg}
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                            referrerpolicy="no-referrer"
+                            onload={handleMediaLoad}
+                            onerror={handleMediaError}
+                          />
+                        </figure>
+                      {/if}
+                      <span class="byline-sender">{link.source}</span>
+                      <strong class="story-headline">{link.title}</strong>
+                      <small class="url">{link.url}</small>
+                      {#if link.date}
+                        <small class="date">{link.date}</small>
+                      {/if}
+                    </a>
+                  </li>
+                {/each}
+                {#each gridFillers(linkSection.items.length) as filler}
+                  <li
+                    class="story-card story-filler"
+                    class:filler-2={filler.tablet}
+                    class:filler-3={filler.desktop}
+                    aria-hidden="true"
+                  ></li>
+                {/each}
+              </ul>
+            </section>
+          {/if}
+        {/each}
+
+        {#if !digest.links.length && !digest.emailGroups.length}
+          <p class="empty-digest">This digest has no emails or links.</p>
+        {/if}
+      </article>
+    {:else}
+      <div class="error">Digest not found</div>
+    {/if}
   </div>
 {/if}
 
 <style>
   .digest-container {
+    --rule-heavy: var(--ink);
+    --rule-dark: light-dark(#2b2b2b, #8a8a94);
+    --rule-soft: light-dark(#b0ada4, #4c4c54);
     margin: 0 auto;
-    padding: clamp(1.5rem, 4vw, 2.5rem) clamp(1rem, 4vw, 2rem) 3.5rem;
-    max-width: 50rem;
-  }
-
-  .items {
-    margin: 0 auto;
-    border-radius: var(--br-xl);
-    background: var(--digest-background);
-    padding: 2rem clamp(2rem, 10vw, 6rem);
-    color: var(--ink);
-    overflow-wrap: anywhere;
-  }
-  .masthead {
-    margin-bottom: 1.25rem;
-    border-bottom: 2px solid var(--ink);
-    padding-bottom: 1.1rem;
-  }
-  .digest-logo {
-    display: grid;
-    place-items: center;
-    margin: 0 auto 2rem;
-    width: fit-content;
-  }
-  .digest-logo :global(svg) {
-    width: 4rem;
-    height: auto;
-  }
-  h1 {
-    margin: 0;
-    font-size: 1.75rem;
-    line-height: 1.15;
-    letter-spacing: -0.03em;
-  }
-  .masthead p {
-    margin: 0.55rem 0 0;
-    color: var(--ink-muted);
-    font-size: 0.875rem;
-  }
-  h2 {
-    margin: 0 0 1rem;
-    font-size: 1.375rem;
-  }
-  .tag {
-    display: table;
-    border-radius: 4px;
-    background: var(--ink);
-    padding: 0.22rem 0.5rem;
-    color: var(--surface);
-    font-size: 0.65rem;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-
-    a {
-      color: inherit;
-      text-decoration: none;
-
-      &:hover {
-        text-decoration: underline;
-        text-underline-offset: 2px;
-      }
-    }
-  }
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  li {
-    padding-bottom: 1.5rem;
-  }
-  .email-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: 1rem;
-  }
-  .email-row [role="alert"] {
-    grid-column: 1 / -1;
-  }
-  .read-toggle {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 1.375rem;
-    height: 1.375rem;
-    padding: 0;
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--br-sm);
-    background: transparent;
-    color: var(--ink-muted);
-    cursor: pointer;
-  }
-  .read-toggle::after {
-    content: "";
-    position: absolute;
-    inset: -0.6875rem;
-  }
-  .read-toggle:enabled:hover {
-    border-color: var(--ink-muted);
-    color: var(--ink);
-  }
-  .read-toggle:disabled {
-    opacity: 0.55;
-  }
-  li a {
-    display: block;
-    color: inherit;
-    text-decoration: none;
-  }
-  li strong {
-    display: block;
-    font-weight: 600;
-    font-size: 1.125rem;
-    line-height: 1.3;
-  }
-  li a:hover strong,
-  li a:focus-visible strong {
-    text-decoration: underline;
-    text-underline-offset: 0.15em;
-  }
-  .email-row strong.read {
-    text-decoration-line: line-through;
-  }
-  .email-row a:is(:hover, :focus-visible) strong.read {
-    text-decoration-line: underline line-through;
-  }
-  small {
-    display: block;
-    margin: 0.15rem 0;
-    color: var(--ink-muted);
-    font-size: 0.8125rem;
-  }
-  .date,
-  .url {
-    color: var(--ink-subtle);
-    font-size: 0.75rem;
-  }
-  .url {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .links {
-    border-top: 1px solid var(--border-strong);
-    padding-top: 1.1rem;
-  }
-  .links li a {
-    display: flow-root;
-  }
-  .link-preview {
-    float: right;
-    margin-inline-start: 1rem;
-    border-radius: var(--br-sm);
-    aspect-ratio: 3 / 2;
-    width: min(30%, 8rem);
-    object-fit: cover;
-  }
-  .links strong {
-    font-size: 1rem;
+    padding: clamp(1.25rem, 3.5vw, 2.25rem) clamp(0.9rem, 3vw, 2rem) 3.5rem;
+    max-width: var(--shell-width);
   }
 
   .digest-nav {
@@ -471,7 +770,7 @@
     align-items: center;
     margin-bottom: 1.25rem;
     border-bottom: 1px solid var(--border-hairline);
-    padding-bottom: 0.9rem;
+    padding-bottom: 0.85rem;
   }
 
   .back {
@@ -487,9 +786,506 @@
     }
   }
 
+  /* Broadsheet container */
+  .newspaper {
+    margin: 0 auto;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  /* Masthead */
+  .masthead {
+    margin-bottom: 1.75rem;
+    text-align: center;
+  }
+
+  .masthead-top {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 0.75rem;
+    border-top: 3px solid var(--rule-heavy);
+    border-bottom: 1px solid var(--rule-dark);
+    padding: 0.6rem 0;
+  }
+
+  .edition-meta {
+    color: var(--ink-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    text-align: left;
+  }
+
+  .edition-counts {
+    text-align: right;
+  }
+
+  .digest-logo {
+    display: grid;
+    place-items: center;
+  }
+
+  .digest-logo :global(svg) {
+    width: 3rem;
+    height: auto;
+  }
+
+  .nameplate {
+    margin: 1rem 0 0.85rem;
+    font-family: var(--font-body);
+    font-size: clamp(2rem, 4.5vw, 3.35rem);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+  }
+
+  .dateline {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 0.4rem 0.75rem;
+    border-top: 1px solid var(--rule-dark);
+    border-bottom: 4px double var(--rule-heavy);
+    padding: 0.45rem 0;
+    color: var(--ink-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  /* Section header bars */
+  .section-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    margin-bottom: 1.15rem;
+    border-bottom: 2px solid var(--rule-heavy);
+    padding-bottom: 0.4rem;
+  }
+
+  .section-kicker,
+  .section-heading {
+    margin: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink);
+
+    a {
+      color: inherit;
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+    }
+  }
+
+  .section-meta {
+    color: var(--ink-subtle);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  /* Featured front-page section */
+  .featured-section {
+    margin-bottom: 2rem;
+    border-bottom: 4px double var(--rule-heavy);
+    padding-bottom: 1.75rem;
+  }
+
+  .featured-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+
+  @media (min-width: 860px) {
+    .featured-grid:not(.solo) {
+      grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+      gap: 0;
+    }
+
+    .featured-grid:not(.solo) .lead-story {
+      padding-right: 1.75rem;
+    }
+
+    .featured-grid:not(.solo) .featured-rail {
+      border-top: 0;
+      border-left: 1px solid var(--rule-dark);
+      padding-top: 0;
+      padding-left: 1.75rem;
+    }
+  }
+
+  .lead-headline {
+    margin: 0.25rem 0 0.5rem;
+    font-family: var(--font-body);
+    font-size: clamp(1.65rem, 3vw, 2.45rem);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+  }
+
+  .lead-excerpt {
+    margin: 0.75rem 0 0;
+    color: var(--ink-muted);
+    font-size: 1.05rem;
+    line-height: 1.5;
+  }
+
+  /* Featured side rail */
+  .featured-rail {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--rule-dark);
+    padding-top: 1.25rem;
+  }
+
+  .rail-story {
+    padding: 1rem 0;
+    border-top: 1px solid var(--rule-dark);
+
+    &:first-child {
+      padding-top: 0;
+      border-top: 0;
+    }
+
+    &:last-child {
+      padding-bottom: 0;
+    }
+  }
+
+  .rail-headline {
+    margin: 0.2rem 0 0.35rem;
+    font-family: var(--font-body);
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+  }
+
+  /* Story eyebrow / kicker / byline */
+  .story-eyebrow {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.3rem;
+    min-height: 1.375rem;
+  }
+
+  .kicker {
+    display: inline-block;
+    border: 1px solid var(--rule-dark);
+    padding: 0.1rem 0.4rem;
+    color: var(--ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+
+    a {
+      color: inherit;
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+    }
+  }
+
+  .byline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.35rem;
+    margin: 0;
+    color: var(--ink-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.74rem;
+    letter-spacing: 0.03em;
+  }
+
+  .sender,
+  .byline-sender {
+    color: var(--ink-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  .byline-sep {
+    opacity: 0.6;
+  }
+
+  /* Editorial imagery */
+  .story-media {
+    margin: 0.65rem 0 0.7rem;
+    border: 1px solid var(--rule-dark);
+    background: var(--surface);
+    overflow: hidden;
+
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  .lead-media {
+    aspect-ratio: 16 / 9;
+  }
+
+  .rail-media {
+    margin-top: 0.35rem;
+    margin-bottom: 0.55rem;
+    aspect-ratio: 16 / 9;
+  }
+
+  .card-media,
+  .link-media {
+    margin-top: 0.25rem;
+    margin-bottom: 0.65rem;
+    aspect-ratio: 16 / 10;
+  }
+
+  /* Subsections */
+  .subsections {
+    display: flex;
+    flex-direction: column;
+    gap: 2.25rem;
+  }
+
+  .subsection + .subsection {
+    padding-top: 0.25rem;
+  }
+
+  .links-section {
+    margin-top: 2.25rem;
+    border-top: 4px double var(--rule-heavy);
+    padding-top: 1.5rem;
+  }
+
+  .story-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .story-card {
+    display: flex;
+    flex-direction: column;
+    padding: 1.1rem 0;
+    border-top: 1px solid var(--rule-dark);
+
+    &:first-child {
+      padding-top: 0.15rem;
+      border-top: 0;
+    }
+  }
+
+  .story-filler {
+    display: none;
+    pointer-events: none;
+  }
+
+  @media (min-width: 640px) and (max-width: 959px) {
+    .story-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .story-filler.filler-2 {
+      display: block;
+    }
+
+    .story-card {
+      padding: 1.15rem 1.25rem;
+      border-top: 1px solid var(--rule-dark);
+      border-left: 1px solid var(--rule-dark);
+    }
+
+    .story-card:nth-child(2n + 1) {
+      padding-left: 0;
+      border-left: 0;
+    }
+
+    .story-card:nth-child(2n) {
+      padding-right: 0;
+    }
+
+    .story-card:nth-child(-n + 2) {
+      padding-top: 0.2rem;
+      border-top: 0;
+    }
+  }
+
+  @media (min-width: 960px) {
+    .story-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .story-filler.filler-3 {
+      display: block;
+    }
+
+    .story-card {
+      padding: 1.15rem 1.35rem;
+      border-top: 1px solid var(--rule-dark);
+      border-left: 1px solid var(--rule-dark);
+    }
+
+    .story-card:nth-child(3n + 1) {
+      padding-left: 0;
+      border-left: 0;
+    }
+
+    .story-card:nth-child(3n) {
+      padding-right: 0;
+    }
+
+    .story-card:nth-child(-n + 3) {
+      padding-top: 0.2rem;
+      border-top: 0;
+    }
+  }
+
+  .story-link {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .story-headline {
+    display: block;
+    margin: 0.15rem 0 0.35rem;
+    font-family: var(--font-body);
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+  }
+
+  .story-link:hover .lead-headline,
+  .story-link:focus-visible .lead-headline,
+  .story-link:hover .rail-headline,
+  .story-link:focus-visible .rail-headline,
+  .story-link:hover .story-headline,
+  .story-link:focus-visible .story-headline {
+    text-decoration: underline;
+    text-underline-offset: 0.14em;
+  }
+
+  .lead-headline.read,
+  .rail-headline.read,
+  .story-headline.read {
+    text-decoration-line: line-through;
+    color: var(--ink-muted);
+  }
+
+  .story-link:is(:hover, :focus-visible) :is(.lead-headline, .rail-headline, .story-headline).read {
+    text-decoration-line: underline line-through;
+  }
+
+  .story-excerpt {
+    display: -webkit-box;
+    margin: 0.35rem 0 0.45rem;
+    line-clamp: 3;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    color: var(--ink-muted);
+    font-size: 0.92rem;
+    line-height: 1.45;
+  }
+
+  .date,
+  .url {
+    display: block;
+    color: var(--ink-subtle);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.7rem;
+  }
+
+  .url {
+    margin: 0.2rem 0 0.25rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .read-toggle {
+    position: relative;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    width: 1.375rem;
+    height: 1.375rem;
+    padding: 0;
+    border: 1px solid var(--rule-soft);
+    border-radius: 2px;
+    background: transparent;
+    color: var(--ink-muted);
+    cursor: pointer;
+  }
+
+  .read-toggle::after {
+    content: "";
+    position: absolute;
+    inset: -0.6875rem;
+  }
+
+  .read-toggle:enabled:hover {
+    border-color: var(--rule-heavy);
+    color: var(--ink);
+  }
+
+  .read-toggle:disabled {
+    opacity: 0.55;
+  }
+
+  .row-error {
+    margin-top: 0.35rem;
+    color: var(--accent);
+    font-size: 0.78rem;
+  }
+
+  .empty-digest,
   .error {
     padding: 2.5rem;
     text-align: center;
+    color: var(--ink-muted);
+  }
+
+  @media (max-width: 520px) {
+    .masthead-top {
+      grid-template-columns: 1fr;
+      justify-items: center;
+      gap: 0.35rem;
+    }
+
+    .edition-meta,
+    .edition-counts {
+      text-align: center;
+    }
   }
 
   :global(:root[data-digest-transition]::view-transition-old(root)),
