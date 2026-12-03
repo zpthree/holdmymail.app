@@ -81,6 +81,12 @@ export async function removeWithDescendants(
   return toDelete;
 }
 
+export async function hasCommentByUser(userId: string): Promise<boolean> {
+  if (!userId) return false;
+  const doc = await linkComments().findOne({ userId }, { projection: { _id: 1 } });
+  return Boolean(doc);
+}
+
 export async function removeByLinkId(linkId: string): Promise<void> {
   await linkComments().deleteMany({ linkId });
 }

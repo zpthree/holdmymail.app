@@ -26,6 +26,7 @@ function setupMocks({
   const owner = {
     _id: new ObjectId(),
     username: "alice",
+    name: "Alice Wonderland",
     email: "alice@example.test",
     linksPublic,
     subscriptionStatus: "active",
@@ -33,6 +34,7 @@ function setupMocks({
   const commenter = {
     _id: new ObjectId(),
     username: "bob",
+    name: "Bob Builder",
     email: "bob@example.test",
     linksPublic: false,
     subscriptionStatus: "none",
@@ -84,6 +86,16 @@ function setupMocks({
           }
           return null;
         },
+        find: (filter: { _id?: { $in: ObjectId[] } }) => ({
+          toArray: async () => {
+            if (filter._id?.$in) {
+              return usersList.filter((u) =>
+                filter._id!.$in.some((oid) => oid.equals(u._id)),
+              );
+            }
+            return usersList;
+          },
+        }),
       },
       tokens: {
         findOne: ({ token }: { token: string }) => {
@@ -209,9 +221,12 @@ describe("public link comments", () => {
     expect(bobPost.status).toBe(201);
     const bobComment = await bobPost.json();
     expect(bobComment.username).toBe("bob");
+    expect(bobComment.firstName).toBe("Bob");
+    expect(bobComment.avatarUrl).toBe("/public/bob/avatar?s=80");
     expect(bobComment.body).toBe("Great find!");
     expect(bobComment.isLinkOwner).toBe(false);
     expect(bobComment.userId).toBeUndefined();
+    expect(bobComment.email).toBeUndefined();
 
     // Alice (link owner) replies to Bob's comment
     const aliceReply = await app.request(publicCommentsPath, {
@@ -228,10 +243,12 @@ describe("public link comments", () => {
     expect(aliceReply.status).toBe(201);
     const replyDoc = await aliceReply.json();
     expect(replyDoc.username).toBe("alice");
+    expect(replyDoc.firstName).toBe("Alice");
+    expect(replyDoc.avatarUrl).toBe("/public/alice/avatar?s=80");
     expect(replyDoc.parentId).toBe(bobComment._id);
     expect(replyDoc.isLinkOwner).toBe(true);
 
-    // Carol replies to Alice's reply (nested)
+    // Carol (no profile name set) replies to Alice's reply — firstName falls back to username
     const carolReply = await app.request(publicCommentsPath, {
       method: "POST",
       headers: {
@@ -245,9 +262,10 @@ describe("public link comments", () => {
     });
     expect(carolReply.status).toBe(201);
     const nestedDoc = await carolReply.json();
+    expect(nestedDoc.firstName).toBe("carol");
     expect(nestedDoc.parentId).toBe(replyDoc._id);
 
-    // Listing returns all 3 comments chronologically
+    // Listing returns all 3 comments chronologically with hydrated firstName and proxied avatarUrl
     const listRes = await app.request(publicCommentsPath);
     expect(listRes.status).toBe(200);
     const { comments } = await listRes.json();
@@ -255,6 +273,16 @@ describe("public link comments", () => {
       bobComment._id,
       replyDoc._id,
       nestedDoc._id,
+    ]);
+    expect(comments.map((c: { firstName: string }) => c.firstName)).toEqual([
+      "Bob",
+      "Alice",
+      "carol",
+    ]);
+    expect(comments.map((c: { avatarUrl?: string }) => c.avatarUrl)).toEqual([
+      "/public/bob/avatar?s=80",
+      "/public/alice/avatar?s=80",
+      "/public/carol/avatar?s=80",
     ]);
 
     // Carol cannot delete Bob's comment

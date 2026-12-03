@@ -14,6 +14,7 @@ import {
 import {
   parseCommentInput,
   serializeComment,
+  serializeComments,
   validateParentComment,
 } from "../comments";
 
@@ -388,7 +389,7 @@ linkRoutes.get("/:id/comments", async (c) => {
 
   const items = await comments.listByLink(link._id);
   return c.json({
-    comments: items.map((comment) => serializeComment(comment, userId)),
+    comments: await serializeComments(items, userId),
   });
 });
 
@@ -421,7 +422,7 @@ linkRoutes.post("/:id/comments", async (c) => {
   });
 
   if (!created) return c.json({ error: "Failed to create comment" }, 500);
-  return c.json(serializeComment(created, userId), 201);
+  return c.json(serializeComment(created, userId, author), 201);
 });
 
 // DELETE /link/:id/comments/:commentId - Owner deletes any comment on their saved link

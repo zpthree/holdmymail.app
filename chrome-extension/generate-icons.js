@@ -5,7 +5,7 @@ const { Resvg } = require("@resvg/resvg-js");
 
 const icons = path.join(__dirname, "icons");
 const source = fs.readFileSync(path.join(icons, "icon.svg"));
-for (const width of [16, 48, 128]) {
+for (const width of [16, 32, 48, 128]) {
   const renderer = new Resvg(source, { fitTo: { mode: "width", value: width } });
   fs.writeFileSync(path.join(icons, `icon${width}.png`), renderer.render().asPng());
 }

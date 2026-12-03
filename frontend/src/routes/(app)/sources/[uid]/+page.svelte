@@ -5,6 +5,7 @@
   import { goto } from "$app/navigation";
   import SEO from "$lib/components/SEO.svelte";
   import TagHash from "$lib/components/TagHash.svelte";
+  import { contrastInk } from "$lib/contrastInk";
   import { tagFilterHref, tagLabel } from "$lib/tagFilter";
 
   let { data } = $props();
@@ -66,8 +67,13 @@
   {#if error}
     <div class="error">{error}</div>
   {:else if sender}
+    {@const color = sender.color || "#0066cc"}
     <header>
-      <div class="sender-avatar" style="background: {sender.color};">
+      <div
+        class="sender-avatar"
+        style:--source-color={color}
+        style:--fallback-ink={contrastInk(color)}
+      >
         {sender.name.charAt(0).toUpperCase()}
       </div>
       <div class="sender-header-info">
@@ -188,11 +194,17 @@
     align-items: center;
     margin-top: 0.2rem;
     border-radius: 50%;
+    --source-ink: var(--fallback-ink);
+    background-color: var(--source-color);
     width: 52px;
     height: 52px;
-    color: #ffffff;
+    color: var(--source-ink);
     font-weight: 700;
     font-size: 1.35rem;
+
+    @supports (color: contrast-color(white)) {
+      --source-ink: contrast-color(var(--source-color));
+    }
   }
 
   .sender-header-info {

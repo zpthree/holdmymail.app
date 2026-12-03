@@ -99,7 +99,9 @@
 
   .footer-attribution span a:hover,
   .footer-links a:hover {
-    text-decoration: underline;
+    text-decoration-line: underline;
+    text-decoration-style: wavy;
+    text-decoration-color: var(--accent-fill);
     text-underline-offset: 2px;
   }
 

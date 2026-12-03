@@ -1258,7 +1258,7 @@
     flex-shrink: 0;
     cursor: pointer;
     border: 1px solid var(--accent-fill);
-    border-radius: 6px;
+    border-radius: var(--br-circle);
     background: var(--accent-fill);
     padding: 0;
     width: 2.25rem;

@@ -1,8 +1,9 @@
 <script lang="ts">
   import { auth } from "$lib/stores/auth";
   import { digestApi, type Digest } from "$lib/api";
-  import { cardColor } from "$lib/cardColor";
+  import { stampColorForId } from "$lib/stampColors";
   import { PAGE_SIZE } from "$lib/constants";
+  import DateStamp from "$lib/components/DateStamp.svelte";
   import SEO from "$lib/components/SEO.svelte";
 
   let { data } = $props();
@@ -74,16 +75,6 @@
     }));
   }
 
-  let stampMonth = $derived(new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    timeZone: userTimeZone,
-  }));
-
-  let stampDay = $derived(new Intl.DateTimeFormat(undefined, {
-    day: "numeric",
-    timeZone: userTimeZone,
-  }));
-
   function formatTime(ts: number): string {
     return new Date(ts).toLocaleTimeString(undefined, {
       hour: "numeric",
@@ -125,19 +116,17 @@
         </div>
         <ul class="digests">
           {#each group.digests as digest (digest._id)}
-            <li class="digest-card" style:--stamp-color={cardColor(digest._id)}>
+            <li class="digest-card">
               <a href="/digests/{digest._id}" class="digest-item">
                 <div class="card-top">
                   <span class="email-count">
                     {digest.emailCount} {digest.emailCount === 1 ? "email" : "emails"}
                   </span>
-                  <time
-                    class="date-stamp"
-                    datetime={new Date(digest.sentAt).toISOString()}
-                  >
-                    <span>{stampMonth.format(digest.sentAt)}</span>
-                    <strong>{stampDay.format(digest.sentAt)}</strong>
-                  </time>
+                  <DateStamp
+                    date={digest.sentAt}
+                    timeZone={userTimeZone}
+                    color={stampColorForId(digest._id)}
+                  />
                 </div>
 
                 <h3 class="subject">{digest.subject}</h3>
@@ -325,30 +314,6 @@
     padding-top: 0.25rem;
     font-weight: 700;
     text-transform: uppercase;
-  }
-
-  .date-stamp {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.15rem;
-    box-sizing: border-box;
-    width: max-content;
-    min-width: 3.2rem;
-    aspect-ratio: 1;
-    padding: 0.25rem;
-    font-size: 0.65rem;
-    line-height: 1;
-    border: 2px dotted #fffaf0;
-    outline: 1px solid var(--stamp-color);
-    background: var(--stamp-color);
-    color: white;
-
-    strong {
-      font-size: 1.4rem;
-      white-space: nowrap;
-    }
   }
 
   .subject {

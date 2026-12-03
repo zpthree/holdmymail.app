@@ -21,6 +21,7 @@ export interface UserDoc {
   email: string;
   passwordHash: string;
   username: string;
+  name?: string;
   emailVerified?: boolean;
   pendingEmailToken?: string;
   credentialVersion?: number;

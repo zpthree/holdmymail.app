@@ -28,6 +28,7 @@ export const load: PageServerLoad = async ({ fetch, url, cookies }) => {
 export const actions: Actions = {
   register: async ({ request, cookies, fetch }) => {
     const formData = await request.formData();
+    const name = String(formData.get("name") || "").trim();
     const email = String(formData.get("email") || "").trim();
     const username = String(formData.get("username") || "").trim();
     const password = String(formData.get("password") || "");
@@ -35,6 +36,7 @@ export const actions: Actions = {
     if (!email || !username || !password) {
       return fail(400, {
         error: "Username, email, and password are required",
+        name,
         email,
         username,
       });
@@ -42,7 +44,7 @@ export const actions: Actions = {
 
     const interval = formData.get("interval");
     if (interval !== null && interval !== "month" && interval !== "year") {
-      return fail(400, { error: "Choose an available plan", email, username });
+      return fail(400, { error: "Choose an available plan", name, email, username });
     }
     let checkoutUrl: string | undefined;
     try {
@@ -52,6 +54,7 @@ export const actions: Actions = {
         username,
         interval ?? undefined,
         fetch,
+        name || undefined,
       );
       checkoutUrl = account.checkoutUrl;
       if (!checkoutUrl) {
@@ -64,6 +67,7 @@ export const actions: Actions = {
     } catch (err) {
       return fail(400, {
         error: err instanceof Error ? err.message : "Registration failed",
+        name,
         email,
         username,
       });

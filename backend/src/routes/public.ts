@@ -6,8 +6,12 @@ import { hasActiveSubscription } from "../billing/subscription";
 import { authMiddleware } from "../middleware/auth";
 import { subscriptionMiddleware } from "../middleware/subscription";
 import {
+  extractFirstName,
+  gravatarUrlForEmail,
   parseCommentInput,
+  publicAvatarPath,
   serializeComment,
+  serializeComments,
   validateParentComment,
 } from "../comments";
 
@@ -124,6 +128,86 @@ publicRoutes.delete("/:username/follow", async (c) => {
   );
 });
 
+const ALLOWED_AVATAR_CONTENT_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+]);
+const MAX_AVATAR_BYTES = 512 * 1024;
+
+// GET /public/:username/avatar - Proxy Gravatar image without exposing login email hashes
+publicRoutes.get("/:username/avatar", async (c) => {
+  const requestedSize = c.req.query("s");
+  const size = requestedSize === "160" ? 160 : 80;
+
+  const user = await users.getByUsername(c.req.param("username"));
+  if (!user?.email) {
+    c.header("Cache-Control", "public, max-age=300");
+    return c.body(null, 404);
+  }
+
+  const isPublicOwner = Boolean(user.linksPublic && hasActiveSubscription(user));
+  const isVisible = isPublicOwner || (await comments.hasCommentByUser(user._id));
+  if (!isVisible) {
+    c.header("Cache-Control", "public, max-age=300");
+    return c.body(null, 404);
+  }
+
+  const upstreamUrl = gravatarUrlForEmail(user.email, size);
+  if (!upstreamUrl) {
+    c.header("Cache-Control", "public, max-age=300");
+    return c.body(null, 404);
+  }
+
+  let upstream: Response;
+  try {
+    upstream = await fetch(upstreamUrl, {
+      redirect: "error",
+      signal: AbortSignal.timeout(5_000),
+    });
+  } catch {
+    c.header("Cache-Control", "no-store");
+    return c.body(null, 502);
+  }
+
+  if (upstream.status === 404) {
+    await upstream.body?.cancel();
+    c.header("Cache-Control", "public, max-age=300");
+    return c.body(null, 404);
+  }
+  if (!upstream.ok) {
+    await upstream.body?.cancel();
+    c.header("Cache-Control", "no-store");
+    return c.body(null, 502);
+  }
+
+  const contentType = upstream.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (!ALLOWED_AVATAR_CONTENT_TYPES.has(contentType)) {
+    await upstream.body?.cancel();
+    c.header("Cache-Control", "public, max-age=300");
+    return c.body(null, 404);
+  }
+
+  const contentLength = Number(upstream.headers.get("content-length") || "0");
+  if (contentLength > MAX_AVATAR_BYTES) {
+    await upstream.body?.cancel();
+    c.header("Cache-Control", "public, max-age=300");
+    return c.body(null, 404);
+  }
+
+  const bytes = new Uint8Array(await upstream.arrayBuffer());
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_AVATAR_BYTES) {
+    c.header("Cache-Control", "public, max-age=300");
+    return c.body(null, 404);
+  }
+
+  c.header("Content-Type", contentType);
+  c.header("Cache-Control", "public, max-age=3600, stale-while-revalidate=86400");
+  c.header("Cross-Origin-Resource-Policy", "cross-origin");
+  return c.body(bytes, 200);
+});
+
 // GET /public/:username - Public profile for a shared links feed
 publicRoutes.get("/:username", async (c) => {
   const user = await getPublicUser(c.req.param("username"));
@@ -133,9 +217,12 @@ publicRoutes.get("/:username", async (c) => {
 
   const tagIds = await links.distinctTagIds(user._id, { publicOnly: true });
   const used = await hydrateTags(tagIds);
+  const avatarUrl = publicAvatarPath(user.username, 160);
 
   return c.json({
     username: user.username,
+    firstName: extractFirstName(user.name) ?? user.username,
+    avatarUrl,
     tags: used.sort((a, b) => a.name.localeCompare(b.name)),
   });
 });
@@ -179,7 +266,13 @@ publicRoutes.get("/:username/links/:id", async (c) => {
   const link = user && await links.getPublicById(user._id, c.req.param("id"));
   if (!link) return c.json({ error: "Link not found" }, 404);
   const { userId, hidden, ...visible } = await hydrateItem(link);
-  return c.json({ username: user.username, link: visible });
+  const avatarUrl = publicAvatarPath(user.username, 80);
+  return c.json({
+    username: user.username,
+    firstName: extractFirstName(user.name) ?? user.username,
+    avatarUrl,
+    link: visible,
+  });
 });
 
 // GET /public/:username/links/:id/comments - List comments on a public link
@@ -195,7 +288,7 @@ publicRoutes.get("/:username/links/:id/comments", async (c) => {
 
   const items = await comments.listByLink(link._id);
   return c.json({
-    comments: items.map((comment) => serializeComment(comment, owner._id)),
+    comments: await serializeComments(items, owner._id),
   });
 });
 
@@ -228,7 +321,7 @@ publicRoutes.post("/:username/links/:id/comments", authMiddleware, async (c) => 
   });
 
   if (!created) return c.json({ error: "Failed to create comment" }, 500);
-  return c.json(serializeComment(created, owner._id), 201);
+  return c.json(serializeComment(created, owner._id, author), 201);
 });
 
 // DELETE /public/:username/links/:id/comments/:commentId - Delete a comment (author or link owner)

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { LinkComment } from "$lib/api";
+  import Avatar from "$lib/components/Avatar.svelte";
   import {
     buildCommentTree,
     formatCommentTime,
@@ -40,6 +41,10 @@
   let confirmingDeleteId = $state<string | null>(null);
   let deletingId = $state<string | null>(null);
   let deleteError = $state("");
+
+  function displayName(comment: LinkComment): string {
+    return comment.firstName || comment.username;
+  }
 
   $effect(() => {
     // Reset transient composer/confirmation state whenever the comment list prop changes
@@ -148,10 +153,20 @@
 </script>
 
 {#snippet commentItem(node: CommentNode, depth: number)}
+  {@const authorLabel = displayName(node)}
   <li class="comment-item" class:nested={depth > 0}>
     <div class="comment-card">
       <div class="comment-meta">
-        <span class="comment-author">{node.username}</span>
+        <Avatar
+          src={node.avatarUrl}
+          label={authorLabel}
+          loading="lazy"
+          class="comment-avatar"
+        />
+        <span class="comment-author" title={`@${node.username}`}>{authorLabel}</span>
+        {#if authorLabel.toLowerCase() !== node.username.toLowerCase()}
+          <span class="comment-handle">@{node.username}</span>
+        {/if}
         {#if node.isLinkOwner}
           <span class="owner-badge">Author</span>
         {/if}
@@ -229,8 +244,8 @@
             bind:value={replyBody}
             rows="2"
             maxlength={MAX_COMMENT_LENGTH}
-            placeholder={`Reply to ${node.username}…`}
-            aria-label={`Reply to ${node.username}`}
+            placeholder={`Reply to ${authorLabel}…`}
+            aria-label={`Reply to ${authorLabel}`}
             disabled={submittingReply}
             onkeydown={(e) =>
               handleComposerKeydown(e, () => submitReply(node._id))}
@@ -501,9 +516,24 @@
     font-size: var(--fs-sm);
   }
 
+  .comment-meta :global(.comment-avatar) {
+    border: 1px solid var(--border-hairline);
+    background: var(--surface-subtle);
+    width: 1.5rem;
+    height: 1.5rem;
+    color: var(--ink-muted);
+    font-weight: 600;
+    font-size: var(--fs-xs);
+  }
+
   .comment-author {
     color: var(--ink);
     font-weight: 700;
+  }
+
+  .comment-handle {
+    color: var(--ink-muted);
+    font-size: var(--fs-xs);
   }
 
   .owner-badge {

@@ -9,6 +9,7 @@
   } from "$lib/billing";
   import { goto, invalidateAll } from "$app/navigation";
   import { page } from "$app/stores";
+  import Avatar from "$lib/components/Avatar.svelte";
   import SEO from "$lib/components/SEO.svelte";
 
   let { data } = $props();
@@ -26,6 +27,7 @@
   const loadedUser = untrack(() => data.user);
   const {
     email: initialEmail = "",
+    name: initialName = "",
     deliveryEmail: initialDeliveryEmail = loadedUser?.deliveryEmail || "",
     digestFrequency: initialDigestFrequency = "none",
     digestDay: initialDigestDay = "monday",
@@ -92,11 +94,12 @@
     };
   });
 
-  let avatarFailed = $state(false);
   let noticeTimer: ReturnType<typeof setTimeout>;
   const profileEmail = $derived(data.user?.email ?? "");
+  const profileName = $derived(data.user?.name?.trim() || username);
 
   // Account fields
+  let name = $state(initialName);
   let email = $state(initialEmail);
   let emailPassword = $state("");
   let currentPassword = $state("");
@@ -123,6 +126,7 @@
   });
 
   // UI state
+  let savingProfile = $state(false);
   let saving = $state(false);
   let savingDelivery = $state(false);
   let changingPassword = $state(false);
@@ -164,6 +168,31 @@
   function showError(msg: string) {
     error = msg;
     message = "";
+  }
+
+  async function saveProfile() {
+    if (savingProfile || !$auth.token || !$auth.user) return;
+    const normalized = name.trim().replace(/\s+/g, " ");
+    if (normalized.length > 100) {
+      return showError("Name must be at most 100 characters");
+    }
+
+    savingProfile = true;
+    error = "";
+    try {
+      const updated = await authApi.updateUser(
+        $auth.user.id,
+        { name: normalized },
+        $auth.token,
+      );
+      name = updated.name;
+      await invalidateAll();
+      showMessage("Profile saved");
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Failed to save profile");
+    } finally {
+      savingProfile = false;
+    }
   }
 
   async function updateEmail() {
@@ -366,14 +395,12 @@
   <div class="settings-layout">
     <nav aria-label="Account settings">
       <div class="identity">
-        <span class="profile-avatar">
-          {#if data.gravatarUrl && !avatarFailed}
-            <img src={data.gravatarUrl} alt="" onerror={() => (avatarFailed = true)} />
-          {:else}
-            {username.slice(0, 1).toUpperCase()}
-          {/if}
-        </span>
-        <div><strong>{username}</strong><span>{profileEmail}</span></div>
+        <Avatar
+          src={data.gravatarUrl}
+          label={profileName || username}
+          class="profile-avatar"
+        />
+        <div><strong>{profileName}</strong><span>{profileEmail}</span></div>
       </div>
       {#each groups as group}
         <div class="nav-group">
@@ -396,21 +423,49 @@
     <div class="settings-content" bind:this={settingsContent}>
         <section id="account-info" class="card">
           <h2>Profile</h2>
+          <form
+            class="profile-form"
+            onsubmit={(e) => {
+              e.preventDefault();
+              saveProfile();
+            }}
+          >
+            <label>
+              <span>Name</span>
+              <input
+                type="text"
+                bind:value={name}
+                maxlength="100"
+                autocomplete="name"
+                placeholder="Your name"
+              />
+            </label>
+            <button type="submit" class="btn btn-black" disabled={savingProfile}>
+              {savingProfile ? "Saving…" : "Save Profile"}
+            </button>
+          </form>
           <dl class="info-grid">
             <dt>Username</dt>
             <dd>{username || "—"}</dd>
             <dt>Mail Address</dt>
             <dd class="mail-address">
-              <span>{mailAddress || "—"}</span>
               {#if mailAddress}
-                <button type="button" class="btn btn-white" onclick={copyMailAddress}
-                  aria-label="Copy email address" title="Copy email address">
-                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"
+                <button
+                  type="button"
+                  class="copy-address"
+                  onclick={copyMailAddress}
+                  aria-label={`Copy email address ${mailAddress}`}
+                  title="Copy email address"
+                >
+                  <span>{mailAddress}</span>
+                  <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24"
                     fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
                     <path d="M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
                     <rect x="8" y="2" width="8" height="6" rx="2" />
                   </svg>
                 </button>
+              {:else}
+                —
               {/if}
             </dd>
             <dt>Member Since</dt>
@@ -700,19 +755,21 @@
     padding: 0.55rem 0.75rem;
   }
 
-  .identity div { min-width: 0; overflow-wrap: anywhere; }
-  .identity div span { display: block; color: var(--ink-muted); font-size: var(--fs-sm); }
-  .profile-avatar {
-    display: grid;
-    place-items: center;
-    flex: none;
+  .identity div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.05rem;
+    min-width: 0;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .identity div strong { display: block; line-height: 1.15; }
+  .identity div span { display: block; color: var(--ink-muted); font-size: var(--fs-sm); line-height: 1.2; }
+  .identity :global(.profile-avatar) {
     width: 2.25rem;
     height: 2.25rem;
-    overflow: hidden;
-    border-radius: var(--br-md);
     background: var(--surface-subtle);
   }
-  .profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
   .nav-group h2 {
     margin: 1rem 0 0.3rem;
     padding-inline: 0.75rem;
@@ -954,22 +1011,42 @@
   }
 
   .mail-address {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
     overflow-wrap: anywhere;
   }
 
-  .mail-address .btn {
-    display: inline-grid;
-    place-items: center;
-    padding: 0.4rem;
+  .copy-address {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    cursor: pointer;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+
+    &:hover {
+      text-decoration-line: underline;
+      text-decoration-style: wavy;
+      text-decoration-color: var(--accent-fill);
+    }
+
+    svg {
+      flex: none;
+    }
   }
 
   .share-url .btn {
     padding: 0.35rem 0.75rem;
     font-size: 0.84rem;
+  }
+
+  .profile-form {
+    margin-bottom: 1.5rem;
+    border-bottom: 1px solid var(--border-hairline);
+    padding-bottom: 1.5rem;
   }
 
   .info-grid {

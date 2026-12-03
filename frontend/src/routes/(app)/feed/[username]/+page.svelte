@@ -2,6 +2,7 @@
   import { publicApi, type PublicLink } from "$lib/api";
   import { PAGE_SIZE } from "$lib/constants";
   import SEO from "$lib/components/SEO.svelte";
+  import Avatar from "$lib/components/Avatar.svelte";
   import LinkList from "$lib/components/LinkList.svelte";
   import TagFilter from "$lib/components/TagFilter.svelte";
   import TagHash from "$lib/components/TagHash.svelte";
@@ -71,13 +72,14 @@
   });
 
   let feedPath = $derived(`/feed/${data.username}`);
+  let displayName = $derived(data.firstName || data.username);
   let filtering = $derived(data.selectedTags.length > 0);
   // Current view (feed + active tag filter), used for sharing and canonical URL
   let viewPath = $derived(tagFilterHref(feedPath, data.selectedTags));
   let viewTitle = $derived(
     filtering
-      ? `${data.username}'s links tagged ${data.selectedTags.join(", ")}`
-      : `${data.username}'s links`,
+      ? `${displayName}'s links tagged ${data.selectedTags.join(", ")}`
+      : `${displayName}'s links`,
   );
 
   async function loadMore() {
@@ -108,14 +110,15 @@
   data={{
     meta_title: viewTitle,
     meta_description: filtering
-      ? `Links tagged ${data.selectedTags.join(", ")}, saved and shared by ${data.username}`
-      : `Links saved and shared by ${data.username}`,
+      ? `Links tagged ${data.selectedTags.join(", ")}, saved and shared by ${displayName}`
+      : `Links saved and shared by ${displayName}`,
   }}
 />
 
 <div class="feed">
   <header>
-    <h1>{data.username}'s links</h1>
+    <Avatar src={data.avatarUrl} label={displayName} class="feed-avatar" />
+    <h1>{displayName}’s links</h1>
   </header>
 
   <div class="toolbar">
@@ -204,9 +207,22 @@
   }
 
   header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
     margin-bottom: 1.5rem;
     border-bottom: 1px solid var(--border-hairline);
     padding-bottom: 1rem;
+  }
+
+  header :global(.feed-avatar) {
+    border: 1px solid var(--border-hairline);
+    background: var(--surface-subtle);
+    width: 2.5rem;
+    height: 2.5rem;
+    color: var(--ink-muted);
+    font-weight: 700;
+    font-size: var(--fs-md);
   }
 
   h1 {

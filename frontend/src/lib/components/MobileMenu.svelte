@@ -106,7 +106,7 @@
     place-items: center;
     cursor: pointer;
     border: 1px solid var(--border-strong);
-    border-radius: var(--br-sm);
+    border-radius: var(--br-circle);
     background: var(--surface);
     padding: 0;
     width: 2.25rem;

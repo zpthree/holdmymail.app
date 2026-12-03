@@ -16,6 +16,7 @@ interface User {
   id: string;
   email: string;
   username: string;
+  name?: string;
   timezone: string;
   isAdmin?: boolean;
   linksPublic?: boolean;

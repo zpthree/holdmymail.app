@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Avatar from "$lib/components/Avatar.svelte";
   import LinkComments from "$lib/components/LinkComments.svelte";
   import LinkImagePreview from "$lib/components/LinkImagePreview.svelte";
   import SEO from "$lib/components/SEO.svelte";
@@ -8,6 +9,7 @@
   import { tagFilterHref, tagLabel } from "$lib/tagFilter";
   let { data } = $props();
   let previewImage = $derived(data.screenshot || data.image);
+  let displayName = $derived(data.firstName || data.username);
 </script>
 
 <SEO path={data.path} data={{
@@ -18,11 +20,13 @@
 
 <article>
   <header>
-    <a href={data.feedPath}>{data.username}’s links</a>
+    <a class="feed-link" href={data.feedPath}>
+      <Avatar src={data.avatarUrl} label={displayName} class="feed-avatar" />
+      <span>{displayName}’s links</span>
+    </a>
     <ShareButton path={data.path} title={data.title} label="Share link" />
   </header>
   <h1>{data.title}</h1>
-  <p>{data.description}</p>
   {#if previewImage}
     {#key previewImage}
       <LinkImagePreview
@@ -40,6 +44,7 @@
       {/each}
     </nav>
   {/if}
+  <p>{data.description}</p>
   <div class="actions">
     <a class="btn btn-black" href={data.url} target="_blank" rel="noopener noreferrer">Open {data.host}</a>
   </div>
@@ -62,5 +67,15 @@
   article { max-width: var(--container-width); margin: 2rem auto; padding: 0 1.25rem; display: grid; gap: 1rem; overflow-wrap: anywhere; }
   header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
   header > a { color: var(--ink-muted); }
+  .feed-link { display: inline-flex; align-items: center; gap: .45rem; }
+  .feed-link :global(.feed-avatar) {
+    border: 1px solid var(--border-hairline);
+    background: var(--surface-subtle);
+    width: 1.5rem;
+    height: 1.5rem;
+    color: var(--ink-muted);
+    font-weight: 600;
+    font-size: var(--fs-xs);
+  }
   nav, .actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
 </style>

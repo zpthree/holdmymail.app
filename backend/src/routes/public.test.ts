@@ -11,6 +11,7 @@ const app = new Hono()
 const user = {
   _id: new ObjectId(),
   username: "share-test",
+  name: "Zach Patrick",
   email: "share-test@example.test",
   linksPublic: true,
   subscriptionStatus: "active",
@@ -51,7 +52,10 @@ function mockCollections({
   spyOn(mongo, "col").mockImplementation(((name: string) => {
     const collections = {
       users: { findOne: () => ({ ...user, linksPublic }) },
-      links: { findOne: findLink },
+      links: {
+        findOne: findLink,
+        distinct: async () => [],
+      },
       tokens: {
         findOne: ({ token }: { token: string }) => ({
           _id: new ObjectId(),
@@ -71,12 +75,65 @@ function mockCollections({
 
 afterEach(() => mock.restore());
 
-test("a logged-out visitor receives the screenshot for a public link", async () => {
+test("a logged-out visitor receives the screenshot, firstName, and proxied avatarUrl for a public link and feed", async () => {
   mockCollections();
+  const feedResponse = await app.request(`/public/${user.username}`);
+  expect(feedResponse.status).toBe(200);
+  const feedBody = await feedResponse.json();
+  expect(feedBody.firstName).toBe("Zach");
+  expect(feedBody.avatarUrl).toBe(`/public/${user.username}/avatar?s=160`);
+  expect(feedBody.email).toBeUndefined();
+
   const response = await app.request(publicPath);
   expect(response.status).toBe(200);
   expect(response.headers.get("Cache-Control")).toBe("no-store");
-  expect((await response.json()).link.screenshot).toBe(screenshot);
+  const body = await response.json();
+  expect(body.firstName).toBe("Zach");
+  expect(body.avatarUrl).toBe(`/public/${user.username}/avatar?s=80`);
+  expect(body.link.screenshot).toBe(screenshot);
+});
+
+test("GET /public/:username/avatar proxies Gravatar for public feed owners without exposing email hashes", async () => {
+  mockCollections();
+  const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const fetchSpy = spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    new Response(pngBytes, {
+      status: 200,
+      headers: { "Content-Type": "image/png" },
+    }),
+  );
+
+  const res = await app.request(`/public/${user.username}/avatar?s=160`);
+  expect(res.status).toBe(200);
+  expect(res.headers.get("Content-Type")).toBe("image/png");
+  expect(res.headers.get("Cache-Control")).toContain("max-age=3600");
+  expect(new Uint8Array(await res.arrayBuffer())).toEqual(pngBytes);
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  expect(String(fetchSpy.mock.calls[0]?.[0])).toMatch(
+    /^https:\/\/www\.gravatar\.com\/avatar\/[a-f0-9]{64}\?d=404&s=160$/,
+  );
+});
+
+test("GET /public/:username/avatar returns 404 without hitting Gravatar for private non-commenters", async () => {
+  const fetchSpy = spyOn(globalThis, "fetch");
+  spyOn(mongo, "col").mockImplementation(((name: string) => {
+    const collections = {
+      users: {
+        findOne: () => ({ ...user, linksPublic: false }),
+      },
+      linkComments: {
+        findOne: () => null,
+      },
+    };
+    if (!(name in collections)) throw new Error(`Unexpected collection: ${name}`);
+    return collections[name as keyof typeof collections] as unknown as ReturnType<
+      typeof mongo.col
+    >;
+  }) as unknown as typeof mongo.col);
+
+  const res = await app.request(`/public/${user.username}/avatar?s=80`);
+  expect(res.status).toBe(404);
+  expect(fetchSpy).not.toHaveBeenCalled();
 });
 
 test.each([
