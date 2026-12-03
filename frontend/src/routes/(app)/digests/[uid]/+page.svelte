@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { safeHttpUrl } from "$lib/safeUrl";
   import { auth } from "$lib/stores/auth";
   import { pushState, replaceState, goto } from "$app/navigation";
@@ -8,7 +9,6 @@
   import { getCachedEmail, prefetchEmail, updateCachedEmail } from "$lib/stores/emailCache";
   import Logo from "$lib/components/StampLogo.svelte";
   import SEO from "$lib/components/SEO.svelte";
-  import Modal from "$lib/components/Modal.svelte";
   import InboxUID from "../../inbox/[uid]/+page.svelte";
   import { tagFilterHref } from "$lib/tagFilter";
 
@@ -21,6 +21,7 @@
   let digest = $derived(data.digest);
   const uid = $derived(page.params.uid);
   let requestId = 0;
+  let savedScrollY = 0;
 
   let overrides = $derived.by((): Record<string, boolean> => {
     // A freshly loaded digest already contains the latest saved states.
@@ -51,6 +52,36 @@
     }
   }
 
+  async function runViewTransition(
+    update: () => void | Promise<void>,
+    afterTick?: () => void,
+  ) {
+    const apply = async () => {
+      await update();
+      await tick();
+      afterTick?.();
+    };
+
+    if (
+      typeof document === "undefined" ||
+      typeof document.startViewTransition !== "function" ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      await apply();
+      return;
+    }
+
+    document.documentElement.dataset.digestTransition = "true";
+    const transition = document.startViewTransition(apply);
+    transition.finished
+      .catch(() => {})
+      .finally(() => {
+        delete document.documentElement.dataset.digestTransition;
+      });
+
+    await transition.updateCallbackDone.catch(() => {});
+  }
+
   async function openEmail(event: MouseEvent, emailId: string) {
     if (
       event.metaKey ||
@@ -67,27 +98,71 @@
     try {
       const email = await getCachedEmail(emailId, $auth.token);
       if (id !== requestId || currentUrl !== page.url.href) return;
+      if (!page.state.selected) {
+        savedScrollY = window.scrollY;
+      }
       const navigate = page.state.selected ? replaceState : pushState;
-      navigate(href, { selected: { email, from: `/digests/${uid}` } });
+      await runViewTransition(
+        () => {
+          navigate(href, { selected: { email, from: `/digests/${uid}` } });
+        },
+        () => {
+          window.scrollTo({ top: 0, behavior: "instant" });
+        },
+      );
     } catch {
       if (id === requestId && currentUrl === page.url.href) await goto(href);
     }
   }
+
+  function closeEmail() {
+    if (!page.state.selected) return;
+    requestId++;
+    const scrollTarget = savedScrollY;
+    void runViewTransition(
+      () =>
+        new Promise<void>((resolve) => {
+          let settled = false;
+          const done = () => {
+            if (settled) return;
+            settled = true;
+            window.removeEventListener("popstate", done);
+            resolve();
+          };
+          window.addEventListener("popstate", done, { once: true });
+          history.back();
+          setTimeout(done, 250);
+        }),
+      () => {
+        window.scrollTo({ top: scrollTarget, behavior: "instant" });
+      },
+    );
+  }
 </script>
 
-<SEO
-  path={`/digests/${uid}`}
-  data={{
-    meta_title: digest?.subject || "Digest",
-    meta_description: "View your email digest",
-  }}
-/>
+{#if !page.state.selected}
+  <SEO
+    path={`/digests/${uid}`}
+    data={{
+      meta_title: digest?.subject || "Digest",
+      meta_description: "View your email digest",
+    }}
+  />
+{/if}
 
-<div class="digest-container">
-  <nav class="digest-nav">
-    <a href="/digests" class="back">← Back to Digests</a>
-  </nav>
-  {#if digest}
+{#if digest && page.state.selected}
+  <InboxUID
+    data={page.state.selected}
+    onRead={(id) => recordRead(id, true)}
+    onBack={closeEmail}
+    shallow
+  />
+{:else}
+  <div class="digest-container">
+    <nav class="digest-nav">
+      <a href="/digests" class="back">← Back to Digests</a>
+    </nav>
+    {#if digest}
     <article class="items">
       <header class="masthead">
         <div class="digest-logo" role="img" aria-label="Hold My Mail">
@@ -195,15 +270,11 @@
         <p>This digest has no emails or links.</p>
       {/if}
     </article>
-    {#if page.state.selected}
-      <Modal isOpen close={() => history.back()}>
-        <InboxUID data={page.state.selected} onRead={(id) => recordRead(id, true)} shallow />
-      </Modal>
-    {/if}
   {:else}
     <div class="error">Digest not found</div>
   {/if}
-</div>
+  </div>
+{/if}
 
 <style>
   .digest-container {
@@ -396,13 +467,9 @@
     text-align: center;
   }
 
-  :global(#modal-children > div) {
-    position: relative;
-    margin: auto;
-    width: 100vw;
-    max-width: 48rem;
-    height: 100%;
-    overflow: auto;
-    overscroll-behavior-y: contain;
+  :global(:root[data-digest-transition]::view-transition-old(root)),
+  :global(:root[data-digest-transition]::view-transition-new(root)) {
+    animation-duration: 220ms;
+    animation-timing-function: ease;
   }
 </style>

@@ -165,7 +165,6 @@
         if (draft !== placed || placed.claimed || location.href !== placed.url) return;
         const opened = await chrome.runtime.sendMessage({
           type: "RESUME_PIN_SAVE", attempt: fields.attempt,
-          screen: {left: screen.availLeft, top: screen.availTop, width: screen.availWidth, height: screen.availHeight},
         }).catch(() => false);
         if (!opened && draft === placed && !placed.claimed) {
           hint.textContent = "Marking added. Open Hold My Link to finish saving.";

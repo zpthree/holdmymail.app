@@ -297,8 +297,23 @@ async function capturePin(sender) {
   }
 }
 
-async function resumePinSave(tab, viewport) {
-  const parent = await chrome.windows.get(tab.windowId);
+const FALLBACK_POPUP_WIDTH = 380;
+const FALLBACK_POPUP_HEIGHT = 680;
+const MIN_FALLBACK_POPUP_WIDTH = 360;
+const MIN_FALLBACK_POPUP_HEIGHT = 480;
+
+async function resumePinSave(tab) {
+  if (tab.active && typeof chrome.action?.openPopup === "function") {
+    try {
+      await chrome.action.openPopup({ windowId: tab.windowId });
+      return;
+    } catch {
+      // Fall back to a standalone popup window if Chrome declines openPopup
+      // (e.g. Chrome < 127 or the target window is not focused).
+    }
+  }
+
+  const parent = await chrome.windows.get(tab.windowId).catch(() => null);
   const url = new URL(chrome.runtime.getURL("popup.html"));
   url.searchParams.set("sourceTab", String(tab.id));
 
@@ -306,48 +321,47 @@ async function resumePinSave(tab, viewport) {
     Number.isFinite(parent?.left) &&
     Number.isFinite(parent?.top) &&
     Number.isFinite(parent?.width) &&
-    Number.isFinite(parent?.height);
+    Number.isFinite(parent?.height) &&
+    parent.width > 0 &&
+    parent.height > 0;
   if (!hasParentBounds) {
     await chrome.windows.create({
       url: url.href,
       type: "popup",
       focused: true,
-      width: 350,
-      height: 680,
+      width: FALLBACK_POPUP_WIDTH,
+      height: FALLBACK_POPUP_HEIGHT,
     });
     return;
   }
 
-  const hasViewport =
-    viewport &&
-    Number.isFinite(viewport.left) &&
-    Number.isFinite(viewport.top) &&
-    Number.isFinite(viewport.width) &&
-    Number.isFinite(viewport.height);
-
-  // Anchor to the browser that owns the page, in screen coordinates (including
-  // negative coordinates on a secondary monitor).
-  const leftEdge = Math.max(parent.left, hasViewport ? viewport.left : parent.left);
-  const rightEdge = Math.min(
-    parent.left + parent.width,
-    hasViewport ? viewport.left + viewport.width : parent.left + parent.width,
+  // Anchor to the top-right of the parent browser window using Chrome's own
+  // window coordinate space (avoiding cross-DPI mismatch with window.screen).
+  const width = Math.round(
+    Math.max(
+      MIN_FALLBACK_POPUP_WIDTH,
+      Math.min(FALLBACK_POPUP_WIDTH, parent.width - 16),
+    ),
   );
-  const topEdge = Math.max(parent.top, hasViewport ? viewport.top : parent.top);
-  const bottomEdge = Math.min(
-    parent.top + parent.height,
-    hasViewport ? viewport.top + viewport.height : parent.top + parent.height,
+  const height = Math.round(
+    Math.max(
+      MIN_FALLBACK_POPUP_HEIGHT,
+      Math.min(FALLBACK_POPUP_HEIGHT, parent.height - 96),
+    ),
   );
-  const width = Math.round(Math.min(350, Math.max(1, rightEdge - leftEdge)));
+  const left = Math.round(parent.left + Math.max(0, parent.width - width - 16));
   const top = Math.round(
-    Math.max(topEdge, Math.min(parent.top + 80, bottomEdge - 320)),
+    parent.top + Math.min(80, Math.max(0, parent.height - height)),
   );
-  const bounds = {
+  await chrome.windows.create({
+    url: url.href,
+    type: "popup",
+    focused: true,
     width,
-    height: Math.round(Math.min(680, Math.max(1, bottomEdge - top))),
-    left: Math.round(Math.max(leftEdge, rightEdge - width - 8)),
+    height,
+    left,
     top,
-  };
-  await chrome.windows.create({ url: url.href, type: "popup", focused: true, ...bounds });
+  });
 }
 
 function isPopupSender(sender) {
@@ -448,7 +462,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (!liveTab || liveTab.url !== sender.url || liveTab.status === "loading") {
           return false;
         }
-        await resumePinSave(liveTab, message.screen);
+        await resumePinSave(liveTab);
         return true;
       } finally {
         inFlightPinResumes.delete(key);

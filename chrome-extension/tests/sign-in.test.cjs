@@ -130,3 +130,125 @@ test("pin attempts are scoped to the current tab, URL and attempt ID", async () 
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(session.has("pin:4:three"), false);
 });
+
+test("resumePinSave prefers chrome.action.openPopup and falls back with safe bounds", async () => {
+  const url = "https://example.org/article";
+  const popup = { id: "extension", url: "chrome-extension://extension/popup.html" };
+
+  function loadHarness({ tabState, parentBounds, openPopupImpl }) {
+    const events = {};
+    const event = name => ({ addListener(fn) { events[name] = fn; } });
+    const session = new Map();
+    const openPopupCalls = [];
+    const windowsCreated = [];
+    const chrome = {
+      action: {
+        openPopup: async opts => {
+          openPopupCalls.push({ ...opts });
+          if (openPopupImpl) return openPopupImpl(opts);
+        },
+      },
+      tabs: {
+        onUpdated: event("updated"), onRemoved: event("removed"), onActivated: event("activated"),
+        get: async id => ({ id, url, status: "complete", windowId: 9, active: true, ...tabState }),
+      },
+      windows: {
+        onFocusChanged: event("focus"),
+        get: async () => parentBounds,
+        create: async opts => { windowsCreated.push({ ...opts }); },
+      },
+      runtime: {
+        id: popup.id, getURL: p => "chrome-extension://extension/" + p,
+        onMessage: event("message"), onInstalled: event("installed"), onStartup: event("startup"),
+      },
+      storage: {
+        onChanged: event("storage"),
+        session: {
+          get: async key =>
+            key === null
+              ? Object.fromEntries(session.entries())
+              : { [key]: session.get(key) },
+          set: async items => { for (const [k, v] of Object.entries(items)) session.set(k, v); },
+          remove: async keys => {
+            for (const k of Array.isArray(keys) ? keys : [keys]) session.delete(k);
+          },
+        },
+      },
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../background.js"), "utf8"), {
+      chrome, URL, URLSearchParams, importScripts() {}, APP_BASE: "https://holdmymail.app",
+      isCheckableUrl: value => value.startsWith("https://"),
+    });
+    const send = (message, sender) => new Promise(resolve => events.message(message, sender, resolve));
+    return { send, openPopupCalls, windowsCreated };
+  }
+
+  // 1. Active tab + openPopup succeeds -> opens native toolbar popup, no standalone window
+  {
+    const { send, openPopupCalls, windowsCreated } = loadHarness({
+      tabState: { active: true, windowId: 9 },
+      parentBounds: { left: 0, top: 0, width: 1440, height: 900 },
+    });
+    const tab = { id: 4, url };
+    const page = { id: popup.id, frameId: 0, tab, url };
+    assert.equal(await send({ type: "START_PIN_SESSION", tabId: tab.id, url, attempt: "a1" }, popup), true);
+    assert.equal(await send({ type: "RESUME_PIN_SAVE", attempt: "a1" }, page), true);
+    assert.deepEqual(openPopupCalls, [{ windowId: 9 }]);
+    assert.equal(windowsCreated.length, 0);
+  }
+
+  // 2. openPopup rejects on maximized Windows browser -> standalone popup anchored top-right, full size
+  {
+    const { send, openPopupCalls, windowsCreated } = loadHarness({
+      tabState: { active: true, windowId: 9 },
+      parentBounds: { left: -8, top: -8, width: 1936, height: 1056 },
+      openPopupImpl: async () => { throw new Error("Could not find an active browser window"); },
+    });
+    const tab = { id: 4, url };
+    const page = { id: popup.id, frameId: 0, tab, url };
+    assert.equal(await send({ type: "START_PIN_SESSION", tabId: tab.id, url, attempt: "a2" }, popup), true);
+    assert.equal(await send({ type: "RESUME_PIN_SAVE", attempt: "a2" }, page), true);
+    assert.equal(openPopupCalls.length, 1);
+    assert.equal(windowsCreated.length, 1);
+    assert.deepEqual(windowsCreated[0], {
+      url: "chrome-extension://extension/popup.html?sourceTab=4",
+      type: "popup",
+      focused: true,
+      width: 380,
+      height: 680,
+      left: 1532,
+      top: 72,
+    });
+  }
+
+  // 3. openPopup rejects on a small parent window -> enforces minimum readable dimensions
+  {
+    const { send, windowsCreated } = loadHarness({
+      tabState: { active: true, windowId: 9 },
+      parentBounds: { left: 100, top: 100, width: 200, height: 200 },
+      openPopupImpl: async () => { throw new Error("no popup"); },
+    });
+    const tab = { id: 4, url };
+    const page = { id: popup.id, frameId: 0, tab, url };
+    assert.equal(await send({ type: "START_PIN_SESSION", tabId: tab.id, url, attempt: "a3" }, popup), true);
+    assert.equal(await send({ type: "RESUME_PIN_SAVE", attempt: "a3" }, page), true);
+    assert.equal(windowsCreated.length, 1);
+    assert.equal(windowsCreated[0].width, 360);
+    assert.equal(windowsCreated[0].height, 480);
+  }
+
+  // 4. Marked tab is no longer active -> skips openPopup and opens fallback bound to sourceTab
+  {
+    const { send, openPopupCalls, windowsCreated } = loadHarness({
+      tabState: { active: false, windowId: 9 },
+      parentBounds: { left: 0, top: 0, width: 1440, height: 900 },
+    });
+    const tab = { id: 4, url };
+    const page = { id: popup.id, frameId: 0, tab, url };
+    assert.equal(await send({ type: "START_PIN_SESSION", tabId: tab.id, url, attempt: "a4" }, popup), true);
+    assert.equal(await send({ type: "RESUME_PIN_SAVE", attempt: "a4" }, page), true);
+    assert.equal(openPopupCalls.length, 0);
+    assert.equal(windowsCreated.length, 1);
+    assert.equal(windowsCreated[0].url, "chrome-extension://extension/popup.html?sourceTab=4");
+  }
+});

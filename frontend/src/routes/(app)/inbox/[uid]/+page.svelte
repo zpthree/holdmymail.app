@@ -17,10 +17,12 @@
     data,
     shallow = false,
     onRead,
+    onBack,
   }: {
     data: { email: Email | null; from?: string | null };
     shallow?: boolean;
     onRead?: (id: string) => void;
+    onBack?: () => void;
   } = $props();
   let scheduledOverride = $state<{ id: string; time: number } | null>(null);
   let email = $derived<(Email & { scheduledFor?: number }) | null>(
@@ -43,7 +45,11 @@
   const uid = $derived(email?._id ?? $page.params.uid);
   const backHref = $derived(safeRelativePath(data.from, "/inbox"));
   const backLabel = $derived(
-    backHref.startsWith("/sources") ? "Back to Source" : "Back to Inbox",
+    backHref.startsWith("/sources")
+      ? "Back to Source"
+      : backHref.startsWith("/digests")
+        ? "Back to Digest"
+        : "Back to Inbox",
   );
 
   // mark email as read when page actually loads (not during preload)
@@ -117,7 +123,9 @@
 
 <div class="email-container">
   <nav>
-    {#if !shallow}
+    {#if onBack}
+      <button type="button" class="back" onclick={onBack}>← {backLabel}</button>
+    {:else if !shallow}
       <a href={backHref} class="back">← {backLabel}</a>
     {/if}
 
@@ -233,6 +241,10 @@
 
   .back {
     margin-right: auto;
+    border: 0;
+    background: none;
+    padding: 0;
+    cursor: pointer;
     color: var(--ink-muted);
     font-weight: 500;
     font-size: var(--fs-sm);
