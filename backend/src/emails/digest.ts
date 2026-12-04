@@ -208,42 +208,80 @@ export function buildDigestSummaryHtml(options: {
 }): string {
   const { date, frequency, digestId, emailCount, savedLinkCount, followedLinkCount, username } = options;
   const { title } = digestHeading(date, frequency);
-  const month = date.toLocaleDateString("en-US", { month: "short", timeZone: options.timeZone });
-  const day = date.toLocaleDateString("en-US", { day: "numeric", timeZone: options.timeZone });
+  const editionLabel =
+    frequency && frequency !== "none"
+      ? `${capitalizeFirst(frequency)} Edition`
+      : "Special Edition";
+  const dateline = date.toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: options.timeZone,
+  });
   const linkCount = savedLinkCount + followedLinkCount;
+  const digestUrl = appUrl(`/digests/${encodeURIComponent(digestId)}`);
   const account = encodeURIComponent(username);
   const preferencesUrl = appUrl(`/user/${account}#mail-delivery`);
   return emailLayout(title, `
-    <tr><td bgcolor="#435a72" style="padding:4px;background-color:#435a72;background-image:repeating-linear-gradient(135deg,#a25048 0 9px,#f8f2e6 9px 18px,#435a72 18px 27px,#f8f2e6 27px 36px);">
-      <table width="100%" cellpadding="0" cellspacing="0" role="presentation" bgcolor="#fffcf3" style="width:100%;aspect-ratio:4/3;background-color:#fffcf3;color:#302c25;">
+    <tr><td bgcolor="#fbfaf6" style="padding:24px;background-color:#fbfaf6;border:1px solid #2b2b2b;box-shadow:5px 5px 0 -1px #ffffff,5px 5px 0 0 #b0ada4;color:#141414;">
+      <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="width:100%;">
         <tr>
-          <td valign="top" style="padding:22px 8px 0 22px;font:600 13px/1.5 'Courier New',monospace;text-transform:uppercase;">${emailCount} Email${emailCount === 1 ? "" : "s"}</td>
-          <td align="right" valign="top" style="padding:22px 22px 0 0;">
-            <table cellpadding="0" cellspacing="0" role="presentation"><tr>
-              <td width="52" height="52" align="center" valign="middle" bgcolor="#12645d" style="width:52px;height:52px;border:2px dotted #fffcf3;background-color:#12645d;color:#fff;font:11px/1.2 'Courier New',monospace;">
-                ${month}<br>
-                <strong style="font-size:22px;">${day}</strong>
-              </td>
-            </tr></table>
+          <td style="border-top:3px solid #141414;border-bottom:1px solid #2b2b2b;padding:8px 0;">
+            <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="width:100%;">
+              <tr>
+                <td style="font:700 11px/1.3 'Courier New',Courier,monospace;letter-spacing:1px;text-transform:uppercase;color:#525252;">${escapeHtml(editionLabel)}</td>
+                <td align="right" style="font:700 11px/1.3 'Courier New',Courier,monospace;letter-spacing:1px;text-transform:uppercase;color:#525252;white-space:nowrap;">${emailCount} ${emailCount === 1 ? "Story" : "Stories"}</td>
+              </tr>
+            </table>
           </td>
         </tr>
-        <tr><td colspan="2" style="padding:24px 22px;">
-          <h1 style="margin:0;font:600 32px/1.15 Georgia,serif;">${escapeHtml(title)}</h1>
-        </td></tr>
-        <tr><td colspan="2" valign="bottom" style="padding:0 22px 22px;">
-          <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="border-top:1px solid #c8bfad;">
-            <tr>
-              <td style="padding-top:12px;font:13px/1.4 'Courier New',monospace;">${linkCount} Link${linkCount === 1 ? "" : "s"}</td>
-              <td align="right" style="padding-top:12px;">
-                <a href="${escapeHtml(appUrl(`/digests/${encodeURIComponent(digestId)}`))}" style="color:#302c25;font-size:15px;font-weight:600;">View digest &rarr;</a>
-              </td>
-            </tr>
-          </table>
-        </td></tr>
+        <tr>
+          <td align="center" style="border-bottom:4px double #141414;padding:8px 0;font:600 11px/1.3 'Courier New',Courier,monospace;letter-spacing:1px;text-transform:uppercase;color:#141414;">
+            ${escapeHtml(dateline)}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:24px 0 22px;">
+            <a href="${escapeHtml(digestUrl)}" style="color:#141414;text-decoration:none;">
+              <h1 style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:30px;font-weight:700;line-height:1.22;letter-spacing:-0.02em;color:#141414;">${escapeHtml(title)}</h1>
+            </a>
+          </td>
+        </tr>
+        <tr>
+          <td style="border-top:1px solid #b0ada4;padding:12px 0 20px;">
+            <table width="100%" cellpadding="0" cellspacing="0" role="presentation" aria-hidden="true" style="width:100%;">
+              <tr>
+                <td width="58%" valign="top" style="padding-right:12px;">
+                  <div style="height:2px;width:92%;background-color:#d4d0c7;margin-bottom:6px;font-size:0;line-height:0;">&nbsp;</div>
+                  <div style="height:2px;width:100%;background-color:#d4d0c7;margin-bottom:6px;font-size:0;line-height:0;">&nbsp;</div>
+                  <div style="height:2px;width:76%;background-color:#d4d0c7;font-size:0;line-height:0;">&nbsp;</div>
+                </td>
+                <td width="42%" valign="top" style="border-left:1px solid #b0ada4;padding-left:12px;">
+                  <div style="height:2px;width:85%;background-color:#d4d0c7;margin-bottom:6px;font-size:0;line-height:0;">&nbsp;</div>
+                  <div style="height:2px;width:100%;background-color:#d4d0c7;margin-bottom:6px;font-size:0;line-height:0;">&nbsp;</div>
+                  <div style="height:2px;width:60%;background-color:#d4d0c7;font-size:0;line-height:0;">&nbsp;</div>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="border-top:1px solid #2b2b2b;padding-top:14px;">
+            <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="width:100%;">
+              <tr>
+                <td style="font:600 12px/1.4 'Courier New',Courier,monospace;letter-spacing:0.6px;text-transform:uppercase;color:#525252;">${linkCount} ${linkCount === 1 ? "Link" : "Links"}</td>
+                <td align="right">
+                  <a href="${escapeHtml(digestUrl)}" style="color:#141414;font:700 12px/1.4 'Courier New',Courier,monospace;letter-spacing:0.8px;text-transform:uppercase;text-decoration:underline;">Read edition &rarr;</a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
       </table>
-    </td></tr>`, 480, true, `
-    <p style="margin:16px 0 0;text-align:center;">
-      <a href="${escapeHtml(preferencesUrl)}" style="color:#525252;font-size:14px;text-decoration:underline;">Update email preferences</a>
+    </td></tr>`, 480, false, `
+    <p style="margin:20px 0 0;text-align:center;">
+      <a href="${escapeHtml(preferencesUrl)}" style="color:#525252;font-size:13px;text-decoration:underline;">Update email preferences</a>
     </p>`);
 }
 
