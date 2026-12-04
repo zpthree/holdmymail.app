@@ -9,6 +9,7 @@ export async function create(args: {
   email: string;
   name: string;
   color?: string;
+  faviconUrl?: string;
   tagIds?: string[];
   digestFrequency?: string;
   digestDay?: string;
@@ -97,6 +98,7 @@ export async function update(
       | "email"
       | "name"
       | "color"
+      | "faviconUrl"
       | "tagIds"
       | "digestFrequency"
       | "digestDay"

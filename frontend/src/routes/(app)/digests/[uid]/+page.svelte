@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { lockDialogScroll } from "$lib/modalScrollLock";
   import { safeHttpUrl } from "$lib/safeUrl";
   import { auth } from "$lib/stores/auth";
-  import { pushState, replaceState, goto } from "$app/navigation";
+  import { pushState } from "$app/navigation";
   import { page } from "$app/state";
   import { refreshUnread } from "$lib/stores/inbox";
   import { emailApi, type DigestDetail } from "$lib/api";
@@ -24,28 +24,23 @@
   let digest = $derived(data.digest);
   const uid = $derived(page.params.uid);
   let requestId = 0;
-  let transitionId = 0;
   let closing = false;
-  let savedScrollY = 0;
-  let wasSelected = false;
+  let trigger: HTMLAnchorElement | null = null;
 
   function emailHref(emailId: string) {
     return `/inbox/${encodeURIComponent(emailId)}?from=${encodeURIComponent(`/digests/${uid}`)}`;
   }
 
-  $effect(() => {
-    const isSelected = Boolean(page.state.selected);
-    if (wasSelected && !isSelected && !closing) {
-      const target = savedScrollY;
-      void tick().then(() => {
-        window.scrollTo({ top: target, behavior: "instant" });
-      });
-    }
-    if (!isSelected) {
-      closing = false;
-    }
-    wasSelected = isSelected;
-  });
+  function showEmailDialog(dialog: HTMLDialogElement) {
+    closing = false;
+    dialog.showModal();
+    return {
+      destroy() {
+        dialog.close();
+        trigger?.focus({ preventScroll: true });
+      },
+    };
+  }
 
   let overrides = $derived.by((): Record<string, boolean> => {
     // A freshly loaded digest already contains the latest saved states.
@@ -76,39 +71,6 @@
     }
   }
 
-  async function runViewTransition(
-    update: () => void | Promise<void>,
-    afterTick?: () => void,
-  ) {
-    const apply = async () => {
-      await update();
-      await tick();
-      afterTick?.();
-    };
-
-    if (
-      typeof document === "undefined" ||
-      typeof document.startViewTransition !== "function" ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      await apply();
-      return;
-    }
-
-    const currentTransitionId = ++transitionId;
-    document.documentElement.dataset.digestTransition = "true";
-    const transition = document.startViewTransition(apply);
-    transition.finished
-      .catch(() => {})
-      .finally(() => {
-        if (transitionId === currentTransitionId) {
-          delete document.documentElement.dataset.digestTransition;
-        }
-      });
-
-    await transition.updateCallbackDone.catch(() => {});
-  }
-
   async function openEmail(event: MouseEvent, emailId: string) {
     if (
       event.metaKey ||
@@ -120,55 +82,24 @@
       return;
     event.preventDefault();
     const id = ++requestId;
-    const href = emailHref(emailId);
+    const link = event.currentTarget as HTMLAnchorElement;
     const currentUrl = page.url.href;
+    const token = $auth.token;
+    errors[emailId] = "";
     try {
-      const email = await getCachedEmail(emailId, $auth.token);
-      if (id !== requestId || currentUrl !== page.url.href) return;
-      if (!page.state.selected) {
-        savedScrollY = window.scrollY;
-      }
-      const navigate = page.state.selected ? replaceState : pushState;
-      await runViewTransition(
-        () => {
-          navigate(href, { selected: { email, from: `/digests/${uid}` } });
-        },
-        () => {
-          window.scrollTo({ top: 0, behavior: "instant" });
-        },
-      );
+      const email = await getCachedEmail(emailId, token);
+      if (id !== requestId || currentUrl !== page.url.href || token !== $auth.token) return;
+      trigger = link;
+      pushState(emailHref(emailId), { selected: { email, from: `/digests/${uid}` } });
     } catch {
-      if (id === requestId && currentUrl === page.url.href) await goto(href);
+      if (id === requestId) errors[emailId] = "Couldn’t open this email. Please try again.";
     }
   }
 
   function closeEmail() {
     if (closing || !page.state.selected) return;
     closing = true;
-    requestId++;
-    const scrollTarget = savedScrollY;
-    void runViewTransition(
-      () =>
-        new Promise<void>((resolve) => {
-          let settled = false;
-          let timer: ReturnType<typeof setTimeout>;
-          const done = () => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
-            window.removeEventListener("popstate", done);
-            resolve();
-          };
-          window.addEventListener("popstate", done, { once: true });
-          history.back();
-          timer = setTimeout(done, 250);
-        }),
-      () => {
-        window.scrollTo({ top: scrollTarget, behavior: "instant" });
-      },
-    ).finally(() => {
-      closing = false;
-    });
+    history.back();
   }
 
   function hideMedia(img: HTMLImageElement) {
@@ -432,17 +363,27 @@
 {/if}
 
 {#if digest && page.state.selected}
-  <InboxUID
-    data={page.state.selected}
-    onRead={(id) => recordRead(id, true)}
-    onBack={closeEmail}
-    shallow
-  />
-{:else}
+  <dialog
+    class="email-dialog"
+    use:showEmailDialog
+    use:lockDialogScroll
+    closedby="any"
+    aria-label={page.state.selected.email?.subject || "Email"}
+    oncancel={(event) => {
+      event.preventDefault();
+      closeEmail();
+    }}
+  >
+    <InboxUID
+      data={page.state.selected}
+      onRead={(id) => recordRead(id, true)}
+      onClose={closeEmail}
+      shallow
+    />
+  </dialog>
+{/if}
+
   <div class="digest-container">
-    <nav class="digest-nav">
-      <a href="/digests" class="back">← Back to Digests</a>
-    </nav>
 
     {#if digest}
       <article class="newspaper">
@@ -486,6 +427,7 @@
 
                 <a
                   class="story-link"
+                  aria-haspopup="dialog"
                   href={emailHref(lead.id)}
                   onclick={(event) => openEmail(event, lead.id)}
                   onpointerenter={() =>
@@ -545,6 +487,7 @@
 
                       <a
                         class="story-link"
+                        aria-haspopup="dialog"
                         href={emailHref(email.id)}
                         onclick={(event) => openEmail(event, email.id)}
                         onpointerenter={() =>
@@ -633,6 +576,7 @@
 
                       <a
                         class="story-link"
+                        aria-haspopup="dialog"
                         href={emailHref(email.id)}
                         onclick={(event) => openEmail(event, email.id)}
                         onpointerenter={() =>
@@ -753,7 +697,6 @@
       <div class="error">Digest not found</div>
     {/if}
   </div>
-{/if}
 
 <style>
   .digest-container {
@@ -763,27 +706,6 @@
     margin: 0 auto;
     padding: clamp(1.25rem, 3.5vw, 2.25rem) clamp(0.9rem, 3vw, 2rem) 3.5rem;
     max-width: var(--shell-width);
-  }
-
-  .digest-nav {
-    display: flex;
-    align-items: center;
-    margin-bottom: 1.25rem;
-    border-bottom: 1px solid var(--border-hairline);
-    padding-bottom: 0.85rem;
-  }
-
-  .back {
-    color: var(--ink-muted);
-    font-weight: 500;
-    font-size: var(--fs-sm);
-    text-decoration: none;
-
-    &:hover {
-      color: var(--ink);
-      text-decoration: underline;
-      text-underline-offset: 2px;
-    }
   }
 
   /* Broadsheet container */
@@ -1288,9 +1210,35 @@
     }
   }
 
-  :global(:root[data-digest-transition]::view-transition-old(root)),
-  :global(:root[data-digest-transition]::view-transition-new(root)) {
-    animation-duration: 220ms;
-    animation-timing-function: ease;
+  .email-dialog {
+    position: fixed;
+    inset: 0;
+    width: min(var(--container-width), calc(100% - 1.5rem));
+    max-height: calc(100dvh - 1.5rem);
+    margin: auto;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  .email-dialog[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .email-dialog::backdrop {
+    background-color: light-dark(rgb(255 255 255 / 72%), rgb(0 0 0 / 72%));
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .email-dialog[open]::backdrop {
+      animation: fade-in 60ms ease-out;
+    }
+  }
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
 </style>

@@ -390,7 +390,7 @@
   }
 
   code {
-    border-radius: 4px;
+    border-radius: var(--br-sm);
     background: var(--surface-subtle);
     border: 1px solid var(--border-hairline);
     padding: 0.08rem 0.35rem;

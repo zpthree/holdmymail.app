@@ -332,7 +332,7 @@
     border: 1px solid var(--rule-dark);
     border-radius: 1px;
     background-color: var(--paper-surface);
-    background-image: url("/newsprint-texture.svg");
+    background-image: var(--newsprint-texture);
     background-repeat: repeat;
     background-size: 400px 400px;
     box-shadow:

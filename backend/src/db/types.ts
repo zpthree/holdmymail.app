@@ -73,6 +73,7 @@ export interface TagDoc {
 }
 
 export interface SenderDoc {
+  faviconUrl?: string;
   inboundManaged?: boolean;
   userId: string;
   email: string;

@@ -385,7 +385,7 @@
   }
 
   .favicon {
-    border-radius: 3px;
+    border-radius: var(--br-sm);
   }
 
   .link-desc {

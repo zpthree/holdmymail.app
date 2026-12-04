@@ -24,6 +24,15 @@ function validSenderInput(body: Record<string, unknown> | null): boolean {
     const value = body[field];
     if (value !== undefined && (typeof value !== "string" || value.length > 320)) return false;
   }
+  if (body.faviconUrl !== undefined && body.faviconUrl !== "") {
+    if (typeof body.faviconUrl !== "string" || body.faviconUrl.length > 2048) return false;
+    try {
+      const url = new URL(body.faviconUrl);
+      if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) return false;
+    } catch {
+      return false;
+    }
+  }
   return body.tags === undefined || validTagNames(body.tags);
 }
 
@@ -56,6 +65,7 @@ senderRoutes.post("/", async (c) => {
     name,
     color,
     tagIds,
+    faviconUrl: body.faviconUrl,
     digestFrequency,
     digestDay,
     digestTime,
@@ -126,6 +136,7 @@ senderRoutes.put("/:id", async (c) => {
       email: body.email,
       name: body.name,
       color: body.color,
+      faviconUrl: body.faviconUrl,
       tagIds,
       digestFrequency: body.digestFrequency,
       digestDay: body.digestDay,

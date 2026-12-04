@@ -427,7 +427,7 @@
       color 150ms ease;
     cursor: pointer;
     border: none;
-    border-radius: 4px;
+    border-radius: var(--br-sm);
     background: transparent;
     padding: 0.32rem 0.75rem;
     color: var(--ink-muted);

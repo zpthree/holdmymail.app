@@ -571,7 +571,7 @@
       background-color 150ms ease,
       border-color 150ms ease;
     border: 1px solid var(--accent-fill);
-    border-radius: 6px;
+    border-radius: var(--br-sm);
     background: var(--accent-fill);
     padding: 0.45rem 1rem;
     color: var(--on-accent);
@@ -671,7 +671,7 @@
     max-inline-size: 100%;
     margin: 0;
     border: 1px solid var(--on-accent);
-    border-radius: 6px;
+    border-radius: var(--br-sm);
     background: var(--accent-fill);
     padding: 0.3rem 0.65rem;
     color: var(--on-accent);
@@ -693,7 +693,7 @@
       border-color 150ms ease,
       box-shadow 150ms ease;
     border: 1px solid var(--border-strong);
-    border-radius: 6px;
+    border-radius: var(--br-sm);
     background: var(--surface);
     overflow: hidden;
   }
@@ -773,7 +773,7 @@
       transform 100ms ease;
     cursor: pointer;
     border: 1px solid var(--accent-fill);
-    border-radius: 6px;
+    border-radius: var(--br-sm);
     background: var(--accent-fill);
     padding: 0.85rem 1.4rem;
     color: var(--on-accent);
@@ -918,7 +918,7 @@
       transform 180ms ease;
     cursor: zoom-in;
     border: 1px solid var(--border-hairline);
-    border-radius: 10px;
+    border-radius: var(--br-lg);
     background: var(--digest-background);
     padding: 0;
     overflow: hidden;
@@ -979,7 +979,7 @@
     display: flex;
     flex-direction: column;
     border: 1px solid var(--border-hairline);
-    border-radius: 10px;
+    border-radius: var(--br-lg);
     background: var(--surface);
     padding: 1.75rem;
   }
@@ -1060,7 +1060,7 @@
       border-color 160ms ease,
       background-color 160ms ease;
     border: 1px solid var(--border-strong);
-    border-radius: 6px;
+    border-radius: var(--br-sm);
     background: var(--surface);
     padding: 0.85rem 1.4rem;
     color: var(--ink);
@@ -1081,7 +1081,7 @@
   }
 
   .cta-card {
-    border-radius: 12px;
+    border-radius: var(--br-xl);
     background: var(--accent-fill);
     padding-block: clamp(1.25rem, 2.75vw, 2.125rem);
     padding-inline: clamp(1.5rem, 4vw, 3.25rem);
@@ -1222,7 +1222,7 @@
     flex-direction: column;
     z-index: 1;
     box-shadow: 0 28px 64px rgba(0, 0, 0, 0.35);
-    border-radius: 12px;
+    border-radius: var(--br-xl);
     background: var(--surface);
     width: 100%;
     max-width: 1040px;
@@ -1301,7 +1301,7 @@
     min-width: 44px;
     min-height: 44px;
     border: 1px solid var(--border-hairline);
-    border-radius: 6px;
+    border-radius: var(--br-sm);
     background: var(--surface);
     color: var(--ink);
     cursor: pointer;
@@ -1310,7 +1310,7 @@
   .lightbox-media img {
     display: block;
     margin: 0 auto;
-    border-radius: 6px;
+    border-radius: var(--br-sm);
     max-width: 100%;
     height: auto;
   }

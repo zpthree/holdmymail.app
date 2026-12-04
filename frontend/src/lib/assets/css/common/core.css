@@ -20,7 +20,7 @@ body {
 
 body {
   background-color: var(--bg-color);
-  background-image: url("/newsprint-texture.svg");
+  background-image: var(--newsprint-texture);
   background-repeat: repeat;
   background-size: 400px 400px;
   color: var(--text-color);

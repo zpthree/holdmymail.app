@@ -723,7 +723,7 @@
   .theme-picker { min-width: 0; padding: 0; margin: 0; border: 0; }
   .theme-picker legend { padding: 0; margin-bottom: .7rem; font-weight: 550; }
   .theme-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.4rem, 1vw, .85rem); }
-  label.theme-card { position: relative; display: block; overflow: hidden; border: 1px solid #aaaab055; border-radius: 6px; background: #fafafa; color: #171719; cursor: pointer; }
+  label.theme-card { position: relative; display: block; overflow: hidden; border: 1px solid #aaaab055; border-radius: var(--br-sm); background: #fafafa; color: #171719; cursor: pointer; }
   .theme-card[data-preview="dark"] { background: #0d0d10; color: white; }
   .theme-card[data-preview="system"] { background: linear-gradient(90deg, #0d0d10 50%, #fafafa 50%); color: white; }
   .theme-card:has(:checked) { outline: 2px solid #387aff; }

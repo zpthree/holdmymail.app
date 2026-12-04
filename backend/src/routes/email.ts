@@ -14,7 +14,7 @@ type Env = {
 
 async function hydrateEmailsWithTags<
   T extends { senderId?: string; fromEmail: string },
->(userId: string, items: T[]): Promise<(T & { tags: HydratedTag[] })[]> {
+>(userId: string, items: T[]) {
   if (items.length === 0) return [];
 
   const senderIds = [
@@ -45,7 +45,11 @@ async function hydrateEmailsWithTags<
     const emailTags = (sender?.tagIds ?? [])
       .map((id) => tagById.get(id))
       .filter((t): t is HydratedTag => t !== undefined);
-    return { ...email, tags: emailTags };
+    return {
+      ...email,
+      tags: emailTags,
+      source: sender ? { id: sender._id, name: sender.name, color: sender.color, email: sender.email, faviconUrl: sender.faviconUrl } : null,
+    };
   });
 }
 
@@ -225,11 +229,8 @@ emailRoutes.get("/:id", async (c) => {
   }
 
   const [hydrated] = await hydrateEmailsWithTags(userId, [email]);
-  const tagKey = hydrated.tags
-    .map((t) => `${t._id}:${t.name}:${t.color ?? ""}`)
-    .join(",");
-  const tagHash = tagKey ? Bun.hash(tagKey).toString(16) : "0";
-  const etag = `W/"${email._id}-${email.read ? 1 : 0}-${email.delivered ? 1 : 0}-${email.scheduledFor ?? 0}-${tagHash}"`;
+  const metadataHash = Bun.hash(JSON.stringify([hydrated.tags, hydrated.source])).toString(16);
+  const etag = `W/"${email._id}-${email.read ? 1 : 0}-${email.delivered ? 1 : 0}-${email.scheduledFor ?? 0}-${metadataHash}"`;
   c.header("ETag", etag);
   c.header("Cache-Control", "private, no-cache");
 

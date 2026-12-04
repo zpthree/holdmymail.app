@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Avatar from "$lib/components/Avatar.svelte";
+  import { sourceFavicon } from "$lib/sourceFavicon";
   import type { Sender } from "$lib/api";
   import SEO from "$lib/components/SEO.svelte";
   import TagHash from "$lib/components/TagHash.svelte";
@@ -40,7 +42,7 @@
           <div class="sender-card">
             <div class="sender-header">
               <div class="sender-avatar" aria-hidden="true">
-                {(sender.name.trim() || sender.email).charAt(0).toUpperCase()}
+                <Avatar src={sourceFavicon(sender.email, sender.faviconUrl)} label={sender.name.trim() || sender.email} loading="lazy" />
               </div>
               {#if sender.tags.length > 0}
                 <div class="sender-tags">
@@ -186,6 +188,11 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: 0.75rem;
+  }
+
+  .sender-avatar :global(.avatar-frame) {
+    width: 100%;
+    height: 100%;
   }
 
   .sender-avatar {

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Avatar from "$lib/components/Avatar.svelte";
+  import { sourceFavicon } from "$lib/sourceFavicon";
   import { onDestroy, untrack } from "svelte";
   import { auth } from "$lib/stores/auth";
   import { clearEmailCache } from "$lib/stores/emailCache";
@@ -21,6 +23,7 @@
   // Form fields initialized synchronously for SSR and re-synced only on sender change
   let name = $state(initialSender?.name ?? "");
   let email = $state(initialSender?.email ?? "");
+  let faviconUrl = $state(initialSender?.faviconUrl ?? "");
   let color = $state(initialSender?.color || "#0066cc");
   let tags = $state(initialSender ? initialSender.tags.map((t) => t.name).join(", ") : "");
   let digestFrequency = $state(initialSender?.digestFrequency || "");
@@ -48,6 +51,7 @@
     saving = false;
     name = s.name;
     email = s.email;
+    faviconUrl = s.faviconUrl ?? "";
     color = s.color || "#0066cc";
     tags = s.tags.map((t) => t.name).join(", ");
     digestFrequency = s.digestFrequency || "";
@@ -78,6 +82,7 @@
         {
           name: name.trim(),
           email: email.trim(),
+          faviconUrl: faviconUrl.trim(),
           color,
           tags: tagList,
           digestFrequency: digestFrequency || undefined,
@@ -128,6 +133,13 @@
       </div>
 
       <div class="field">
+        <label for="favicon-url">Favicon URL <span class="label-hint">optional</span></label>
+        <input id="favicon-url" type="url" pattern="https?://.+" maxlength="2048"
+          bind:value={faviconUrl} placeholder="https://example.com" aria-describedby="favicon-hint" />
+        <small id="favicon-hint">Enter a website origin or a direct icon URL. Leave blank to use the email domain.</small>
+      </div>
+
+      <div class="field">
         <label for="tags"
           >Tags <span class="label-hint">comma-separated</span></label
         >
@@ -167,7 +179,7 @@
             style:--source-color={color}
             style:--fallback-ink={contrastInk(color)}
           >
-            {name ? name.charAt(0).toUpperCase() : "?"}
+            <Avatar src={sourceFavicon(email, faviconUrl)} label={name || "?"} />
           </label>
           <span class="color-value">{color}</span>
         </div>
@@ -386,6 +398,11 @@
     align-items: center;
     gap: 0.75rem;
     margin-top: 0.75rem;
+  }
+
+  .preview-avatar :global(.avatar-frame) {
+    width: 100%;
+    height: 100%;
   }
 
   .preview-avatar {

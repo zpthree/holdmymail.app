@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Avatar from "$lib/components/Avatar.svelte";
+  import { sourceFavicon } from "$lib/sourceFavicon";
   import { auth } from "$lib/stores/auth";
   import { senderApi, type Sender, type EmailSummary } from "$lib/api";
   import { page } from "$app/stores";
@@ -74,7 +76,7 @@
         style:--source-color={color}
         style:--fallback-ink={contrastInk(color)}
       >
-        {sender.name.charAt(0).toUpperCase()}
+        <Avatar src={sourceFavicon(sender.email, sender.faviconUrl)} label={sender.name} />
       </div>
       <div class="sender-header-info">
         <h1>{sender.name}</h1>
@@ -185,6 +187,11 @@
     align-items: flex-start;
     gap: 1.15rem;
     margin-bottom: 2.25rem;
+  }
+
+  .sender-avatar :global(.avatar-frame) {
+    width: 100%;
+    height: 100%;
   }
 
   .sender-avatar {

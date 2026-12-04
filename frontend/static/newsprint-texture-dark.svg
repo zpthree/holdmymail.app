@@ -1,0 +1,251 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+  <defs>
+    <filter id="paper-grain" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence
+        type="fractalNoise"
+        baseFrequency="0.82"
+        numOctaves="3"
+        seed="7"
+        stitchTiles="stitch"
+      />
+      <feColorMatrix
+        type="matrix"
+        values="
+          0    0    0    0 0.92
+          0    0    0    0 0.90
+          0    0    0    0 0.86
+          0.04 0.04 0.04 0 0"
+      />
+    </filter>
+  </defs>
+
+  <!-- Subtle newsprint fiber tooth -->
+  <rect width="100%" height="100%" filter="url(#paper-grain)" />
+
+  <!-- Faint recycled paper fibers -->
+  <g fill="none" stroke="#eae4d8" stroke-width="0.55" stroke-linecap="round">
+    <path d="M348.5 383.1 Q349.9 379.7 352.4 377" opacity="0.098" />
+    <path d="M355.6 355.8 Q359.4 353.7 363.7 353.5" opacity="0.179" />
+    <path d="M396.6 241.5 Q399.3 241.8 401.7 240.5" opacity="0.123" />
+    <path d="M44.3 389 Q46.6 389.9 47.7 392" opacity="0.162" />
+    <path d="M125.4 106.6 Q127.8 104.2 131 102.7" opacity="0.137" />
+    <path d="M177.4 193.3 Q177.3 189.7 177.2 186.2" opacity="0.151" />
+    <path d="M198.1 78.5 Q197.8 75.1 196.9 71.9" opacity="0.12" />
+    <path d="M193.1 391.7 Q191 391.8 190.2 393.7" opacity="0.151" />
+    <path d="M397.3 164.9 Q398.1 161.6 398 158.2" opacity="0.094" />
+    <path d="M247.5 95 Q246.3 98.1 247.2 101.3" opacity="0.115" />
+    <path d="M344.2 391.5 Q346.4 389.9 346.9 387.2" opacity="0.12" />
+    <path d="M87.5 126 Q87.8 129.3 87.7 132.7" opacity="0.179" />
+    <path d="M325.5 120.6 Q325 122.4 325.8 124" opacity="0.12" />
+    <path d="M143.5 72.1 Q143.2 70.1 144.2 68.3" opacity="0.183" />
+    <path d="M173.3 243.1 Q170.7 240.2 167.3 238.3" opacity="0.118" />
+    <path d="M31.4 286.3 Q28.7 282.5 27.4 278" opacity="0.094" />
+    <path d="M239.7 16.7 Q241.4 16.6 243.1 16.4" opacity="0.081" />
+    <path d="M160.9 52.9 Q160.5 56.6 161.9 60" opacity="0.078" />
+    <path d="M211.2 14.9 Q206.6 13.8 202 14.5" opacity="0.174" />
+    <path d="M242.5 39 Q240.2 37 237.2 36.8" opacity="0.151" />
+    <path d="M6.5 359.9 Q4.5 357.9 2.3 356.1" opacity="0.154" />
+    <path d="M186.7 48.6 Q187.1 44.3 188.7 40.4" opacity="0.162" />
+    <path d="M300.9 303.6 Q302.4 300.7 303.9 297.7" opacity="0.127" />
+    <path d="M189.8 399.8 Q184.9 399.6 180.1 399.9" opacity="0.108" />
+    <path d="M321.9 129.6 Q321.5 131.3 321 133" opacity="0.137" />
+    <path d="M99.5 142.5 Q96.5 138.7 92.8 135.6" opacity="0.078" />
+    <path d="M258.5 41.9 Q259.5 39.2 260.5 36.6" opacity="0.183" />
+    <path d="M254.7 236 Q256.2 233.8 256.7 231.2" opacity="0.14" />
+    <path d="M129.6 11 Q132.4 9.4 135.5 8.4" opacity="0.179" />
+    <path d="M92.8 305 Q91 300.8 88.2 297.3" opacity="0.134" />
+    <path d="M253.5 244.9 Q251 246.3 249.1 248.3" opacity="0.084" />
+    <path d="M118 93.5 Q116.3 91.5 114.5 89.7" opacity="0.172" />
+    <path d="M163.8 54.3 Q165.8 53.6 168 53.6" opacity="0.085" />
+    <path d="M125.1 33.6 Q121.8 37.1 117.4 39.2" opacity="0.182" />
+    <path d="M114.3 181.1 Q109.7 180.4 105.1 181.2" opacity="0.154" />
+    <path d="M271.7 250 Q275.3 248.6 279.1 248.4" opacity="0.147" />
+    <path d="M217.3 157.8 Q215.1 154.9 214.1 151.4" opacity="0.078" />
+    <path d="M93.4 217.5 Q95.5 213.1 97.6 208.7" opacity="0.111" />
+    <path d="M358.8 368.2 Q360.5 366.1 362.2 364" opacity="0.164" />
+    <path d="M255.2 191.3 Q259.3 188.7 263.6 186.6" opacity="0.151" />
+    <path d="M134.3 176.6 Q137.9 176.5 141.5 177.2" opacity="0.113" />
+    <path d="M332.9 27.7 Q330.1 31.7 327 35.6" opacity="0.088" />
+    <path d="M149.5 394.8 Q147.4 396.1 145 396.3" opacity="0.162" />
+    <path d="M17.9 314.6 Q21.5 311.1 26.1 308.9" opacity="0.134" />
+    <path d="M128.5 56.3 Q131.5 60 135.7 62.4" opacity="0.094" />
+    <path d="M40.8 31.5 Q42.7 28.9 45.5 27.3" opacity="0.183" />
+    <path d="M174.5 365.6 Q172.1 365.8 169.9 366.8" opacity="0.115" />
+    <path d="M5 255.2 Q8.1 255.5 10.7 253.7" opacity="0.162" />
+  </g>
+
+  <!-- Sparse, soft ink/pulp flecks -->
+  <g fill="#f2ede4">
+    <circle cx="77" cy="0" r="0.45" opacity="0.15" />
+    <ellipse cx="69.6" cy="3" rx="0.76" ry="0.45" opacity="0.16" />
+    <ellipse cx="132" cy="5.2" rx="1.14" ry="0.76" opacity="0.174" />
+    <circle cx="180" cy="7" r="0.45" opacity="0.134" />
+    <circle cx="271" cy="9" r="0.45" opacity="0.151" />
+    <ellipse cx="369.4" cy="10" rx="0.76" ry="0.45" opacity="0.169" />
+    <circle cx="168" cy="13" r="0.45" opacity="0.151" />
+    <circle cx="190" cy="14" r="0.45" opacity="0.15" />
+    <circle cx="268.5" cy="16.6" r="0.76" opacity="0.144" />
+    <ellipse cx="90" cy="18.7" rx="0.45" ry="0.76" opacity="0.151" />
+    <circle cx="50.2" cy="22.3" r="0.76" opacity="0.151" />
+    <ellipse cx="10" cy="27.2" rx="1.14" ry="0.76" opacity="0.21" />
+    <circle cx="24.8" cy="30.4" r="0.76" opacity="0.154" />
+    <circle cx="74" cy="34" r="0.45" opacity="0.127" />
+    <ellipse cx="203" cy="38.7" rx="0.45" ry="0.76" opacity="0.174" />
+    <circle cx="40.2" cy="40.2" r="0.76" opacity="0.182" />
+    <circle cx="122.7" cy="42.2" r="0.76" opacity="0.176" />
+    <circle cx="52" cy="45" r="0.45" opacity="0.143" />
+    <ellipse cx="118.2" cy="48" rx="0.76" ry="1.14" opacity="0.199" />
+    <circle cx="16.3" cy="50.8" r="0.76" opacity="0.199" />
+    <circle cx="109.2" cy="52.4" r="0.76" opacity="0.174" />
+    <circle cx="105.3" cy="53.6" r="0.76" opacity="0.225" />
+    <circle cx="0" cy="55" r="0.45" opacity="0.14" />
+    <circle cx="322" cy="57" r="0.45" opacity="0.13" />
+    <circle cx="139.5" cy="60.5" r="0.76" opacity="0.134" />
+    <ellipse cx="148" cy="63.5" rx="0.45" ry="0.76" opacity="0.133" />
+    <circle cx="104" cy="65" r="0.45" opacity="0.137" />
+    <circle cx="326" cy="67" r="0.45" opacity="0.164" />
+    <circle cx="65" cy="69" r="0.45" opacity="0.14" />
+    <circle cx="325" cy="70" r="0.45" opacity="0.13" />
+    <ellipse cx="29.5" cy="72" rx="0.76" ry="0.45" opacity="0.189" />
+    <ellipse cx="308.4" cy="75.6" rx="0.76" ry="1.25" opacity="0.15" />
+    <circle cx="282" cy="78" r="0.45" opacity="0.15" />
+    <circle cx="300.4" cy="79.9" r="0.76" opacity="0.216" />
+    <ellipse cx="160" cy="83.5" rx="0.45" ry="0.76" opacity="0.137" />
+    <circle cx="396" cy="86" r="0.45" opacity="0.14" />
+    <circle cx="219" cy="88" r="0.45" opacity="0.182" />
+    <ellipse cx="95.5" cy="91" rx="0.76" ry="0.45" opacity="0.143" />
+    <circle cx="66.2" cy="98.8" r="1.14" opacity="0.167" />
+    <ellipse cx="44.5" cy="103" rx="0.76" ry="0.45" opacity="0.203" />
+    <ellipse cx="103.4" cy="104" rx="0.76" ry="0.45" opacity="0.154" />
+    <ellipse cx="279.4" cy="106" rx="0.76" ry="0.45" opacity="0.157" />
+    <ellipse cx="173" cy="108.4" rx="0.45" ry="0.76" opacity="0.183" />
+    <circle cx="238" cy="110" r="0.45" opacity="0.127" />
+    <ellipse cx="300.5" cy="116" rx="0.76" ry="0.45" opacity="0.134" />
+    <circle cx="252" cy="120.4" r="1.14" opacity="0.199" />
+    <ellipse cx="225" cy="122.6" rx="0.45" ry="0.76" opacity="0.16" />
+    <circle cx="147.8" cy="125.2" r="0.76" opacity="0.174" />
+    <circle cx="384" cy="127" r="0.45" opacity="0.127" />
+    <ellipse cx="190" cy="130.7" rx="0.45" ry="0.76" opacity="0.183" />
+    <ellipse cx="20.3" cy="131" rx="0.76" ry="0.45" opacity="0.182" />
+    <circle cx="110.2" cy="134.8" r="1.14" opacity="0.213" />
+    <circle cx="286" cy="140" r="0.45" opacity="0.13" />
+    <circle cx="343" cy="144" r="0.45" opacity="0.14" />
+    <circle cx="390" cy="147" r="0.45" opacity="0.13" />
+    <ellipse cx="10" cy="151.7" rx="0.45" ry="0.76" opacity="0.154" />
+    <circle cx="20" cy="153" r="0.45" opacity="0.147" />
+    <ellipse cx="320" cy="154.5" rx="0.45" ry="0.76" opacity="0.127" />
+    <circle cx="291" cy="157" r="0.45" opacity="0.221" />
+    <ellipse cx="279" cy="159.5" rx="0.45" ry="0.76" opacity="0.133" />
+    <circle cx="307" cy="160" r="0.45" opacity="0.15" />
+    <circle cx="206.4" cy="164.7" r="0.76" opacity="0.209" />
+    <circle cx="118" cy="166" r="0.45" opacity="0.127" />
+    <ellipse cx="264.4" cy="167" rx="0.76" ry="0.45" opacity="0.144" />
+    <ellipse cx="304.7" cy="170.7" rx="1.14" ry="0.76" opacity="0.21" />
+    <ellipse cx="206.4" cy="173" rx="0.76" ry="0.45" opacity="0.154" />
+    <circle cx="123" cy="175" r="0.45" opacity="0.14" />
+    <circle cx="378" cy="175" r="0.45" opacity="0.157" />
+    <ellipse cx="215" cy="179.6" rx="0.45" ry="0.76" opacity="0.249" />
+    <circle cx="172.5" cy="180.7" r="0.76" opacity="0.157" />
+    <circle cx="378" cy="182" r="0.45" opacity="0.193" />
+    <circle cx="123" cy="184" r="0.45" opacity="0.154" />
+    <circle cx="204" cy="186" r="0.45" opacity="0.151" />
+    <ellipse cx="86" cy="188.3" rx="0.45" ry="0.76" opacity="0.15" />
+    <circle cx="250.8" cy="189.4" r="0.76" opacity="0.162" />
+    <circle cx="106" cy="191" r="0.45" opacity="0.127" />
+    <circle cx="310" cy="192" r="0.45" opacity="0.162" />
+    <circle cx="266" cy="194" r="0.45" opacity="0.14" />
+    <ellipse cx="219.5" cy="195" rx="0.76" ry="0.45" opacity="0.13" />
+    <circle cx="227.7" cy="196.7" r="1.14" opacity="0.216" />
+    <ellipse cx="246" cy="198.7" rx="0.45" ry="0.76" opacity="0.172" />
+    <ellipse cx="272" cy="199.4" rx="0.45" ry="0.76" opacity="0.16" />
+    <ellipse cx="187" cy="202.5" rx="0.45" ry="0.76" opacity="0.127" />
+    <circle cx="221.6" cy="203.6" r="0.76" opacity="0.213" />
+    <ellipse cx="323.3" cy="206.8" rx="0.76" ry="1.14" opacity="0.147" />
+    <circle cx="9" cy="208" r="0.45" opacity="0.134" />
+    <ellipse cx="318.5" cy="209" rx="0.76" ry="0.45" opacity="0.134" />
+    <circle cx="200.4" cy="211.6" r="0.76" opacity="0.21" />
+    <circle cx="222" cy="212" r="0.45" opacity="0.14" />
+    <circle cx="370" cy="212" r="0.45" opacity="0.147" />
+    <circle cx="6.7" cy="214.2" r="0.76" opacity="0.157" />
+    <ellipse cx="287" cy="215.5" rx="0.45" ry="0.76" opacity="0.143" />
+    <circle cx="92.3" cy="217.8" r="0.76" opacity="0.174" />
+    <circle cx="244" cy="220" r="0.45" opacity="0.127" />
+    <ellipse cx="86" cy="223.4" rx="0.45" ry="0.76" opacity="0.183" />
+    <circle cx="281" cy="224" r="0.45" opacity="0.14" />
+    <circle cx="115" cy="225" r="0.45" opacity="0.151" />
+    <ellipse cx="282" cy="226.2" rx="0.45" ry="0.76" opacity="0.186" />
+    <circle cx="218" cy="228" r="0.45" opacity="0.147" />
+    <ellipse cx="236" cy="229.6" rx="0.45" ry="0.76" opacity="0.147" />
+    <circle cx="274.9" cy="231" r="1.14" opacity="0.147" />
+    <circle cx="172" cy="232" r="0.45" opacity="0.13" />
+    <circle cx="92.3" cy="233.7" r="0.76" opacity="0.151" />
+    <circle cx="299" cy="235" r="0.45" opacity="0.242" />
+    <ellipse cx="121.5" cy="238" rx="0.76" ry="0.45" opacity="0.199" />
+    <circle cx="50" cy="242" r="0.45" opacity="0.143" />
+    <ellipse cx="233" cy="242.5" rx="0.45" ry="0.76" opacity="0.133" />
+    <circle cx="352" cy="243" r="0.45" opacity="0.144" />
+    <circle cx="97" cy="245" r="0.45" opacity="0.218" />
+    <circle cx="164" cy="248" r="0.45" opacity="0.143" />
+    <ellipse cx="283.4" cy="251" rx="0.76" ry="0.45" opacity="0.172" />
+    <ellipse cx="191" cy="253.5" rx="0.45" ry="0.76" opacity="0.13" />
+    <circle cx="28" cy="256" r="0.45" opacity="0.134" />
+    <circle cx="40.4" cy="263.5" r="1.35" opacity="0.176" />
+    <circle cx="119" cy="263" r="0.45" opacity="0.13" />
+    <circle cx="187" cy="265" r="0.45" opacity="0.134" />
+    <circle cx="67" cy="268" r="0.45" opacity="0.134" />
+    <circle cx="190" cy="271" r="0.45" opacity="0.134" />
+    <circle cx="248" cy="273" r="0.45" opacity="0.172" />
+    <circle cx="227.5" cy="274.5" r="0.76" opacity="0.144" />
+    <circle cx="287" cy="277" r="0.45" opacity="0.127" />
+    <circle cx="282" cy="279" r="0.45" opacity="0.127" />
+    <ellipse cx="353.3" cy="281.5" rx="1.35" ry="1.14" opacity="0.223" />
+    <ellipse cx="321.4" cy="282" rx="0.76" ry="0.45" opacity="0.174" />
+    <circle cx="253" cy="285" r="0.45" opacity="0.14" />
+    <circle cx="336.2" cy="286.7" r="0.76" opacity="0.157" />
+    <circle cx="224" cy="288" r="0.45" opacity="0.13" />
+    <circle cx="243" cy="291" r="0.45" opacity="0.144" />
+    <circle cx="214" cy="293" r="0.45" opacity="0.144" />
+    <circle cx="22" cy="295" r="0.45" opacity="0.127" />
+    <ellipse cx="18.8" cy="297" rx="0.76" ry="0.45" opacity="0.192" />
+    <ellipse cx="216.6" cy="299" rx="0.76" ry="0.45" opacity="0.183" />
+    <ellipse cx="260.5" cy="302" rx="0.76" ry="0.45" opacity="0.134" />
+    <circle cx="309.3" cy="304.5" r="0.76" opacity="0.196" />
+    <ellipse cx="302.5" cy="307" rx="0.76" ry="0.45" opacity="0.134" />
+    <circle cx="253" cy="310" r="0.45" opacity="0.137" />
+    <circle cx="332" cy="312" r="0.45" opacity="0.133" />
+    <ellipse cx="263.5" cy="313" rx="0.76" ry="0.45" opacity="0.127" />
+    <circle cx="234" cy="316" r="0.45" opacity="0.13" />
+    <circle cx="226" cy="320" r="0.45" opacity="0.14" />
+    <ellipse cx="146" cy="324.7" rx="0.45" ry="0.76" opacity="0.172" />
+    <circle cx="221" cy="325" r="0.45" opacity="0.154" />
+    <ellipse cx="21.5" cy="329" rx="0.76" ry="0.45" opacity="0.137" />
+    <circle cx="101" cy="330" r="0.45" opacity="0.133" />
+    <circle cx="176.8" cy="333.2" r="0.76" opacity="0.162" />
+    <circle cx="36" cy="335" r="0.45" opacity="0.133" />
+    <circle cx="381.8" cy="338.3" r="0.76" opacity="0.162" />
+    <circle cx="347" cy="339" r="0.45" opacity="0.143" />
+    <ellipse cx="396" cy="340.5" rx="0.45" ry="0.76" opacity="0.151" />
+    <circle cx="2" cy="343" r="0.45" opacity="0.13" />
+    <ellipse cx="327" cy="344.5" rx="0.45" ry="0.76" opacity="0.151" />
+    <circle cx="218" cy="347" r="0.45" opacity="0.144" />
+    <circle cx="74" cy="350" r="0.45" opacity="0.151" />
+    <ellipse cx="1" cy="352.5" rx="0.45" ry="0.76" opacity="0.154" />
+    <ellipse cx="262" cy="354.7" rx="0.45" ry="0.76" opacity="0.182" />
+    <circle cx="276" cy="356" r="0.45" opacity="0.164" />
+    <circle cx="227" cy="358" r="0.45" opacity="0.15" />
+    <circle cx="177" cy="360" r="0.45" opacity="0.14" />
+    <circle cx="110" cy="363" r="0.45" opacity="0.137" />
+    <circle cx="33" cy="365" r="0.45" opacity="0.13" />
+    <circle cx="47.3" cy="368.5" r="0.76" opacity="0.162" />
+    <ellipse cx="342.5" cy="369" rx="0.76" ry="0.45" opacity="0.144" />
+    <ellipse cx="43.6" cy="371" rx="0.76" ry="0.45" opacity="0.134" />
+    <circle cx="210" cy="377" r="0.45" opacity="0.154" />
+    <circle cx="279.5" cy="382.6" r="0.76" opacity="0.154" />
+    <circle cx="214.9" cy="385.3" r="0.76" opacity="0.216" />
+    <ellipse cx="242.4" cy="387" rx="0.76" ry="0.45" opacity="0.172" />
+    <circle cx="250" cy="390" r="0.45" opacity="0.147" />
+    <circle cx="3" cy="393" r="0.45" opacity="0.13" />
+    <ellipse cx="249.4" cy="396" rx="0.76" ry="0.45" opacity="0.143" />
+    <circle cx="317" cy="399" r="0.45" opacity="0.16" />
+  </g>
+</svg>
