@@ -399,7 +399,7 @@
     align-items: center;
     gap: 0.85rem;
     margin-bottom: 1.75rem;
-    border-bottom: 1px solid var(--border-hairline);
+    border-bottom: 4px double var(--ink);
     padding-bottom: 1rem;
   }
 
@@ -427,7 +427,7 @@
       color 150ms ease;
     cursor: pointer;
     border: none;
-    border-radius: 4px;
+    border-radius: var(--br-sm);
     background: transparent;
     padding: 0.32rem 0.75rem;
     color: var(--ink-muted);

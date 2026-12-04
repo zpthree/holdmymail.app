@@ -42,6 +42,7 @@
 
   --bg-color: var(--surface);
   --bg-color-2: var(--surface);
+  --newsprint-texture: url("/newsprint-texture.svg");
   --text-color: var(--ink);
 
   --font-body: "EB Garamond", serif;
@@ -62,10 +63,10 @@
   --container-width: 820px;
   --shell-width: 1120px;
 
-  --br-sm: 6px;
-  --br-md: 8px;
-  --br-lg: 10px;
-  --br-xl: 12px;
+  --br-sm: 0;
+  --br-md: 0;
+  --br-lg: 0;
+  --br-xl: 0;
   --br-full: 999px;
   --br-circle: 50%;
 
@@ -76,10 +77,18 @@
   --bp-xl: 1280px;
 }
 
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(.app-wrapper[data-theme="light"])) {
+    --newsprint-texture: url("/newsprint-texture-dark.svg");
+  }
+}
+
 :root:has(.app-wrapper[data-theme="light"]) {
   color-scheme: light;
+  --newsprint-texture: url("/newsprint-texture.svg");
 }
 
 :root:has(.app-wrapper[data-theme="dark"]) {
   color-scheme: dark;
+  --newsprint-texture: url("/newsprint-texture-dark.svg");
 }

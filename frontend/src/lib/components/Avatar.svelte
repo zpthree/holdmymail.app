@@ -20,7 +20,7 @@
     fallback?: Snippet;
   } = $props();
 
-  const resolvedSrc = $derived(resolvePublicApiUrl(src));
+  const resolvedSrc = $derived(src?.startsWith("data:image/") ? src : resolvePublicApiUrl(src));
   const initial = $derived([...label.trim()][0]?.toUpperCase() ?? "");
 
   let failed = $state(false);

@@ -271,7 +271,7 @@
       border-color 150ms ease,
       color 150ms ease;
     border: 1px solid var(--border-hairline);
-    border-radius: var(--br-full);
+    border-radius: var(--br-sm);
     background-color: var(--surface-subtle);
     width: 1.75rem;
     height: 1.75rem;
@@ -295,6 +295,7 @@
     }
 
     :global(.header-avatar) {
+      border-radius: inherit;
       width: 100%;
       height: 100%;
     }
@@ -312,7 +313,7 @@
     justify-content: center;
     align-items: center;
     border: 2px solid var(--surface);
-    border-radius: var(--br-full);
+    border-radius: var(--br-sm);
     background-color: var(--accent-fill);
     padding: 0 0.25rem;
     min-width: 1rem;

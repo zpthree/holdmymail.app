@@ -1,9 +1,7 @@
 <script lang="ts">
   import { auth } from "$lib/stores/auth";
   import { digestApi, type Digest } from "$lib/api";
-  import { stampColorForId } from "$lib/stampColors";
   import { PAGE_SIZE } from "$lib/constants";
-  import DateStamp from "$lib/components/DateStamp.svelte";
   import SEO from "$lib/components/SEO.svelte";
 
   let { data } = $props();
@@ -75,6 +73,21 @@
     }));
   }
 
+  function editionLabel(subject: string): string {
+    const match = subject.match(/\b(Daily|Weekly|Monthly|Biweekly)\b/i);
+    return match ? `${match[1]} Edition` : "Special Edition";
+  }
+
+  function formatDateline(ts: number): string {
+    return new Date(ts).toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: userTimeZone,
+    });
+  }
+
   function formatTime(ts: number): string {
     return new Date(ts).toLocaleTimeString(undefined, {
       hour: "numeric",
@@ -93,15 +106,21 @@
 />
 
 <div class="digest-list">
-  <header>
+  <header class="archive-header">
     <h1>Digests</h1>
+    {#if digests.length > 0}
+      <span class="archive-meta">
+        {digests.length}{hasMore ? "+" : ""}
+        {digests.length === 1 && !hasMore ? "Edition" : "Editions"}
+      </span>
+    {/if}
   </header>
 
   {#if digests.length === 0}
     <div class="empty">
-      <p>No digests yet</p>
+      <p>No editions yet</p>
       <p class="hint">
-        When your scheduled emails are delivered, a digest will appear here
+        When your scheduled emails are delivered, your digest will appear here
       </p>
     </div>
   {:else}
@@ -111,30 +130,47 @@
           <h2 class="month-label">{group.label}</h2>
           <span class="month-count">
             {group.digests.length}
-            {group.digests.length === 1 ? "digest" : "digests"}
+            {group.digests.length === 1 ? "edition" : "editions"}
           </span>
         </div>
         <ul class="digests">
           {#each group.digests as digest (digest._id)}
             <li class="digest-card">
               <a href="/digests/{digest._id}" class="digest-item">
-                <div class="card-top">
-                  <span class="email-count">
-                    {digest.emailCount} {digest.emailCount === 1 ? "email" : "emails"}
-                  </span>
-                  <DateStamp
-                    date={digest.sentAt}
-                    timeZone={userTimeZone}
-                    color={stampColorForId(digest._id)}
-                  />
+                <div class="paper-head">
+                  <div class="paper-masthead">
+                    <span class="edition-label">{editionLabel(digest.subject)}</span>
+                    <span class="story-count">
+                      {digest.emailCount}
+                      {digest.emailCount === 1 ? "story" : "stories"}
+                    </span>
+                  </div>
+                  <div class="paper-dateline">
+                    {formatDateline(digest.sentAt)}
+                  </div>
                 </div>
 
-                <h3 class="subject">{digest.subject}</h3>
+                <div class="paper-body">
+                  <h3 class="subject">{digest.subject}</h3>
+
+                  <div class="paper-columns" aria-hidden="true">
+                    <div class="col-lead">
+                      <span class="line w-92"></span>
+                      <span class="line w-100"></span>
+                      <span class="line w-76"></span>
+                    </div>
+                    <div class="col-rail">
+                      <span class="line w-85"></span>
+                      <span class="line w-100"></span>
+                      <span class="line w-60"></span>
+                    </div>
+                  </div>
+                </div>
 
                 <div class="card-footer">
                   <span class="card-time">{formatTime(digest.sentAt)}</span>
                   <span class="card-cta" aria-hidden="true">
-                    Read
+                    Read edition
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       fill="none"
@@ -169,31 +205,47 @@
 
 <style>
   .digest-list {
+    --rule-heavy: var(--ink);
+    --rule-dark: light-dark(#2b2b2b, #8a8a94);
+    --rule-soft: light-dark(#b0ada4, #4c4c54);
+    --paper-surface: light-dark(#fbfaf6, #212125);
     margin: 0 auto;
     padding: clamp(1.75rem, 4vw, 2.75rem) clamp(1.25rem, 4vw, 2.5rem) 3.5rem;
     max-width: var(--shell-width);
   }
 
-  header {
+  .archive-header {
     display: flex;
     justify-content: space-between;
-    align-items: center;
-    margin-bottom: 1.75rem;
-    border-bottom: 1px solid var(--border-hairline);
-    padding-bottom: 1rem;
+    align-items: baseline;
+    gap: 1rem;
+    margin-bottom: 2rem;
+    border-bottom: 4px double var(--rule-heavy);
+    padding-bottom: 0.85rem;
   }
 
   h1 {
     margin: 0;
+    font-family: var(--font-body);
     font-weight: 700;
     font-size: var(--fs-xl);
     letter-spacing: -0.025em;
   }
 
+  .archive-meta {
+    color: var(--ink-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
   .empty {
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--br-lg);
-    background: var(--surface-subtle);
+    border: 1px solid var(--rule-dark);
+    border-top: 3px solid var(--rule-heavy);
+    border-radius: 2px;
+    background-color: var(--paper-surface);
     padding: 2.5rem 1.5rem;
     text-align: center;
   }
@@ -212,7 +264,7 @@
   }
 
   .month-group {
-    margin-bottom: 2.5rem;
+    margin-bottom: 2.75rem;
   }
 
   .month-header {
@@ -220,28 +272,34 @@
     justify-content: space-between;
     align-items: baseline;
     gap: 1rem;
-    margin-bottom: 0.9rem;
+    margin-bottom: 1.25rem;
+    border-bottom: 2px solid var(--rule-heavy);
+    padding-bottom: 0.4rem;
   }
 
   .month-label {
     margin: 0;
-    color: light-dark(#000, var(--ink));
+    color: var(--ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-weight: 700;
-    font-size: var(--fs-xs);
-    letter-spacing: 0.06em;
+    font-size: 0.8rem;
+    letter-spacing: 0.12em;
     text-transform: uppercase;
   }
 
   .month-count {
     color: var(--ink-subtle);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-weight: 500;
-    font-size: var(--fs-xs);
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
   }
 
   .digests {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 1.15rem;
+    gap: 1.4rem;
     margin: 0;
     padding: 0;
     width: 100%;
@@ -253,7 +311,7 @@
 
     @media (min-width: 960px) {
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 1.25rem;
+      gap: 1.5rem;
     }
   }
 
@@ -263,73 +321,168 @@
   }
 
   .digest-item {
-    --envelope-ink: light-dark(#302c25, #f5eddf);
-    --stripe-gap: light-dark(#f8f2e6, #776b5d);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 0.85rem;
     box-sizing: border-box;
-    aspect-ratio: 4 / 3;
-    padding: clamp(0.75rem, 5cqi, 1.75rem);
-    border: 4px solid transparent;
-    border-radius: 3px;
-    background:
-      linear-gradient(115deg, light-dark(#fffcf3, #3b342c), light-dark(#f4eddd, #302a24)) padding-box,
-      repeating-linear-gradient(135deg, #a25048 0 9px, var(--stripe-gap) 9px 18px, #435a72 18px 27px, var(--stripe-gap) 27px 36px) border-box;
-    box-shadow: 0 1px 4px #34251533;
-    color: var(--envelope-ink);
+    min-height: 16.5rem;
+    height: 100%;
+    padding: clamp(0.85rem, 5cqi, 1.3rem);
+    border: 1px solid var(--rule-dark);
+    border-radius: 1px;
+    background-color: var(--paper-surface);
+    background-image: var(--newsprint-texture);
+    background-repeat: repeat;
+    background-size: 400px 400px;
+    box-shadow:
+      4px 4px 0 -1px var(--bg-color),
+      4px 4px 0 0 var(--rule-soft);
+    color: var(--ink);
     text-decoration: none;
 
     &:hover {
-      color: var(--envelope-ink);
-      box-shadow: 0 3px 10px #34251540;
+      color: var(--ink);
+      border-color: var(--rule-heavy);
+      box-shadow:
+        6px 6px 0 -1px var(--bg-color),
+        6px 6px 0 0 var(--rule-dark);
+    }
+
+    &:hover .subject,
+    &:focus-visible .subject {
+      text-decoration: underline;
+      text-underline-offset: 0.14em;
     }
 
     @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-      transition: transform 180ms ease, box-shadow 180ms ease;
+      transition:
+        transform 160ms ease,
+        box-shadow 160ms ease,
+        border-color 160ms ease;
 
       &:hover {
-        transform: scale(1.025);
+        transform: translate(-2px, -2px);
+      }
+
+      &:hover .card-cta svg {
+        transform: translateX(2px);
       }
     }
 
     &:focus-visible {
-      outline: 3px solid var(--accent);
+      outline: 2px solid var(--accent);
       outline-offset: 3px;
     }
   }
 
-  .card-top {
+  .paper-head {
     display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    font-family: ui-monospace, monospace;
-    font-size: var(--fs-xs);
+    flex-direction: column;
   }
 
-  .email-count {
-    padding-top: 0.25rem;
+  .paper-masthead {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+    border-top: 2.5px solid var(--rule-heavy);
+    border-bottom: 1px solid var(--rule-dark);
+    padding: 0.35rem 0;
+    color: var(--ink-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.66rem;
     font-weight: 700;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
+  }
+
+  .story-count {
+    white-space: nowrap;
+  }
+
+  .paper-dateline {
+    border-bottom: 3px double var(--rule-heavy);
+    padding: 0.35rem 0;
+    color: var(--ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-align: center;
+    text-transform: uppercase;
+  }
+
+  .paper-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.9rem;
   }
 
   .subject {
     display: -webkit-box;
     margin: 0;
-    line-clamp: 3;
-    -webkit-line-clamp: 3;
+    padding-bottom: 0.14em;
+    line-clamp: 4;
+    -webkit-line-clamp: 4;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    color: inherit;
-    font-weight: 600;
+    color: var(--ink);
+    font-weight: 700;
     font-family: var(--font-body);
-    font-size: clamp(1.15rem, 7cqi, 2rem);
-    line-height: 1.2;
+    font-size: clamp(1.2rem, 6.8cqi, 1.55rem);
+    line-height: 1.3;
     overflow-wrap: anywhere;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.02em;
+  }
+
+  .paper-columns {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 0.65rem;
+    border-top: 1px solid var(--rule-soft);
+    padding-top: 0.55rem;
+  }
+
+  .col-lead,
+  .col-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  .col-rail {
+    border-left: 1px solid var(--rule-soft);
+    padding-left: 0.65rem;
+  }
+
+  .line {
+    display: block;
+    height: 2px;
+    background: var(--rule-soft);
+    opacity: 0.45;
+  }
+
+  .w-100 {
+    width: 100%;
+  }
+
+  .w-92 {
+    width: 92%;
+  }
+
+  .w-85 {
+    width: 85%;
+  }
+
+  .w-76 {
+    width: 76%;
+  }
+
+  .w-60 {
+    width: 60%;
   }
 
   .card-footer {
@@ -337,26 +490,30 @@
     justify-content: space-between;
     align-items: center;
     gap: 0.5rem;
-    border-top: 1px solid light-dark(#c8bfad, #776b5d);
+    border-top: 1px solid var(--rule-dark);
     padding-top: 0.5rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.7rem;
   }
 
   .card-time {
-    font-family: ui-monospace, monospace;
-    font-size: var(--fs-xs);
+    color: var(--ink-muted);
+    letter-spacing: 0.04em;
   }
 
   .card-cta {
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
-    transition: color 180ms ease;
-    font-weight: 600;
-    font-size: var(--fs-xs);
+    color: var(--ink);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
 
     svg {
-      width: 0.85rem;
-      height: 0.85rem;
+      transition: transform 160ms ease;
+      width: 0.8rem;
+      height: 0.8rem;
     }
   }
 

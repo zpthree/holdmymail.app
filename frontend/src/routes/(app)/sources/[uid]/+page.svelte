@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SourceAvatar from "$lib/components/SourceAvatar.svelte";
   import { auth } from "$lib/stores/auth";
   import { senderApi, type Sender, type EmailSummary } from "$lib/api";
   import { page } from "$app/stores";
@@ -74,7 +75,7 @@
         style:--source-color={color}
         style:--fallback-ink={contrastInk(color)}
       >
-        {sender.name.charAt(0).toUpperCase()}
+        <SourceAvatar id={sender._id} label={sender.name} />
       </div>
       <div class="sender-header-info">
         <h1>{sender.name}</h1>
@@ -187,6 +188,11 @@
     margin-bottom: 2.25rem;
   }
 
+  .sender-avatar :global(.avatar-frame) {
+    width: 100%;
+    height: 100%;
+  }
+
   .sender-avatar {
     display: flex;
     flex-shrink: 0;
@@ -204,6 +210,11 @@
 
     @supports (color: contrast-color(white)) {
       --source-ink: contrast-color(var(--source-color));
+    }
+
+    &:has(:global(img)) {
+      border-radius: 0;
+      background-color: transparent;
     }
   }
 

@@ -263,6 +263,7 @@ export const authApi = {
 
 // Email types
 export interface Email {
+  source?: { id: string; name: string; color?: string; email?: string; faviconUrl?: string } | null;
   _id: string;
   userId: string;
   senderId?: string;
@@ -292,6 +293,7 @@ export interface Tag {
 
 // Sender types
 export interface Sender {
+  faviconUrl?: string;
   _id: string;
   userId: string;
   email: string;
@@ -373,6 +375,11 @@ export interface EmailSummary {
 
 // Sender API
 export const senderApi = {
+  favicon: (id: string, token: string, refresh = false) =>
+    api<{ image: string | null; faviconUrl?: string }>(`/sender/${encodeURIComponent(id)}/favicon`, {
+      method: refresh ? "POST" : "GET", token, cache: "no-store",
+    }),
+
   list: (token: string, fetch?: typeof globalThis.fetch) => api<Sender[]>("/sender", { token, fetch }),
 
   get: (id: string, token: string, fetch?: typeof globalThis.fetch) =>
@@ -382,7 +389,7 @@ export const senderApi = {
     api<EmailSummary[]>(`/sender/${encodeURIComponent(id)}/emails`, { token, fetch }),
 
   create: (
-    data: { email: string; name: string; tags?: string[] },
+    data: { email: string; name: string; faviconUrl?: string; tags?: string[] },
     token: string,
   ) => api<Sender>("/sender", { method: "POST", body: data, token }),
 
@@ -392,6 +399,7 @@ export const senderApi = {
       email?: string;
       name?: string;
       color?: string;
+      faviconUrl?: string;
       tags?: string[];
       digestFrequency?: string;
       digestDay?: string;
@@ -654,6 +662,8 @@ export interface DigestDetail extends Digest {
       id: string;
       subject: string;
       sender: string;
+      fromEmail?: string;
+      source?: { id: string; name: string; color?: string; email?: string; faviconUrl?: string } | null;
       date?: string;
       read: boolean | null;
       previewImage?: string;

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import SourceAvatar from "$lib/components/SourceAvatar.svelte";
+  import { sourceFavicon } from "$lib/sourceFavicon";
   import { onDestroy, untrack } from "svelte";
   import { auth } from "$lib/stores/auth";
   import { clearEmailCache } from "$lib/stores/emailCache";
@@ -14,6 +16,9 @@
   let saving = $state(false);
   let saveError = $state("");
   let saveVersion = 0;
+  let refreshing = $state(false);
+  let faviconStatus = $state("");
+  let refreshedImage = $state<string>();
 
   const initialSender = untrack(() => data.sender);
   let syncedUid = initialSender?._id ?? null;
@@ -21,11 +26,15 @@
   // Form fields initialized synchronously for SSR and re-synced only on sender change
   let name = $state(initialSender?.name ?? "");
   let email = $state(initialSender?.email ?? "");
+  let faviconUrl = $state(initialSender?.faviconUrl ?? "");
+  let savedFaviconUrl = $state(initialSender?.faviconUrl ?? "");
   let color = $state(initialSender?.color || "#0066cc");
   let tags = $state(initialSender ? initialSender.tags.map((t) => t.name).join(", ") : "");
   let digestFrequency = $state(initialSender?.digestFrequency || "");
   let digestDay = $state(initialSender?.digestDay || "monday");
   let digestTime = $state(initialSender?.digestTime || "09:00");
+
+  const iconChanged = $derived(sourceFavicon(email, faviconUrl) !== sourceFavicon(sender?.email ?? "", savedFaviconUrl));
 
   const uid = $derived($page.params.uid);
 
@@ -44,10 +53,15 @@
     }
     if (s._id === syncedUid) return;
     syncedUid = s._id;
+    refreshedImage = undefined;
+    refreshing = false;
+    faviconStatus = "";
     saveVersion += 1;
     saving = false;
     name = s.name;
     email = s.email;
+    faviconUrl = s.faviconUrl ?? "";
+    savedFaviconUrl = s.faviconUrl ?? "";
     color = s.color || "#0066cc";
     tags = s.tags.map((t) => t.name).join(", ");
     digestFrequency = s.digestFrequency || "";
@@ -56,9 +70,32 @@
     saveError = "";
   });
 
+  async function refreshFavicon() {
+    const token = $auth.token || data.token;
+    if (!token || !uid || refreshing || saving || iconChanged) return;
+    const version = saveVersion;
+    refreshing = true;
+    faviconStatus = "";
+    try {
+      const result = await senderApi.favicon(uid, token, true);
+      if (version === saveVersion) {
+        refreshedImage = result.image ?? undefined;
+        if (result.faviconUrl) {
+          faviconUrl = result.faviconUrl;
+          savedFaviconUrl = result.faviconUrl;
+        }
+        faviconStatus = "Favicon refreshed.";
+      }
+    } catch (err) {
+      if (version === saveVersion) faviconStatus = err instanceof Error ? err.message : "Favicon refresh failed.";
+    } finally {
+      if (version === saveVersion) refreshing = false;
+    }
+  }
+
   async function handleSave(e: SubmitEvent) {
     e.preventDefault();
-    if (saving) return;
+    if (saving || refreshing) return;
     const token = $auth.token || data.token;
     const targetUid = uid;
     if (!token || !targetUid) return;
@@ -78,6 +115,7 @@
         {
           name: name.trim(),
           email: email.trim(),
+          faviconUrl: faviconUrl.trim(),
           color,
           tags: tagList,
           digestFrequency: digestFrequency || undefined,
@@ -128,6 +166,17 @@
       </div>
 
       <div class="field">
+        <label for="favicon-url">Favicon URL <span class="label-hint">optional</span></label>
+        <input id="favicon-url" type="url" pattern="https?://.+" maxlength="2048"
+          bind:value={faviconUrl} placeholder="https://example.com" aria-describedby="favicon-hint" />
+        <small id="favicon-hint">Enter a website origin or a direct icon URL. Leave blank to use the email domain.</small>
+        <button type="button" class="btn btn-white" disabled={refreshing || saving || iconChanged} onclick={refreshFavicon}>
+          {refreshing ? "Refreshing…" : "Refresh favicon"}
+        </button>
+        <small role="status">{iconChanged ? "Save changes to use the new favicon." : faviconStatus}</small>
+      </div>
+
+      <div class="field">
         <label for="tags"
           >Tags <span class="label-hint">comma-separated</span></label
         >
@@ -167,7 +216,7 @@
             style:--source-color={color}
             style:--fallback-ink={contrastInk(color)}
           >
-            {name ? name.charAt(0).toUpperCase() : "?"}
+            <SourceAvatar id={sender._id} preview={iconChanged ? sourceFavicon(email, faviconUrl) : refreshedImage} label={name || "?"} />
           </label>
           <span class="color-value">{color}</span>
         </div>
@@ -221,7 +270,7 @@
 
       <div class="form-actions">
         <a href="/sources/{uid}" class="btn btn-white">Cancel</a>
-        <button type="submit" disabled={saving} class="btn btn-black">
+        <button type="submit" disabled={saving || refreshing} class="btn btn-black">
           {saving ? "Saving..." : "Save Changes"}
         </button>
       </div>
@@ -388,6 +437,11 @@
     margin-top: 0.75rem;
   }
 
+  .preview-avatar :global(.avatar-frame) {
+    width: 100%;
+    height: 100%;
+  }
+
   .preview-avatar {
     display: flex;
     justify-content: center;
@@ -405,6 +459,11 @@
 
     @supports (color: contrast-color(white)) {
       --source-ink: contrast-color(var(--source-color));
+    }
+
+    &:has(:global(img)) {
+      border-radius: 0;
+      background-color: transparent;
     }
   }
 
