@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Avatar from "$lib/components/Avatar.svelte";
+  import SourceAvatar from "$lib/components/SourceAvatar.svelte";
   import { sourceFavicon } from "$lib/sourceFavicon";
   import { tick } from "svelte";
   import { contrastInk } from "$lib/contrastInk";
@@ -70,9 +70,31 @@
     }
   });
 
+  let modalActions = $state<HTMLDivElement>();
+  let scheduleForm = $state<HTMLFormElement>();
   let scheduleInput = $state<HTMLInputElement>();
+  let scheduleOnLeft = $state(false);
+
+  function updateSchedulePlacement() {
+    if (!modalActions) return;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const formWidth = scheduleForm?.offsetWidth || 16 * rem;
+    const spaceRight =
+      document.documentElement.clientWidth - modalActions.getBoundingClientRect().right;
+    scheduleOnLeft = spaceRight < formWidth + rem;
+  }
+
+  $effect(() => {
+    if (!showSchedule || !onClose) return;
+    updateSchedulePlacement();
+    window.addEventListener("resize", updateSchedulePlacement);
+    return () => window.removeEventListener("resize", updateSchedulePlacement);
+  });
 
   async function toggleSchedule() {
+    if (!showSchedule && onClose) {
+      updateSchedulePlacement();
+    }
     showSchedule = !showSchedule;
     if (showSchedule && onClose) {
       await tick();
@@ -159,7 +181,13 @@
 {/snippet}
 
 {#snippet scheduler()}
-  <form class="schedule-form" aria-labelledby="schedule-email-heading" onsubmit={handleSchedule}>
+  <form
+    class="schedule-form"
+    class:align-left={onClose && scheduleOnLeft}
+    bind:this={scheduleForm}
+    aria-labelledby="schedule-email-heading"
+    onsubmit={handleSchedule}
+  >
     <h2 id="schedule-email-heading">Schedule email</h2>
     <div class="schedule-fields">
       <label>
@@ -216,7 +244,7 @@
 {/snippet}
 
 {#if onClose}
-  <div class="modal-actions" role="group" aria-label="Email actions">
+  <div class="modal-actions" bind:this={modalActions} role="group" aria-label="Email actions">
     {@render emailActions()}
     <button type="button" class="btn btn-black close-email" onclick={onClose} title="Close email">
       <CloseIcon />
@@ -243,8 +271,8 @@
       {@const displayName = name && !/[^\s@]+@[^\s@]+/.test(name) ? name : "Unnamed source"}
       {@const color = email.source?.color || "#0066cc"}
       {#snippet sourceLabel()}
-        <span class="source-avatar" aria-hidden="true" style:background-color={color} style:color={contrastInk(color)}>
-          <Avatar src={sourceFavicon(email.source?.email || email.fromEmail, email.source?.faviconUrl)} label={displayName} />
+        <span class="source-avatar" aria-hidden="true" style:--source-color={color} style:color={contrastInk(color)}>
+          <SourceAvatar id={sourceId} preview={sourceId ? undefined : sourceFavicon(email.fromEmail)} label={displayName} />
         </span>
         {displayName}
       {/snippet}
@@ -294,9 +322,9 @@
 
 <style>
   .modal-actions {
-    position: fixed;
-    top: max(0.75rem, env(safe-area-inset-top));
-    right: max(0.75rem, env(safe-area-inset-right));
+    position: absolute;
+    top: 0;
+    left: calc(100% + 0.5rem);
     z-index: 1;
     display: flex;
     flex-direction: column;
@@ -306,10 +334,15 @@
   .modal-actions .schedule-form {
     position: absolute;
     top: 0;
-    right: calc(100% + 0.5rem);
+    left: calc(100% + 0.5rem);
     width: 16rem;
     max-width: calc(100vw - 5rem);
     margin: 0;
+  }
+
+  .modal-actions .schedule-form.align-left {
+    left: auto;
+    right: calc(100% + 0.5rem);
   }
 
   .modal-actions .btn {
@@ -340,6 +373,7 @@
 
   @media (max-width: 767px) {
     .modal-actions {
+      position: fixed;
       flex-direction: row;
       inset: auto 0 0;
       justify-content: center;
@@ -350,7 +384,8 @@
       background: var(--surface);
     }
 
-    .modal-actions .schedule-form {
+    .modal-actions .schedule-form,
+    .modal-actions .schedule-form.align-left {
       inset: auto 0 calc(100% + 0.35rem);
       max-width: calc(100% - 1rem);
       margin-inline: auto;
@@ -607,7 +642,13 @@
     width: 1.5rem;
     height: 1.5rem;
     border-radius: 50%;
+    background-color: var(--source-color);
     font-weight: 700;
+
+    &:has(:global(img)) {
+      border-radius: 0;
+      background-color: transparent;
+    }
   }
 
   .sender-link {

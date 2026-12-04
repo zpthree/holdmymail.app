@@ -1,8 +1,11 @@
 import { isDuplicateKey, col, serialize, serializeMany, toId } from "./mongo";
 import { removeBySender } from "./emails";
+import { sourceFavicon } from "../sourceFavicon";
 import type { SenderDoc } from "./types";
 
 const senders = () => col<SenderDoc>("senders");
+
+const withoutIcon = { projection: { faviconCache: 0 } };
 
 export async function create(args: {
   userId: string;
@@ -15,20 +18,33 @@ export async function create(args: {
   digestDay?: string;
   digestTime?: string;
 }) {
+  const faviconUrl = args.faviconUrl?.trim() || sourceFavicon(args.email) || undefined;
   const result = await senders().insertOne({
     ...args,
+    ...(faviconUrl ? { faviconUrl } : {}),
     color: args.color ?? "#0066cc",
     _creationTime: Date.now(),
   });
-  return serialize(await senders().findOne({ _id: result.insertedId }));
+  return serialize(await senders().findOne({ _id: result.insertedId }, withoutIcon));
 }
 
 export async function getOrCreateInbound(userId: string, email: string, name: string) {
+  const faviconUrl = sourceFavicon(email) || undefined;
   try {
     const doc = await senders().findOneAndUpdate(
       { userId, email },
-      { $setOnInsert: { userId, email, name, color: "#0066cc", inboundManaged: true, _creationTime: Date.now() } },
-      { upsert: true, returnDocument: "after", sort: { _id: 1 } },
+      {
+        $setOnInsert: {
+          userId,
+          email,
+          name,
+          ...(faviconUrl ? { faviconUrl } : {}),
+          color: "#0066cc",
+          inboundManaged: true,
+          _creationTime: Date.now(),
+        },
+      },
+      { ...withoutIcon, upsert: true, returnDocument: "after", sort: { _id: 1 } },
     );
     return serialize(doc);
   } catch (err) {
@@ -40,20 +56,20 @@ export async function getOrCreateInbound(userId: string, email: string, name: st
 }
 
 export async function listByUser(userId: string) {
-  return serializeMany(await senders().find({ userId }).toArray());
+  return serializeMany(await senders().find({ userId }, withoutIcon).toArray());
 }
 
 export async function getById(id: string) {
   const oid = toId(id);
   if (!oid) return null;
-  return serialize(await senders().findOne({ _id: oid }));
+  return serialize(await senders().findOne({ _id: oid }, withoutIcon));
 }
 
 export async function getByUserAndEmail(userId: string, email: string) {
   if (typeof userId !== "string" || typeof email !== "string" || !email) {
     return null;
   }
-  return serialize(await senders().findOne({ userId, email }));
+  return serialize(await senders().findOne({ userId, email }, withoutIcon));
 }
 
 /** Distinct tag IDs used across a user's email senders */
@@ -66,7 +82,7 @@ export async function distinctTagIds(userId: string): Promise<string[]> {
 export async function findByUserAndTagIds(userId: string, tagIds: string[]) {
   if (tagIds.length === 0) return [];
   return serializeMany(
-    await senders().find({ userId, tagIds: { $in: tagIds } }).toArray(),
+    await senders().find({ userId, tagIds: { $in: tagIds } }, withoutIcon).toArray(),
   );
 }
 
@@ -86,7 +102,7 @@ export async function findForEmails(
   if (orConditions.length === 0) return [];
 
   return serializeMany(
-    await senders().find({ userId, $or: orConditions }).toArray(),
+    await senders().find({ userId, $or: orConditions }, withoutIcon).toArray(),
   );
 }
 
@@ -108,7 +124,7 @@ export async function update(
 ) {
   const oid = toId(id);
   if (!oid) return null;
-  const existing = await senders().findOne({ _id: oid });
+  const existing = await senders().findOne({ _id: oid }, withoutIcon);
   const filtered = Object.fromEntries(
     Object.entries(updates).filter(([, v]) => v !== undefined),
   );
@@ -118,7 +134,7 @@ export async function update(
   if (Object.keys(filtered).length > 0) {
     await senders().updateOne({ _id: oid }, { $set: filtered });
   }
-  return serialize(await senders().findOne({ _id: oid }));
+  return serialize(await senders().findOne({ _id: oid }, withoutIcon));
 }
 
 export async function remove(id: string) {
@@ -126,4 +142,41 @@ export async function remove(id: string) {
   const oid = toId(id);
   if (!oid) return;
   await senders().deleteOne({ _id: oid });
+}
+
+
+export async function getFaviconSource(id: string, userId: string) {
+  const _id = toId(id);
+  if (!_id) return null;
+  return senders().findOne({ _id, userId }, { projection: { email: 1, faviconUrl: 1, faviconCache: 1 } });
+}
+
+export async function listAllFaviconSources() {
+  return senders()
+    .find({}, { projection: { email: 1, name: 1, faviconUrl: 1, faviconCache: 1 } })
+    .toArray();
+}
+
+export async function saveFavicon(
+  source: NonNullable<Awaited<ReturnType<typeof getFaviconSource>>>,
+  url: string,
+  image: string | null,
+  faviconUrl?: string,
+) {
+  const nextFaviconUrl = faviconUrl ?? (source.faviconUrl?.trim() || url);
+  const result = await senders().updateOne(
+    {
+      _id: source._id,
+      email: source.email,
+      faviconUrl: "faviconUrl" in source ? source.faviconUrl : { $exists: false },
+      "faviconCache.timestamp": source.faviconCache?.timestamp ?? { $exists: false },
+    },
+    {
+      $set: {
+        faviconUrl: nextFaviconUrl,
+        faviconCache: { url: nextFaviconUrl, image, timestamp: Date.now() },
+      },
+    },
+  );
+  return result.matchedCount > 0;
 }

@@ -7,8 +7,11 @@
   import { refreshUnread } from "$lib/stores/inbox";
   import { emailApi, type DigestDetail } from "$lib/api";
   import { getCachedEmail, prefetchEmail, updateCachedEmail } from "$lib/stores/emailCache";
+  import SourceAvatar from "$lib/components/SourceAvatar.svelte";
   import Logo from "$lib/components/StampLogo.svelte";
   import SEO from "$lib/components/SEO.svelte";
+  import { contrastInk } from "$lib/contrastInk";
+  import { sourceFavicon } from "$lib/sourceFavicon";
   import InboxUID from "../../inbox/[uid]/+page.svelte";
   import { tagFilterHref } from "$lib/tagFilter";
 
@@ -340,6 +343,23 @@
   {/if}
 {/snippet}
 
+{#snippet sourceAvatar(email: DigestEmail, loading: "eager" | "lazy" = "lazy")}
+  {@const color = email.source?.color || "#0066cc"}
+  <span
+    class="source-avatar"
+    aria-hidden="true"
+    style:--source-color={color}
+    style:color={contrastInk(color)}
+  >
+    <SourceAvatar
+      id={email.source?.id}
+      preview={email.source ? undefined : sourceFavicon(email.fromEmail || "")}
+      label={email.sender}
+      {loading}
+    />
+  </span>
+{/snippet}
+
 {#snippet kickerLabel(tag: string | null)}
   {#if tag}
     <span class="kicker">
@@ -440,7 +460,10 @@
                   </h2>
 
                   <p class="byline">
-                    <span class="sender">{lead.sender}</span>
+                    <span class="sender">
+                      {@render sourceAvatar(lead, "eager")}
+                      <span>{lead.sender}</span>
+                    </span>
                     {#if lead.date}
                       <span class="byline-sep" aria-hidden="true">·</span>
                       <span class="date">{lead.date}</span>
@@ -514,7 +537,10 @@
                         </h3>
 
                         <p class="byline">
-                          <span class="sender">{email.sender}</span>
+                          <span class="sender">
+                            {@render sourceAvatar(email)}
+                            <span>{email.sender}</span>
+                          </span>
                           {#if email.date}
                             <span class="byline-sep" aria-hidden="true">·</span>
                             <span class="date">{email.date}</span>
@@ -570,7 +596,10 @@
                       id={`email-${email.id}`}
                     >
                       <div class="story-eyebrow">
-                        <span class="byline-sender">{email.sender}</span>
+                        <span class="byline-sender">
+                          {@render sourceAvatar(email)}
+                          <span>{email.sender}</span>
+                        </span>
                         {@render readToggleButton(email, read)}
                       </div>
 
@@ -933,7 +962,7 @@
   .byline {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
+    align-items: center;
     gap: 0.35rem;
     margin: 0;
     color: var(--ink-muted);
@@ -944,12 +973,39 @@
 
   .sender,
   .byline-sender {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
     color: var(--ink-muted);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.05em;
     text-transform: uppercase;
+  }
+
+  .source-avatar {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 50%;
+    background-color: var(--source-color);
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0;
+
+    &:has(:global(img)) {
+      border-radius: 0;
+      background-color: transparent;
+    }
+  }
+
+  .source-avatar :global(.avatar-frame) {
+    width: 100%;
+    height: 100%;
   }
 
   .byline-sep {
@@ -1220,6 +1276,12 @@
     padding: 0;
     background: transparent;
     overflow: visible;
+  }
+
+  @media (min-width: 768px) {
+    .email-dialog {
+      width: min(var(--container-width), calc(100% - 7.5rem));
+    }
   }
 
   .email-dialog[open] {

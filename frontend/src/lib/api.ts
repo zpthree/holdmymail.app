@@ -375,6 +375,11 @@ export interface EmailSummary {
 
 // Sender API
 export const senderApi = {
+  favicon: (id: string, token: string, refresh = false) =>
+    api<{ image: string | null; faviconUrl?: string }>(`/sender/${encodeURIComponent(id)}/favicon`, {
+      method: refresh ? "POST" : "GET", token, cache: "no-store",
+    }),
+
   list: (token: string, fetch?: typeof globalThis.fetch) => api<Sender[]>("/sender", { token, fetch }),
 
   get: (id: string, token: string, fetch?: typeof globalThis.fetch) =>
@@ -657,6 +662,8 @@ export interface DigestDetail extends Digest {
       id: string;
       subject: string;
       sender: string;
+      fromEmail?: string;
+      source?: { id: string; name: string; color?: string; email?: string; faviconUrl?: string } | null;
       date?: string;
       read: boolean | null;
       previewImage?: string;

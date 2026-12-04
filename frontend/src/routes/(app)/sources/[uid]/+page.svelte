@@ -1,6 +1,5 @@
 <script lang="ts">
-  import Avatar from "$lib/components/Avatar.svelte";
-  import { sourceFavicon } from "$lib/sourceFavicon";
+  import SourceAvatar from "$lib/components/SourceAvatar.svelte";
   import { auth } from "$lib/stores/auth";
   import { senderApi, type Sender, type EmailSummary } from "$lib/api";
   import { page } from "$app/stores";
@@ -76,7 +75,7 @@
         style:--source-color={color}
         style:--fallback-ink={contrastInk(color)}
       >
-        <Avatar src={sourceFavicon(sender.email, sender.faviconUrl)} label={sender.name} />
+        <SourceAvatar id={sender._id} label={sender.name} />
       </div>
       <div class="sender-header-info">
         <h1>{sender.name}</h1>
@@ -211,6 +210,11 @@
 
     @supports (color: contrast-color(white)) {
       --source-ink: contrast-color(var(--source-color));
+    }
+
+    &:has(:global(img)) {
+      border-radius: 0;
+      background-color: transparent;
     }
   }
 

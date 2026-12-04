@@ -1,7 +1,7 @@
 import { readDigestItems } from "../emails/digestItems";
 import { Hono } from "hono";
 import { hasActiveSubscription } from "../billing/subscription";
-import { digests, emails, links, users } from "../db";
+import { digests, emails, links, senders, users } from "../db";
 import { authMiddleware } from "../middleware/auth";
 import { subscriptionMiddleware } from "../middleware/subscription";
 
@@ -67,13 +67,45 @@ digestRoutes.get("/:id", async (c) => {
       for (const link of group) link.ogImage = images.get(links.normalizeUrl(link.url));
     }
     const meta = await emails.getDigestMeta(digest.emailIds, userId);
+    const senderIds = [
+      ...new Set(
+        [...meta.values()]
+          .map((entry) => entry.senderId)
+          .filter((senderId): senderId is string => !!senderId),
+      ),
+    ];
+    const fromEmails = [
+      ...new Set(
+        [...meta.values()]
+          .map((entry) => entry.fromEmail)
+          .filter((addr): addr is string => !!addr),
+      ),
+    ];
+    const matchedSenders = await senders.findForEmails(userId, senderIds, fromEmails);
+    const senderById = new Map(matchedSenders.map((s) => [s._id, s]));
+    const senderByEmail = new Map(matchedSenders.map((s) => [s.email, s]));
+
     const emailGroups = items.emailGroups.map(group => ({
       ...group,
       emails: group.emails.map(email => {
         const entry = meta.get(email.id);
+        const sender =
+          (entry?.senderId ? senderById.get(entry.senderId) : undefined) ??
+          (entry?.fromEmail ? senderByEmail.get(entry.fromEmail) : undefined);
+        const source = sender
+          ? {
+              id: sender._id,
+              name: sender.name,
+              color: sender.color,
+              email: sender.email,
+              faviconUrl: sender.faviconUrl,
+            }
+          : null;
         return {
           ...email,
           read: entry?.read ?? null,
+          ...(entry?.fromEmail ? { fromEmail: entry.fromEmail } : {}),
+          source,
           ...(entry?.previewImage ? { previewImage: entry.previewImage } : {}),
           ...(entry?.excerpt ? { excerpt: entry.excerpt } : {}),
         };

@@ -1,5 +1,4 @@
-import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { fetchPublicUrl } from "../fetchPublicUrl";
 import { Hono } from "hono";
 import { comments, links, tags, users } from "../db";
 import { authMiddleware } from "../middleware/auth";
@@ -38,7 +37,6 @@ interface OgMetadata {
 }
 
 const MAX_OG_HTML_BYTES = 512 * 1024;
-const MAX_OG_REDIRECTS = 3;
 
 function parseHttpUrl(raw: unknown): URL | null {
   if (typeof raw !== "string" || !raw.trim()) return null;
@@ -49,44 +47,6 @@ function parseHttpUrl(raw: unknown): URL | null {
   } catch {
     return null;
   }
-}
-
-function isPrivateOrReservedIp(ip: string): boolean {
-  const normalized = ip.toLowerCase();
-  if (normalized.startsWith("::ffff:")) {
-    return isPrivateOrReservedIp(normalized.slice(7));
-  }
-  const version = isIP(normalized);
-  if (version === 4) {
-    const parts = normalized.split(".").map(Number);
-    if (parts.length !== 4) return true;
-    const [a, b, c] = parts;
-    if (a === 0 || a === 10 || a === 127) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 100 && b >= 64 && b <= 127) return true;
-    if (a === 192 && ((b === 0 && (c === 0 || c === 2)) || (b === 88 && c === 99))) return true;
-    if (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) return true;
-    if (a === 203 && b === 0 && c === 113) return true;
-    if (a >= 224) return true;
-    return false;
-  }
-  if (version === 6) {
-    // Only ordinary global unicast addresses, excluding transition and reserved prefixes.
-    return !/^[23][a-f0-9]{3}:/.test(normalized) ||
-      /^(?:2001:(?:[0-1]?[a-f0-9]{1,2}|db8):|2001::|2002:|3fff:)/.test(normalized);
-  }
-  return true;
-}
-
-async function publicAddress(url: URL): Promise<string | null> {
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
-  if (!host || url.username || url.password || /(?:^|\.)(localhost|local|internal)$/.test(host)) return null;
-  if (isIP(host)) return isPrivateOrReservedIp(host) ? null : host;
-  const records = await lookup(host, { all: true });
-  if (!records.length || records.some(record => isPrivateOrReservedIp(record.address))) return null;
-  return records[0].address;
 }
 
 async function readLimitedText(res: Response, maxBytes: number): Promise<string> {
@@ -131,40 +91,10 @@ async function fetchOgMetadata(url: string): Promise<OgMetadata> {
   try {
     const initial = parseHttpUrl(url);
     if (!initial) return {};
-    let current: URL = initial;
-
-    let res: Response | null = null;
-    for (let hops = 0; hops <= MAX_OG_REDIRECTS; hops++) {
-      const address = await publicAddress(current);
-      if (!address) return {};
-      const endpoint = new URL(current);
-      endpoint.hostname = isIP(address) === 6 ? `[${address}]` : address;
-      res = await fetch(endpoint, {
-        proxy: "",
-        keepalive: false,
-        tls: { serverName: current.hostname.replace(/^\[|\]$/g, "") },
-        headers: {
-          Host: current.host,
-          "User-Agent":
-            "Mozilla/5.0 (compatible; HoldMyLinkBot/1.0; +https://holdmylink.app)",
-          Accept: "text/html",
-        },
-        redirect: "manual",
-        signal: AbortSignal.timeout(8000),
-      });
-
-      if (res.status >= 300 && res.status < 400) {
-        const location = res.headers.get("location");
-        await res.body?.cancel().catch(() => {});
-        if (!location || hops === MAX_OG_REDIRECTS) return {};
-        const nextUrl = new URL(location, current);
-        if (nextUrl.protocol !== "http:" && nextUrl.protocol !== "https:") return {};
-        current = nextUrl;
-        continue;
-      }
-      break;
-    }
-
+    const result = await fetchPublicUrl(initial, "text/html",
+      "Mozilla/5.0 (compatible; HoldMyLinkBot/1.0; +https://holdmylink.app)");
+    if (!result) return {};
+    const { res, url: current } = result;
     if (!res?.ok) {
       await res?.body?.cancel();
       return {};

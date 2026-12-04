@@ -399,7 +399,7 @@
     align-items: center;
     gap: 0.85rem;
     margin-bottom: 1.75rem;
-    border-bottom: 1px solid var(--border-hairline);
+    border-bottom: 4px double var(--ink);
     padding-bottom: 1rem;
   }
 

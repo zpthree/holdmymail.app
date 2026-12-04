@@ -162,12 +162,15 @@ export async function getReadStates(ids: string[], userId: string) {
 export async function getDigestMeta(ids: string[], userId: string) {
   const oids = ids.map(toId).filter((id) => id !== null);
   if (oids.length === 0) {
-    return new Map<string, { read: boolean; previewImage?: string; excerpt?: string }>();
+    return new Map<
+      string,
+      { read: boolean; previewImage?: string; excerpt?: string; senderId?: string; fromEmail?: string }
+    >();
   }
   const docs = await emails()
     .find(
       { _id: { $in: oids }, userId },
-      { projection: { read: 1, htmlBody: 1, textBody: 1 } },
+      { projection: { read: 1, htmlBody: 1, textBody: 1, senderId: 1, fromEmail: 1 } },
     )
     .toArray();
   return new Map(
@@ -177,6 +180,8 @@ export async function getDigestMeta(ids: string[], userId: string) {
         read: Boolean(doc.read),
         previewImage: extractEmailPreviewImage(doc.htmlBody),
         excerpt: extractEmailExcerpt(doc.textBody, doc.htmlBody),
+        senderId: doc.senderId,
+        fromEmail: doc.fromEmail,
       },
     ]),
   );

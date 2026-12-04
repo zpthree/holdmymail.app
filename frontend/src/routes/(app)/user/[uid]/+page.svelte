@@ -808,7 +808,7 @@
 
   h1 {
     margin: 0 0 1.75rem;
-    border-bottom: 1px solid var(--border-hairline);
+    border-bottom: 4px double var(--ink);
     padding-bottom: 1rem;
     font-weight: 700;
     font-size: var(--fs-xl);

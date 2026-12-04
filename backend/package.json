@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "bun run --watch src/index.ts",
     "start": "bun run src/index.ts",
-    "replay-inbound": "bun run src/jobs/replayInbound.ts"
+    "replay-inbound": "bun run src/jobs/replayInbound.ts",
+    "refresh-favicons": "bun run src/jobs/refreshFavicons.ts"
   },
   "dependencies": {
     "hono": "^4.0.0",

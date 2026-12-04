@@ -73,6 +73,7 @@ export interface TagDoc {
 }
 
 export interface SenderDoc {
+  faviconCache?: { url: string; image: string | null; timestamp: number };
   faviconUrl?: string;
   inboundManaged?: boolean;
   userId: string;

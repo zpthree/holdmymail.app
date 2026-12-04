@@ -1,3 +1,4 @@
+import { sourceFavicon, downloadFavicon } from "../sourceFavicon";
 import { Hono } from "hono";
 import { emails, senders } from "../db";
 import { authMiddleware } from "../middleware/auth";
@@ -97,6 +98,46 @@ senderRoutes.get("/:id", async (c) => {
   } catch {
     return c.json({ error: "Sender not found" }, 404);
   }
+});
+
+// Lazily populate legacy and inbound sources on their first avatar request.
+senderRoutes.on(["GET", "POST"], "/:id/favicon", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const id = c.req.param("id");
+  const userId = c.get("userId");
+  const source = await senders.getFaviconSource(id, userId);
+  if (!source) return c.json({ error: "Source not found" }, 404);
+  const url = sourceFavicon(source.email, source.faviconUrl);
+  if (!url) return c.json({ error: "No favicon URL for this source" }, 400);
+  const cached = source.faviconCache;
+  const refresh = c.req.method === "POST";
+  if (
+    !refresh &&
+    cached?.url === url &&
+    source.faviconUrl &&
+    (cached.image || Date.now() - cached.timestamp < 86400000)
+  ) {
+    return c.json({ image: cached.image, faviconUrl: source.faviconUrl });
+  }
+
+  const downloaded = await downloadFavicon(url).catch(() => null);
+  const image = downloaded?.image ?? null;
+  const resolvedUrl = downloaded?.url ?? (source.faviconUrl?.trim() || url);
+  if (image || cached?.url !== url || !cached.image || !source.faviconUrl) {
+    const cacheImage = image ?? (cached?.url === url ? cached.image : null);
+    if (!(await senders.saveFavicon(source, url, cacheImage, resolvedUrl))) {
+      const latest = await senders.getFaviconSource(id, userId);
+      if (
+        latest?.faviconCache?.image &&
+        latest.faviconCache.url === sourceFavicon(latest.email, latest.faviconUrl)
+      ) {
+        return c.json({ image: latest.faviconCache.image, faviconUrl: latest.faviconUrl });
+      }
+      return c.json({ error: "Source changed. Please retry." }, 409);
+    }
+  }
+  if (refresh && !image) return c.json({ error: "Could not download the favicon." }, 422);
+  return c.json({ image, faviconUrl: resolvedUrl });
 });
 
 // GET /sender/:id/emails - Subject/date summaries of mail from this sender
