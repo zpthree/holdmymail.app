@@ -1,5 +1,6 @@
 import { redirect } from "@sveltejs/kit";
 import { billingApi } from "$lib/api";
+import { getPlansSafe } from "$lib/billing";
 import type { PageLoad } from "./$types";
 
 export const load: PageLoad = async ({ parent, fetch, url }) => {
@@ -12,11 +13,7 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
   const sessionId = url.searchParams.get("session_id");
 
   const [plans, status] = await Promise.all([
-    billingApi.getPlans(fetch).catch(() => ({
-      configured: false,
-      trialDays: 14,
-      plans: { monthly: null, yearly: null },
-    })),
+    getPlansSafe(fetch),
     billingApi.getStatus(token, fetch).catch(() => ({
       configured: false,
       subscription: user.subscription ?? {

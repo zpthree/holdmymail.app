@@ -1,8 +1,21 @@
 import { ObjectId } from "mongodb";
-import { emails, users, senders, tags, links, digests } from "../db";
+import { sanitizeTimeZone } from "../config";
+import { emails, users, tags, links, digests } from "../db";
 import type { DigestDoc, FollowedFeed } from "../db/types";
-import { buildDigestHtml, buildDigestSummaryHtml, type DigestLink } from "../emails/digest";
+import {
+  buildDigestHtml,
+  buildDigestSummaryHtml,
+  formatDigestSubject,
+  type DigestLink,
+} from "../emails/digest";
+import { hydrateEmailsWithSourceAndTags } from "../emails/hydrate";
 import { hasActiveSubscription } from "../billing/subscription";
+import {
+  getPostmarkToken,
+  postmarkGetJson,
+  requirePostmarkToken,
+  sendPostmarkEmail,
+} from "../postmark";
 
 export async function collectFollowedLinks(
   followedFeeds: FollowedFeed[] | undefined,
@@ -82,31 +95,17 @@ async function checkPostmarkSent(
   token: string,
 ): Promise<"sent" | "not_sent" | "unknown"> {
   try {
-    const res = await fetch(
-      `https://api.postmarkapp.com/messages/outbound?count=1&offset=0&metadata_digestId=${encodeURIComponent(digestId)}`,
-      {
-        headers: {
-          Accept: "application/json",
-          "X-Postmark-Server-Token": token,
-        },
-        signal: AbortSignal.timeout(10_000),
-      },
+    const data = await postmarkGetJson<{ TotalCount?: number }>(
+      `/messages/outbound?count=1&offset=0&metadata_digestId=${encodeURIComponent(digestId)}`,
+      { token, timeoutMs: 10_000 },
     );
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      console.error(
-        `[digest] Postmark outbound lookup failed for digest ${digestId} (${res.status}): ${body.slice(0, 300)}`,
-      );
-      return "unknown";
-    }
-    const data = (await res.json().catch(() => null)) as { TotalCount?: number } | null;
     if (typeof data?.TotalCount !== "number") {
       console.error(`[digest] Postmark outbound lookup returned unexpected payload for digest ${digestId}`);
       return "unknown";
     }
     return data.TotalCount > 0 ? "sent" : "not_sent";
   } catch (err) {
-    console.error(`[digest] Postmark outbound lookup threw for digest ${digestId}:`, err);
+    console.error(`[digest] Postmark outbound lookup failed for digest ${digestId}:`, err);
     return "unknown";
   }
 }
@@ -123,23 +122,16 @@ async function sendPreparedDigest(
     if (!claimed) {
       throw new Error(`Digest ${id.toHexString()} is no longer pending`);
     }
-    const response = await fetch("https://api.postmarkapp.com/email", {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        "X-Postmark-Server-Token": token,
-      },
-      signal: AbortSignal.timeout(15_000),
-      body: JSON.stringify({
+    const response = await sendPostmarkEmail(
+      {
         From: "Hold My Mail <digest@holdmymail.app>",
         To: to,
         Subject: subject,
         HtmlBody: summaryHtml,
-        MessageStream: "outbound",
         Metadata: { digestId: id.toHexString() },
-      }),
-    });
+      },
+      { token, timeoutMs: 15_000 },
+    );
     if (!response.ok) {
       // Only revert clear 4xx rejections to pending; keep 5xx in "sending"
       // so the next run reconciles via Postmark outbound API before retrying.
@@ -223,7 +215,7 @@ async function deliverDueEmailsInner(): Promise<{
   due: number;
   delivered: number;
 }> {
-  const postmarkToken = process.env.POSTMARK_SERVER_TOKEN;
+  const postmarkToken = getPostmarkToken();
   const { deferredUsers, finalizedEmails } = await reconcilePendingDigests(postmarkToken);
 
   const due = await emails.getDueEmails();
@@ -237,9 +229,7 @@ async function deliverDueEmailsInner(): Promise<{
   }
   if (byUser.size === 0) return { due: due.length + finalizedEmails, delivered: finalizedEmails };
 
-  if (!postmarkToken) {
-    throw new Error("POSTMARK_SERVER_TOKEN environment variable is required");
-  }
+  const requiredPostmarkToken = requirePostmarkToken();
 
   let totalDelivered = finalizedEmails;
 
@@ -259,31 +249,15 @@ async function deliverDueEmailsInner(): Promise<{
         `[digest] sending ${userEmails.length} email(s) for user ${userId} to ${to}`,
       );
 
-      const senderIds = [
-        ...new Set(userEmails.map((e) => e.senderId).filter(Boolean)),
-      ] as string[];
-      const senderTagMap = new Map<string, string[]>();
-
-      for (const senderId of senderIds) {
-        const sender = await senders.getById(senderId);
-        if (!sender || sender.userId !== userId || !sender.tagIds?.length)
-          continue;
-        const tagNames: string[] = [];
-        for (const tagId of sender.tagIds) {
-          const tag = await tags.getById(tagId);
-          if (tag && tag.userId === userId) tagNames.push(tag.name);
-        }
-        if (tagNames.length > 0) senderTagMap.set(senderId, tagNames);
-      }
-
-      const digestEmails = userEmails.map((e) => ({
+      const hydratedEmails = await hydrateEmailsWithSourceAndTags(userId, userEmails);
+      const digestEmails = hydratedEmails.map((e) => ({
         _id: e._id,
         subject: e.subject,
         read: Boolean(e.read),
         fromName: e.fromName,
         fromEmail: e.fromEmail,
         date: e.date,
-        tags: e.senderId ? (senderTagMap.get(e.senderId) ?? []) : [],
+        tags: e.tags.map((t) => t.name),
       }));
 
       const lastDigest = await digests.getLatestByUser(userId);
@@ -312,27 +286,14 @@ async function deliverDueEmailsInner(): Promise<{
       );
 
       const freq = user.digestFrequency || "";
-      const freqCap =
-        freq && freq !== "none"
-          ? freq.charAt(0).toUpperCase() + freq.slice(1) + " "
-          : "";
-
-      const subject = `Your ${freqCap}Hold My Mail Digest – ${userEmails.length} email${userEmails.length === 1 ? "" : "s"} waiting`;
+      const subject = formatDigestSubject(userEmails.length, freq);
 
       const id = new ObjectId();
       const digestId = id.toHexString();
       const emailIds = userEmails.map(email => email._id);
       const htmlBody = buildDigestHtml(digestEmails, new Date(sentAt), digestId, freq, digestLinks, followedLinks);
 
-      let safeTimeZone: string | undefined;
-      if (user.timezone) {
-        try {
-          Intl.DateTimeFormat("en-US", { timeZone: user.timezone });
-          safeTimeZone = user.timezone;
-        } catch {
-          safeTimeZone = undefined;
-        }
-      }
+      const safeTimeZone = sanitizeTimeZone(user.timezone);
 
       const summaryHtml = buildDigestSummaryHtml({
         date: new Date(sentAt), timeZone: safeTimeZone, frequency: freq, digestId,
@@ -341,7 +302,7 @@ async function deliverDueEmailsInner(): Promise<{
       });
       const archive = { _id: id, userId, emailIds, subject, htmlBody, summaryHtml, sentAt, emailCount: emailIds.length };
       await digests.prepare(id, archive);
-      await sendPreparedDigest(archive, to, postmarkToken);
+      await sendPreparedDigest(archive, to, requiredPostmarkToken);
       totalDelivered += userEmails.length;
     } catch (err) {
       console.error(`[digest] Failed to deliver digest for user ${userId}:`, err);

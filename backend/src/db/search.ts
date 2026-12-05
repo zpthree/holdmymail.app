@@ -1,9 +1,13 @@
 import type { Filter } from "mongodb";
-import { col, serializeMany, type Serialized } from "./mongo";
+import { col, escapeRegex, serializeMany, type Serialized } from "./mongo";
 import { extractEmailPreviewImage } from "../emails/digestItems";
+import { LINK_LIST_PROJECTION } from "./links";
 import * as tagsDb from "./tags";
 import * as sendersDb from "./senders";
+import { SENDER_LIST_PROJECTION } from "./senders";
 import type { EmailDoc, LinkDoc, SenderDoc } from "./types";
+
+export { escapeRegex };
 
 export type SearchEntityType = "links" | "emails" | "sources";
 
@@ -19,10 +23,6 @@ const MAX_TOKENS = 8;
 const linksCol = () => col<LinkDoc>("links");
 const emailsCol = () => col<EmailDoc>("emails");
 const sendersCol = () => col<SenderDoc>("senders");
-
-export function escapeRegex(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 export function tokenizeQuery(raw: string): string[] {
   const trimmed = raw.trim().slice(0, MAX_QUERY_LENGTH);
@@ -152,7 +152,7 @@ export async function searchByUser(
     const filter = { userId, $and: tokenClauses } as Filter<LinkDoc>;
     const [docs, count] = await Promise.all([
       linksCol()
-        .find(filter, { projection: { screenshot: 0, privateShareKey: 0 } })
+        .find(filter, { projection: LINK_LIST_PROJECTION })
         .sort({ _id: -1 })
         .limit(safeLimit)
         .toArray(),
@@ -169,16 +169,8 @@ export async function searchByUser(
         { fromName: rx },
         { fromEmail: rx },
         { textBody: rx },
+        ...sendersDb.buildSenderEmailOrFilter(tokenEmailSenders[idx] ?? []),
       ];
-      const matchedSenders = tokenEmailSenders[idx] ?? [];
-      if (matchedSenders.length > 0) {
-        const senderIds = matchedSenders.map((s) => s._id);
-        const senderEmails = matchedSenders.map((s) => s.email).filter(Boolean);
-        or.push({ senderId: { $in: senderIds } });
-        if (senderEmails.length > 0) {
-          or.push({ fromEmail: { $in: senderEmails } });
-        }
-      }
       return { $or: or };
     });
 
@@ -219,7 +211,7 @@ export async function searchByUser(
     const filter = { userId, $and: tokenClauses } as Filter<SenderDoc>;
     const [docs, count] = await Promise.all([
       sendersCol()
-        .find(filter, { projection: { faviconCache: 0 } })
+        .find(filter, { projection: SENDER_LIST_PROJECTION })
         .sort({ _id: -1 })
         .limit(safeLimit)
         .toArray(),

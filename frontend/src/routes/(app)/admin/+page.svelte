@@ -1,8 +1,9 @@
 <script lang="ts">
   import { auth } from "$lib/stores/auth";
   import { adminApi, type AdminUser, type ReplaySummary } from "$lib/api";
-  import { formatIntervalLabel, getSubscriptionBadge } from "$lib/billing";
+  import { formatIntervalLabel } from "$lib/billing";
   import SEO from "$lib/components/SEO.svelte";
+  import SubscriptionBadge from "$lib/components/SubscriptionBadge.svelte";
 
   let { data } = $props();
 
@@ -106,9 +107,9 @@
     {#if data.usersError}
       <p class="inline-error">Could not load users: {data.usersError}</p>
     {:else if data.users.length === 0}
-      <p class="empty-state">No users found.</p>
+      <p class="empty-message">No users found.</p>
     {:else if filteredUsers.length === 0}
-      <p class="empty-state">No users match “{userQuery.trim()}”.</p>
+      <p class="empty-message">No users match “{userQuery.trim()}”.</p>
     {:else}
       <div class="table-wrap">
         <table>
@@ -123,7 +124,6 @@
           </thead>
           <tbody>
             {#each filteredUsers as user (user.id)}
-              {@const subBadge = getSubscriptionBadge(user.subscription)}
               <tr>
                 <td data-label="User">
                   <div class="cell-value">
@@ -154,9 +154,7 @@
                 </td>
                 <td data-label="Subscription">
                   <div class="cell-value">
-                    <span class="sub-badge tone-{subBadge.tone}">
-                      {subBadge.label}
-                    </span>
+                    <SubscriptionBadge subscription={user.subscription} />
                     {#if user.subscription?.interval}
                       <span class="sub-interval">
                         {formatIntervalLabel(user.subscription.interval)}
@@ -382,40 +380,6 @@
     color: #166534;
   }
 
-  .sub-badge {
-    display: inline-block;
-    border-radius: var(--br-full);
-    padding: 0.18rem 0.6rem;
-    font-weight: 600;
-    font-size: var(--fs-xs);
-    white-space: nowrap;
-  }
-
-  .sub-badge.tone-success {
-    background: #edf9f1;
-    color: #166534;
-  }
-
-  .sub-badge.tone-warning {
-    background: #fef9e7;
-    color: #92400e;
-  }
-
-  .sub-badge.tone-danger {
-    background: var(--accent-tint);
-    color: var(--accent);
-  }
-
-  .sub-badge.tone-admin {
-    background: var(--ink);
-    color: var(--surface);
-  }
-
-  .sub-badge.tone-neutral {
-    background: var(--surface-subtle);
-    color: var(--ink-muted);
-  }
-
   .sub-interval {
     display: block;
     margin-top: 0.2rem;
@@ -424,11 +388,11 @@
   }
 
   .muted,
-  .empty-state {
+  .empty-message {
     color: var(--ink-subtle);
   }
 
-  .empty-state,
+  .empty-message,
   .inline-error {
     margin-bottom: 0;
   }
@@ -467,22 +431,9 @@
   }
 
   input {
-    border: 1px solid var(--border-strong);
-    border-radius: var(--br-sm);
-    background: var(--surface);
     padding: 0.6rem 0.8rem;
-    color: var(--ink);
     font: inherit;
     font-size: 0.94rem;
-    transition:
-      border-color 150ms ease,
-      box-shadow 150ms ease;
-
-    &:focus {
-      outline: none;
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px var(--accent-ring);
-    }
   }
 
   .field-hint {

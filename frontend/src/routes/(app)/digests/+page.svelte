@@ -1,57 +1,28 @@
 <script lang="ts">
   import { auth } from "$lib/stores/auth";
-  import { activeDigestTransitionId } from "$lib/stores/digestTransition";
   import { digestApi, type Digest } from "$lib/api";
   import { PAGE_SIZE } from "$lib/constants";
+  import { editionLabel } from "$lib/digests";
+  import { createPaginatedList } from "$lib/pagination.svelte";
+  import HeroIcon from "$lib/components/HeroIcon.svelte";
+  import LoadMoreButton from "$lib/components/LoadMoreButton.svelte";
   import SEO from "$lib/components/SEO.svelte";
 
   let { data } = $props();
 
-  // Paginated state (seeded from initial load, then mutated by loadMore)
-  let extraDigests = $state<Digest[]>([]);
-  let cursor = $state<string | null>(null);
-  let hasMore = $state(false);
-  let loadingMore = $state(false);
-  let pageInit = $state(false);
-
-  $effect(() => {
-    if (!pageInit) {
-      cursor = data.cursor;
-      hasMore = data.hasMore;
-      pageInit = true;
-    }
+  const list = createPaginatedList<Digest>({
+    initialItems: () => data.digests,
+    initialCursor: () => data.cursor,
+    initialHasMore: () => data.hasMore,
+    canLoadMore: () => Boolean($auth.token),
+    fetchPage: (cursor) =>
+      digestApi.listPaginated($auth.token!, PAGE_SIZE, cursor),
   });
-
-  let digests = $derived.by<Digest[]>(() => {
-    if (extraDigests.length === 0) return data.digests;
-    const seen = new Set(data.digests.map((d) => d._id));
-    const unique = extraDigests.filter((d) => !seen.has(d._id));
-    return [...data.digests, ...unique];
-  });
-
-  async function loadMore() {
-    if (!$auth.token || !cursor || loadingMore) return;
-    loadingMore = true;
-    try {
-      const result = await digestApi.listPaginated(
-        $auth.token,
-        PAGE_SIZE,
-        cursor,
-      );
-      extraDigests = [...extraDigests, ...result.items];
-      cursor = result.hasMore ? result.cursor : null;
-      hasMore = result.hasMore;
-    } catch (err) {
-      console.error("Failed to load more:", err);
-    } finally {
-      loadingMore = false;
-    }
-  }
 
   type MonthGroup = { label: string; digests: Digest[] };
 
   let userTimeZone = $derived($auth.user?.timezone || undefined);
-  let grouped = $derived<MonthGroup[]>(groupByMonth(digests, userTimeZone));
+  let grouped = $derived<MonthGroup[]>(groupByMonth(list.items, userTimeZone));
 
   function groupByMonth(digests: Digest[], timeZone?: string): MonthGroup[] {
     const groups = new Map<string, Digest[]>();
@@ -72,11 +43,6 @@
       label,
       digests,
     }));
-  }
-
-  function editionLabel(subject: string): string {
-    const match = subject.match(/\b(Daily|Weekly|Monthly|Biweekly)\b/i);
-    return match ? `${match[1]} Edition` : "Special Edition";
   }
 
   function formatDateline(ts: number): string {
@@ -111,7 +77,7 @@
     <h1>Digests</h1>
   </header>
 
-  {#if digests.length === 0}
+  {#if list.items.length === 0}
     <div class="empty">
       <p>No editions yet</p>
       <p class="hint">
@@ -131,12 +97,7 @@
         <ul class="digests">
           {#each group.digests as digest (digest._id)}
             <li class="digest-card">
-              <a
-                href="/digests/{digest._id}"
-                class="digest-item"
-                class:digest-transitioning={$activeDigestTransitionId ===
-                  digest._id}
-              >
+              <a href="/digests/{digest._id}" class="digest-item">
                 <div class="paper-head">
                   <div class="paper-masthead">
                     <span class="edition-label">{editionLabel(digest.subject)}</span>
@@ -171,19 +132,7 @@
                   <span class="card-time">{formatTime(digest.sentAt)}</span>
                   <span class="card-cta" aria-hidden="true">
                     Read edition
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke-width="2"
-                      stroke="currentColor"
-                    >
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3"
-                      />
-                    </svg>
+                    <HeroIcon name="arrow-right" strokeWidth={2} />
                   </span>
                 </div>
               </a>
@@ -193,13 +142,11 @@
       </section>
     {/each}
 
-    {#if hasMore}
-      <div class="load-more">
-        <button class="btn btn-black" onclick={loadMore} disabled={loadingMore}>
-          {loadingMore ? "Loading…" : "Load More"}
-        </button>
-      </div>
-    {/if}
+    <LoadMoreButton
+      hasMore={list.hasMore}
+      loading={list.loadingMore}
+      onclick={list.loadMore}
+    />
   {/if}
 </div>
 
@@ -355,7 +302,7 @@
         transform: translate(-2px, -2px);
       }
 
-      &:hover .card-cta svg {
+      &:hover .card-cta :global(svg) {
         transform: translateX(2px);
       }
     }
@@ -363,10 +310,6 @@
     &:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 3px;
-    }
-
-    &.digest-transitioning {
-      view-transition-name: digest-sheet;
     }
   }
 
@@ -504,16 +447,10 @@
     letter-spacing: 0.06em;
     text-transform: uppercase;
 
-    svg {
+    :global(svg) {
       transition: transform 160ms ease;
       width: 0.8rem;
       height: 0.8rem;
     }
-  }
-
-  .load-more {
-    display: flex;
-    justify-content: center;
-    padding: 1.5rem 0 0;
   }
 </style>

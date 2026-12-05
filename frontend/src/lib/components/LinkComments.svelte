@@ -152,6 +152,62 @@
   }
 </script>
 
+{#snippet commentComposer(opts: {
+  formClass: string;
+  value: string;
+  oninput: (value: string) => void;
+  rows: number;
+  placeholder: string;
+  ariaLabel: string;
+  submitting: boolean;
+  submitLabel: string;
+  error: string;
+  onsubmit: (e?: Event) => void;
+  oncancel?: () => void;
+})}
+  <form class={opts.formClass} onsubmit={opts.onsubmit}>
+    <textarea
+      value={opts.value}
+      oninput={(e) => opts.oninput(e.currentTarget.value)}
+      rows={opts.rows}
+      maxlength={MAX_COMMENT_LENGTH}
+      placeholder={opts.placeholder}
+      aria-label={opts.ariaLabel}
+      disabled={opts.submitting}
+      onkeydown={(e) => handleComposerKeydown(e, () => opts.onsubmit())}
+    ></textarea>
+    <div class="composer-footer">
+      {#if opts.value.length >= MAX_COMMENT_LENGTH - 400}
+        <span class="char-count">
+          {opts.value.length} / {MAX_COMMENT_LENGTH}
+        </span>
+      {/if}
+      <div class="composer-buttons">
+        {#if opts.oncancel}
+          <button
+            type="button"
+            class="btn btn-white btn-sm"
+            disabled={opts.submitting}
+            onclick={opts.oncancel}
+          >
+            Cancel
+          </button>
+        {/if}
+        <button
+          type="submit"
+          class="btn btn-black btn-sm"
+          disabled={opts.submitting || !opts.value.trim()}
+        >
+          {opts.submitting ? "Posting…" : opts.submitLabel}
+        </button>
+      </div>
+    </div>
+    {#if opts.error}
+      <p class="comment-error" role="alert">{opts.error}</p>
+    {/if}
+  </form>
+{/snippet}
+
 {#snippet commentItem(node: CommentNode, depth: number)}
   {@const authorLabel = displayName(node)}
   <li class="comment-item" class:nested={depth > 0}>
@@ -236,52 +292,23 @@
       </div>
 
       {#if replyingToId === node._id}
-        <form
-          class="reply-form"
-          onsubmit={(e) => submitReply(node._id, e)}
-        >
-          <textarea
-            bind:value={replyBody}
-            rows="2"
-            maxlength={MAX_COMMENT_LENGTH}
-            placeholder={`Reply to ${authorLabel}…`}
-            aria-label={`Reply to ${authorLabel}`}
-            disabled={submittingReply}
-            onkeydown={(e) =>
-              handleComposerKeydown(e, () => submitReply(node._id))}
-          ></textarea>
-          <div class="composer-footer">
-            {#if replyBody.length >= MAX_COMMENT_LENGTH - 400}
-              <span class="char-count">
-                {replyBody.length} / {MAX_COMMENT_LENGTH}
-              </span>
-            {/if}
-            <div class="composer-buttons">
-              <button
-                type="button"
-                class="btn btn-white btn-sm"
-                disabled={submittingReply}
-                onclick={() => {
-                  replyingToId = null;
-                  replyBody = "";
-                  replyError = "";
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                class="btn btn-black btn-sm"
-                disabled={submittingReply || !replyBody.trim()}
-              >
-                {submittingReply ? "Posting…" : "Post reply"}
-              </button>
-            </div>
-          </div>
-          {#if replyError}
-            <p class="comment-error" role="alert">{replyError}</p>
-          {/if}
-        </form>
+        {@render commentComposer({
+          formClass: "reply-form",
+          value: replyBody,
+          oninput: (v) => (replyBody = v),
+          rows: 2,
+          placeholder: `Reply to ${authorLabel}…`,
+          ariaLabel: `Reply to ${authorLabel}`,
+          submitting: submittingReply,
+          submitLabel: "Post reply",
+          error: replyError,
+          onsubmit: (e) => submitReply(node._id, e),
+          oncancel: () => {
+            replyingToId = null;
+            replyBody = "";
+            replyError = "";
+          },
+        })}
       {/if}
     </div>
 
@@ -306,36 +333,18 @@
   </div>
 
   {#if canComment}
-    <form class="comment-form" onsubmit={submitNewComment}>
-      <textarea
-        bind:value={newBody}
-        rows="3"
-        maxlength={MAX_COMMENT_LENGTH}
-        placeholder="Add a comment…"
-        aria-label="Add a comment"
-        disabled={submittingNew}
-        onkeydown={(e) => handleComposerKeydown(e, submitNewComment)}
-      ></textarea>
-      <div class="composer-footer">
-        {#if newBody.length >= MAX_COMMENT_LENGTH - 400}
-          <span class="char-count">
-            {newBody.length} / {MAX_COMMENT_LENGTH}
-          </span>
-        {/if}
-        <div class="composer-buttons">
-          <button
-            type="submit"
-            class="btn btn-black btn-sm"
-            disabled={submittingNew || !newBody.trim()}
-          >
-            {submittingNew ? "Posting…" : "Post comment"}
-          </button>
-        </div>
-      </div>
-      {#if formError}
-        <p class="comment-error" role="alert">{formError}</p>
-      {/if}
-    </form>
+    {@render commentComposer({
+      formClass: "comment-form",
+      value: newBody,
+      oninput: (v) => (newBody = v),
+      rows: 3,
+      placeholder: "Add a comment…",
+      ariaLabel: "Add a comment",
+      submitting: submittingNew,
+      submitLabel: "Post comment",
+      error: formError,
+      onsubmit: submitNewComment,
+    })}
   {:else if loginHref}
     <div class="signin-prompt">
       <span>Want to join the conversation?</span>
@@ -411,21 +420,16 @@
   }
 
   textarea {
-    border: 1px solid var(--border-strong);
     border-radius: var(--br-md);
-    background: var(--surface);
     padding: 0.65rem 0.8rem;
     width: 100%;
     resize: vertical;
-    color: var(--ink);
     font: inherit;
     font-size: var(--fs-base);
     line-height: 1.5;
 
     &:focus {
-      outline: none;
       border-color: var(--ink);
-      box-shadow: 0 0 0 3px var(--accent-ring);
     }
 
     &:disabled {
@@ -449,11 +453,6 @@
   .char-count {
     color: var(--ink-subtle);
     font-size: var(--fs-xs);
-  }
-
-  .btn-sm {
-    padding: 0.4rem 0.85rem;
-    font-size: var(--fs-sm);
   }
 
   .signin-prompt {

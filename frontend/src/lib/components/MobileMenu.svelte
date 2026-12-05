@@ -1,22 +1,28 @@
 <script lang="ts">
-  import CloseIcon from "$lib/components/CloseIcon.svelte";
-  import { page, navigating } from "$app/stores";
+  import { page, navigating } from "$app/state";
+  import HeroIcon from "$lib/components/HeroIcon.svelte";
   import Modal from "$lib/components/Modal.svelte";
+  import { getNavLinks } from "$lib/routes";
   import { auth } from "$lib/stores/auth";
 
-  let { isMobileMenuOpen = $bindable(false) } = $props();
-  const isAdmin = $derived(Boolean($auth.user?.isAdmin));
-  const hasAccess = $derived(Boolean($auth.user?.subscription?.hasAccess));
+  let { isMobileMenuOpen = $bindable(false) }: { isMobileMenuOpen?: boolean } =
+    $props();
+  const currentUser = $derived($auth.user ?? page.data.user);
+  const isAdmin = $derived(Boolean(currentUser?.isAdmin));
+  const hasAccess = $derived(Boolean(currentUser?.subscription?.hasAccess));
+  const navLinks = $derived(
+    getNavLinks({ hasAccess, isAdmin, includeSecondary: true }),
+  );
 
   $effect(() => {
-    if ($navigating) isMobileMenuOpen = false;
+    if (navigating.to) isMobileMenuOpen = false;
   });
 </script>
 
 <Modal bind:isOpen={isMobileMenuOpen} transition={{ y: 40, duration: 150 }}>
   <div
     id="mobile-nav-wrapper"
-    class:homepage-mobile-nav={$page.url.pathname === "/"}
+    class:homepage-mobile-nav={page.url.pathname === "/"}
   >
     <div class="mobile-nav-header">
       <span class="mobile-nav-title">Navigation</span>
@@ -26,59 +32,20 @@
         onclick={() => (isMobileMenuOpen = false)}
         aria-label="Close mobile menu"
       >
-        <CloseIcon />
+        <HeroIcon name="x-mark" size={20} strokeWidth={2} />
       </button>
     </div>
 
     <nav aria-label="Mobile navigation">
       <ul>
-        {#if hasAccess}
+        {#each navLinks as link (link.href)}
           <li>
             <a
-              class:active={$page.url.pathname.startsWith("/digests")}
-              href="/digests">Digests</a
+              class:active={page.url.pathname.startsWith(link.href)}
+              href={link.href}>{link.label}</a
             >
           </li>
-          <li>
-            <a
-              class:active={$page.url.pathname.startsWith("/sources")}
-              href="/sources">Sources</a
-            >
-          </li>
-          <li>
-            <a
-              class:active={$page.url.pathname.startsWith("/links")}
-              href="/links">Links</a
-            >
-          </li>
-          <li>
-            <a
-              class:active={$page.url.pathname.startsWith("/inbox")}
-              href="/inbox">Inbox</a
-            >
-          </li>
-          <li>
-            <a
-              class:active={$page.url.pathname.startsWith("/search")}
-              href="/search">Search</a
-            >
-          </li>
-          {#if isAdmin}
-            <li>
-              <a
-                class:active={$page.url.pathname.startsWith("/admin")}
-                href="/admin">Admin</a
-              >
-            </li>
-          {/if}
-        {:else}
-          <li>
-            <a
-              class:active={$page.url.pathname.startsWith("/billing")}
-              href="/billing">Subscription</a
-            >
-          </li>
-        {/if}
+        {/each}
       </ul>
     </nav>
   </div>

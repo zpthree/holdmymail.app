@@ -1,6 +1,7 @@
 import { browser } from "$app/environment";
 
 export const AUTH_TOKEN_COOKIE = "hmm_session";
+export const LEGACY_AUTH_TOKEN_COOKIE = "hmm_token";
 export const AUTH_USER_ID_COOKIE = "hmm_user_id";
 export const AUTH_EMAIL_COOKIE = "hmm_email";
 export const AUTH_USERNAME_COOKIE = "hmm_username";

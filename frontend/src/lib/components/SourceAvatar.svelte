@@ -14,16 +14,27 @@
 
 <script lang="ts">
   import { page } from "$app/state";
+  import { contrastInk } from "$lib/contrastInk";
   import Avatar from "./Avatar.svelte";
 
-  let { id, label, preview, loading }: {
+  let {
+    id,
+    label,
+    color = "#0066cc",
+    preview,
+    loading,
+    class: className = "",
+  }: {
     id?: string;
     label: string;
+    color?: string;
     preview?: string | null;
     loading?: "eager" | "lazy";
+    class?: string;
   } = $props();
 
   let image = $state<string | null>(null);
+  const resolvedColor = $derived(color || "#0066cc");
 
   $effect(() => {
     image = null;
@@ -37,9 +48,45 @@
   });
 </script>
 
-<Avatar src={preview === undefined ? image : preview} {label} {loading} class="source-favicon" />
+<span
+  class="source-avatar-wrap {className}"
+  aria-hidden="true"
+  style:--source-color={resolvedColor}
+  style:--fallback-ink={contrastInk(resolvedColor)}
+>
+  <Avatar src={preview === undefined ? image : preview} {label} {loading} class="source-favicon" />
+</span>
 
 <style>
+  .source-avatar-wrap {
+    display: grid;
+    flex: none;
+    place-items: center;
+    border-radius: 50%;
+    --source-ink: var(--fallback-ink);
+    background-color: var(--source-color);
+    width: var(--avatar-size, 2rem);
+    height: var(--avatar-size, 2rem);
+    color: var(--source-ink);
+    font-weight: 700;
+    font-size: var(--avatar-font-size, calc(var(--avatar-size, 2rem) * 0.45));
+    letter-spacing: 0;
+
+    @supports (color: contrast-color(white)) {
+      --source-ink: contrast-color(var(--source-color));
+    }
+
+    &:has(:global(img)) {
+      border-radius: 0;
+      background-color: transparent;
+    }
+
+    :global(.avatar-frame) {
+      width: 100%;
+      height: 100%;
+    }
+  }
+
   :global(.avatar-frame.source-favicon:has(img)) {
     border-radius: 0;
   }

@@ -1,16 +1,6 @@
 import { redirect } from "@sveltejs/kit";
+import { isPublicAppRoute } from "$lib/routes";
 import type { LayoutServerLoad } from "./$types";
-
-const NON_AUTH_ROUTES = [
-  "/",
-  "/inbox/decluttering-your-inbox",
-  "/inbox/hold-my-link",
-  "/inbox/screenshots-from-the-app",
-];
-
-function isPublicRoute(pathname: string): boolean {
-  return NON_AUTH_ROUTES.includes(pathname) || pathname.startsWith("/feed/") || pathname.startsWith("/shared/");
-}
 
 function isSubscriptionExemptRoute(pathname: string): boolean {
   return (
@@ -18,7 +8,7 @@ function isSubscriptionExemptRoute(pathname: string): boolean {
     pathname.startsWith("/billing/") ||
     pathname === "/user" ||
     pathname.startsWith("/user/") ||
-    isPublicRoute(pathname)
+    isPublicAppRoute(pathname)
   );
 }
 
@@ -26,7 +16,7 @@ export const load: LayoutServerLoad = async ({ url, parent }) => {
   const { token, user } = await parent();
 
   // If not logged in, redirect to login
-  if (!token && !isPublicRoute(url.pathname)) {
+  if (!token && !isPublicAppRoute(url.pathname)) {
     throw redirect(303, `/auth/login?next=${encodeURIComponent(url.pathname)}`);
   }
 

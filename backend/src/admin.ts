@@ -12,3 +12,9 @@ export function isAdmin(username?: string | null, email?: string | null): boolea
   if (email && emails.includes(email.toLowerCase())) return true;
   return false;
 }
+
+export function isAdminUser(
+  user?: { username?: string | null; email?: string | null } | null,
+): boolean {
+  return Boolean(user && isAdmin(user.username, user.email));
+}

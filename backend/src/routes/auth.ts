@@ -1,11 +1,25 @@
 import { accountEmail } from "../emails/layout";
 import { Hono } from "hono";
+import {
+  CONTROL_OR_FORMAT_RE,
+  frontendUrl,
+  isValidTimeZone,
+} from "../config";
 import { isDuplicateKey } from "../db/mongo";
 import { users } from "../db";
-import { authMiddleware } from "../middleware/auth";
-import { isAdmin } from "../admin";
-import { rescheduleUndeliveredForUser } from "../inbound/ingest";
-import { deliverDueEmails } from "../jobs/deliverDueEmails";
+import {
+  adminMiddleware,
+  authMiddleware,
+  extractBearerToken,
+  type AuthEnv,
+} from "../middleware/auth";
+import { isAdmin, isAdminUser } from "../admin";
+import { rescheduleAndDeliverForUser } from "../inbound/ingest";
+import {
+  getPostmarkToken,
+  requirePostmarkToken,
+  sendPostmarkEmail,
+} from "../postmark";
 import { serializeSubscription } from "../billing/subscription";
 import {
   cancelUserSubscriptionIfActive,
@@ -16,17 +30,7 @@ import {
   syncCheckoutSession,
 } from "../billing/stripe";
 
-type Env = {
-  Variables: {
-    userId: string;
-  };
-};
-
-export const authRoutes = new Hono<Env>();
-
-const FRONTEND_URL = (
-  process.env.FRONTEND_URL || "http://localhost:5173"
-).replace(/\/+$/, "");
+export const authRoutes = new Hono<AuthEnv>();
 
 const USERNAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{1,31}$/;
 function validEmail(value: unknown): value is string {
@@ -37,7 +41,34 @@ const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_LENGTH = 128;
 const MAX_NAME_LENGTH = 100;
 
-const CONTROL_OR_FORMAT_RE = /[\p{Cc}\p{Cf}]/u;
+function validateNewPassword(password: unknown): string | null {
+  if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
+    return `Password must be at least ${MIN_PASSWORD_LENGTH} characters`;
+  }
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    return `Password must be at most ${MAX_PASSWORD_LENGTH} characters`;
+  }
+  return null;
+}
+
+async function verifyCurrentPassword(
+  currentPassword: unknown,
+  passwordHash: string,
+  { requirePresentStatus = 403 }: { requirePresentStatus?: 400 | 403 } = {},
+): Promise<{ ok: true } | { ok: false; status: 400 | 403; error: string }> {
+  if (typeof currentPassword !== "string" || !currentPassword) {
+    return requirePresentStatus === 400
+      ? { ok: false, status: 400, error: "Current password is required" }
+      : { ok: false, status: 403, error: "Current password is incorrect" };
+  }
+  if (
+    currentPassword.length > MAX_PASSWORD_LENGTH ||
+    !(await Bun.password.verify(currentPassword, passwordHash))
+  ) {
+    return { ok: false, status: 403, error: "Current password is incorrect" };
+  }
+  return { ok: true };
+}
 
 function parseName(value: unknown): { ok: true; value: string } | { ok: false; error: string } {
   if (typeof value !== "string") {
@@ -70,22 +101,6 @@ const VALID_DIGEST_DAYS = new Set([
 ]);
 const DIGEST_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-function isValidTimeZone(tz: string): boolean {
-  if (!tz) return true;
-  try {
-    Intl.DateTimeFormat("en-US", { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function extractBearerToken(header?: string): string | null {
-  if (!header) return null;
-  const match = header.match(/^Bearer\s+(\S+)$/i);
-  return match ? match[1] : null;
-}
-
 // Pin the policy text so previously sent receipts keep their original wording.
 const policyArchive = "https://github.com/zpthree/holdmymail.app/blob/22753991d339ffaa932998206e02f21a2047f6ae/policies";
 const policyLinks = [
@@ -94,22 +109,14 @@ const policyLinks = [
 ];
 
 async function sendVerificationEmail(email: string, token: string) {
-  const postmarkToken = process.env.POSTMARK_SERVER_TOKEN;
-  if (!postmarkToken) {
-    throw new Error("Verification email service is unavailable");
-  }
+  const postmarkToken = requirePostmarkToken(
+    "Verification email service is unavailable",
+  );
 
-  const verifyUrl = `${FRONTEND_URL}/auth/verify-email?token=${token}`;
+  const verifyUrl = frontendUrl(`/auth/verify-email?token=${token}`);
 
-  const res = await fetch("https://api.postmarkapp.com/email", {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      "X-Postmark-Server-Token": postmarkToken,
-    },
-    signal: AbortSignal.timeout(10_000),
-    body: JSON.stringify({
+  const res = await sendPostmarkEmail(
+    {
       From: "Hold My Mail <noreply@holdmymail.app>",
       To: email,
       Subject: "Verify your Hold My Mail account",
@@ -126,9 +133,9 @@ async function sendVerificationEmail(email: string, token: string) {
         "This link expires in 24 hours. If you didn’t create an account, you can ignore this email.",
         ...policyLinks.map(link => `${link.label}: ${link.url}`),
       ].join("\n\n"),
-      MessageStream: "outbound",
-    }),
-  });
+    },
+    { token: postmarkToken, timeoutMs: 10_000 },
+  );
   if (!res.ok) {
     console.error(
       `[auth] Failed to send verification email (${res.status}):`,
@@ -174,17 +181,9 @@ authRoutes.post("/register", async (c) => {
     normalizedName = parsedName.value || undefined;
   }
 
-  if (password.length < MIN_PASSWORD_LENGTH) {
-    return c.json(
-      { error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` },
-      400,
-    );
-  }
-  if (password.length > MAX_PASSWORD_LENGTH) {
-    return c.json(
-      { error: `Password must be at most ${MAX_PASSWORD_LENGTH} characters` },
-      400,
-    );
+  const passwordError = validateNewPassword(password);
+  if (passwordError) {
+    return c.json({ error: passwordError }, 400);
   }
   if (!validEmail(email)) return c.json({ error: "Valid email is required" }, 400);
   if (isAdmin(username.trim())) return c.json({ error: "Username unavailable" }, 409);
@@ -415,18 +414,11 @@ authRoutes.post("/forgot-password", async (c) => {
     expiresAt: Date.now() + 60 * 60 * 1000, // 1 hour
   });
 
-  const postmarkToken = process.env.POSTMARK_SERVER_TOKEN;
+  const postmarkToken = getPostmarkToken();
   if (postmarkToken) {
-    const resetUrl = `${FRONTEND_URL}/auth/reset-password?token=${resetToken}`;
-    const res = await fetch("https://api.postmarkapp.com/email", {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        "X-Postmark-Server-Token": postmarkToken,
-      },
-      signal: AbortSignal.timeout(10_000),
-      body: JSON.stringify({
+    const resetUrl = frontendUrl(`/auth/reset-password?token=${resetToken}`);
+    const res = await sendPostmarkEmail(
+      {
         From: "Hold My Mail <noreply@holdmymail.app>",
         To: user.email,
         Subject: "Reset your Hold My Mail password",
@@ -438,9 +430,9 @@ authRoutes.post("/forgot-password", async (c) => {
           "This link expires in 1 hour. If you didn’t request a password reset, you can ignore this email.",
         ),
         TextBody: `Reset your Hold My Mail password: ${resetUrl}\n\nThis link expires in 1 hour.`,
-        MessageStream: "outbound",
-      }),
-    }).catch((err) => {
+      },
+      { token: postmarkToken, timeoutMs: 10_000 },
+    ).catch((err) => {
       console.error("[auth] Failed to send password reset email:", err);
       return null;
     });
@@ -465,17 +457,9 @@ authRoutes.post("/reset-password", async (c) => {
     return c.json({ error: "Token and password are required" }, 400);
   }
 
-  if (password.length < MIN_PASSWORD_LENGTH) {
-    return c.json(
-      { error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` },
-      400,
-    );
-  }
-  if (password.length > MAX_PASSWORD_LENGTH) {
-    return c.json(
-      { error: `Password must be at most ${MAX_PASSWORD_LENGTH} characters` },
-      400,
-    );
+  const passwordError = validateNewPassword(password);
+  if (passwordError) {
+    return c.json({ error: passwordError }, 400);
   }
 
   const resetToken = await users.getPasswordResetToken(token);
@@ -514,48 +498,23 @@ authRoutes.post("/logout", async (c) => {
 });
 
 // POST /auth/token — mint a new token using an existing valid token
-authRoutes.post("/token", async (c) => {
-  const existingToken = extractBearerToken(c.req.header("Authorization"));
-  if (!existingToken) {
-    return c.json({ error: "Unauthorized" }, 401);
-  }
-
-  const authToken = await users.getToken(existingToken);
-
-  if (!authToken || authToken.expiresAt < Date.now()) {
-    return c.json({ error: "Unauthorized" }, 401);
-  }
-
-  const existingUser = await users.getById(authToken.userId);
-  if (!existingUser) {
-    await users.deleteToken(existingToken);
-    return c.json({ error: "Unauthorized" }, 401);
-  }
-  if ((authToken.credentialVersion ?? 0) !== (existingUser.credentialVersion ?? 0)) {
-    return c.json({ error: "Unauthorized" }, 401);
-  }
+authRoutes.post("/token", authMiddleware, async (c) => {
+  const existingUser = c.get("user");
+  const userId = c.get("userId");
 
   const newToken = crypto.randomUUID();
   await users.createToken({
     token: newToken,
-    userId: authToken.userId,
+    userId,
     expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000, // 30 days
     credentialVersion: existingUser.credentialVersion ?? 0,
   });
 
-  return c.json({ token: newToken, userId: authToken.userId });
+  return c.json({ token: newToken, userId });
 });
 
 // GET /auth/users
-authRoutes.get("/users", authMiddleware, async (c) => {
-  const authenticatedUser = await users.getById(c.get("userId"));
-  if (
-    !authenticatedUser ||
-    !isAdmin(authenticatedUser.username, authenticatedUser.email)
-  ) {
-    return c.json({ error: "Forbidden" }, 403);
-  }
-
+authRoutes.get("/users", authMiddleware, adminMiddleware, async (c) => {
   const allUsers = await users.list();
   return c.json(
     allUsers.map((user) => ({
@@ -567,7 +526,7 @@ authRoutes.get("/users", authMiddleware, async (c) => {
       emailVerified: Boolean(user.emailVerified),
       digestFrequency: user.digestFrequency || "none",
       createdAt: user._creationTime,
-      isAdmin: isAdmin(user.username, user.email),
+      isAdmin: isAdminUser(user),
       subscription: serializeSubscription(user),
     })),
   );
@@ -582,11 +541,7 @@ authRoutes.get("/:id", authMiddleware, async (c) => {
     return c.json({ error: "Forbidden" }, 403);
   }
 
-  const user = await users.getById(id);
-
-  if (!user) {
-    return c.json({ error: "User not found" }, 404);
-  }
+  const user = c.get("user");
 
   return c.json({
     id: user._id,
@@ -602,7 +557,7 @@ authRoutes.get("/:id", authMiddleware, async (c) => {
     newLinksPublic: user.newLinksPublic ?? true,
     theme: user.theme ?? "system",
     createdAt: user._creationTime,
-    isAdmin: isAdmin(user.username, user.email),
+    isAdmin: isAdminUser(user),
     subscription: serializeSubscription(user),
   });
 });
@@ -621,13 +576,10 @@ authRoutes.put("/:id", authMiddleware, async (c) => {
     return c.json({ error: "Invalid request body" }, 400);
   }
 
-  const currentUser = await users.getById(id);
-  if (!currentUser) {
-    return c.json({ error: "User not found" }, 404);
-  }
-
+  const currentUser = c.get("user");
   const updates: Record<string, string | boolean> = {};
 
+  let emailChanged = false;
   if (body.email !== undefined) {
     if (!validEmail(body.email)) {
       return c.json({ error: "Valid email is required" }, 400);
@@ -635,7 +587,7 @@ authRoutes.put("/:id", authMiddleware, async (c) => {
     const normalizedEmail = body.email.trim().toLowerCase();
     if (normalizedEmail !== currentUser.email.toLowerCase()) {
       if (
-        !isAdmin(currentUser.username, currentUser.email) &&
+        !isAdminUser(currentUser) &&
         isAdmin(undefined, normalizedEmail)
       ) {
         return c.json({ error: "Email address is not available" }, 403);
@@ -643,40 +595,34 @@ authRoutes.put("/:id", authMiddleware, async (c) => {
       if (!(await users.isEmailAvailable(normalizedEmail, id))) {
         return c.json({ error: "Email already exists" }, 409);
       }
-      if (typeof body.currentPassword !== "string" || body.currentPassword.length > MAX_PASSWORD_LENGTH ||
-          !await Bun.password.verify(body.currentPassword, currentUser.passwordHash)) {
-        return c.json({ error: "Current password is incorrect" }, 403);
-      }
-      updates.pendingEmailToken = crypto.randomUUID();
+      emailChanged = true;
     }
   }
 
   let passwordChanged = false;
   if (body.password !== undefined) {
-    if (typeof body.password !== "string" || body.password.length < MIN_PASSWORD_LENGTH) {
-      return c.json(
-        { error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` },
-        400,
-      );
+    const passwordError = validateNewPassword(body.password);
+    if (passwordError) {
+      return c.json({ error: passwordError }, 400);
     }
-    if (body.password.length > MAX_PASSWORD_LENGTH) {
-      return c.json(
-        { error: `Password must be at most ${MAX_PASSWORD_LENGTH} characters` },
-        400,
-      );
-    }
-    if (typeof body.currentPassword !== "string" || !body.currentPassword) {
-      return c.json({ error: "Current password is required" }, 400);
-    }
-    const valid = await Bun.password.verify(
+    passwordChanged = true;
+  }
+
+  if (emailChanged || passwordChanged) {
+    const verified = await verifyCurrentPassword(
       body.currentPassword,
       currentUser.passwordHash,
+      { requirePresentStatus: passwordChanged && !emailChanged ? 400 : 403 },
     );
-    if (!valid) {
-      return c.json({ error: "Current password is incorrect" }, 403);
+    if (!verified.ok) {
+      return c.json({ error: verified.error }, verified.status);
     }
-    updates.passwordHash = await Bun.password.hash(body.password);
-    passwordChanged = true;
+    if (emailChanged) {
+      updates.pendingEmailToken = crypto.randomUUID();
+    }
+    if (passwordChanged) {
+      updates.passwordHash = await Bun.password.hash(body.password);
+    }
   }
 
   if (body.name !== undefined) {
@@ -727,7 +673,10 @@ authRoutes.put("/:id", authMiddleware, async (c) => {
     updates.digestTime = body.digestTime;
   }
   if (body.timezone !== undefined) {
-    if (typeof body.timezone !== "string" || !isValidTimeZone(body.timezone)) {
+    if (
+      typeof body.timezone !== "string" ||
+      (body.timezone !== "" && !isValidTimeZone(body.timezone))
+    ) {
       return c.json({ error: "Invalid timezone" }, 400);
     }
     updates.timezone = body.timezone;
@@ -741,14 +690,12 @@ authRoutes.put("/:id", authMiddleware, async (c) => {
     updates.newLinksPublic = body.newLinksPublic;
   }
 
-  if (typeof updates.pendingEmailToken === "string" && !process.env.POSTMARK_SERVER_TOKEN) {
+  if (typeof updates.pendingEmailToken === "string" && !getPostmarkToken()) {
     return c.json({ error: "Email verification service is not configured" }, 503);
   }
 
   const sensitive = passwordChanged || Boolean(updates.pendingEmailToken);
-  const currentToken = passwordChanged
-    ? extractBearerToken(c.req.header("Authorization")) ?? undefined
-    : undefined;
+  const currentToken = passwordChanged ? c.get("authToken") : undefined;
   const user = await users.update(
     id,
     updates,
@@ -789,14 +736,7 @@ authRoutes.put("/:id", authMiddleware, async (c) => {
     body.timezone !== undefined;
 
   if (digestSettingsChanged) {
-    try {
-      await rescheduleUndeliveredForUser(id);
-      void deliverDueEmails().catch((err) =>
-        console.error("[digest] deliver after settings save failed:", err),
-      );
-    } catch (err) {
-      console.error("[digest] reschedule after settings save failed:", err);
-    }
+    await rescheduleAndDeliverForUser(id, "settings save");
   }
 
   return c.json({ id: user._id, email: user.email, name: user.name || "" });
@@ -812,7 +752,7 @@ authRoutes.delete("/:id", authMiddleware, async (c) => {
   }
 
   try {
-    const user = await users.getById(id);
+    const user = c.get("user");
     if (user) {
       await cancelUserSubscriptionIfActive(user);
     }

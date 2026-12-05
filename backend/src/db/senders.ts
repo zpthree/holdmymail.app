@@ -1,11 +1,30 @@
-import { isDuplicateKey, col, serialize, serializeMany, toId } from "./mongo";
+import type { ObjectId } from "mongodb";
+import { isDuplicateKey, col, serialize, serializeMany, stripUndefined, toId, toIds } from "./mongo";
 import { removeBySender } from "./emails";
 import { sourceFavicon } from "../sourceFavicon";
 import type { SenderDoc } from "./types";
 
 const senders = () => col<SenderDoc>("senders");
 
-const withoutIcon = { projection: { faviconCache: 0 } };
+export const SENDER_LIST_PROJECTION = { faviconCache: 0 } as const;
+const withoutIcon = { projection: SENDER_LIST_PROJECTION };
+
+export function buildSenderEmailOrFilter(
+  matchedSenders: ReadonlyArray<{ _id: string; email?: string }>,
+): Record<string, unknown>[] {
+  if (matchedSenders.length === 0) return [];
+  const senderIds = matchedSenders.map((s) => s._id);
+  const senderEmails = matchedSenders
+    .map((s) => s.email)
+    .filter((email): email is string => Boolean(email));
+  const orConditions: Record<string, unknown>[] = [
+    { senderId: { $in: senderIds } },
+  ];
+  if (senderEmails.length > 0) {
+    orConditions.push({ fromEmail: { $in: senderEmails } });
+  }
+  return orConditions;
+}
 
 export async function create(args: {
   userId: string;
@@ -92,9 +111,7 @@ export async function findForEmails(
   senderIds: string[],
   fromEmails: string[],
 ) {
-  const oids = senderIds
-    .map(toId)
-    .filter((id): id is NonNullable<typeof id> => !!id);
+  const oids = toIds(senderIds);
   const emails = fromEmails.filter(Boolean);
   const orConditions: Record<string, unknown>[] = [];
   if (oids.length > 0) orConditions.push({ _id: { $in: oids } });
@@ -125,9 +142,7 @@ export async function update(
   const oid = toId(id);
   if (!oid) return null;
   const existing = await senders().findOne({ _id: oid }, withoutIcon);
-  const filtered = Object.fromEntries(
-    Object.entries(updates).filter(([, v]) => v !== undefined),
-  );
+  const filtered: Record<string, unknown> = stripUndefined(updates);
   if (existing && !existing.color && !filtered.color) {
     filtered.color = "#0066cc";
   }
@@ -158,7 +173,7 @@ export async function listAllFaviconSources() {
 }
 
 export async function saveFavicon(
-  source: NonNullable<Awaited<ReturnType<typeof getFaviconSource>>>,
+  source: Pick<SenderDoc, "email" | "faviconUrl" | "faviconCache"> & { _id: ObjectId },
   url: string,
   image: string | null,
   faviconUrl?: string,

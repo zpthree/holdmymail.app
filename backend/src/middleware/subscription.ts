@@ -4,16 +4,10 @@ import {
   hasActiveSubscription,
   serializeSubscription,
 } from "../billing/subscription";
+import type { AuthEnv } from "./auth";
 
-type Env = {
-  Variables: {
-    userId: string;
-  };
-};
-
-export const subscriptionMiddleware = createMiddleware<Env>(async (c, next) => {
-  const userId = c.get("userId");
-  const user = await users.getById(userId);
+export const subscriptionMiddleware = createMiddleware<AuthEnv>(async (c, next) => {
+  const user = c.get("user") ?? (await users.getById(c.get("userId")));
 
   if (!user) {
     return c.json({ error: "Unauthorized" }, 401);

@@ -2,17 +2,17 @@
   import { tooltip } from "$lib/tooltip";
   import { safeHttpUrl } from "$lib/safeUrl";
   import { auth } from "$lib/stores/auth";
-  import { activeDigestTransitionId } from "$lib/stores/digestTransition";
   import { activeEmailTransitionId } from "$lib/stores/emailTransition";
   import { page } from "$app/state";
   import { refreshUnread } from "$lib/stores/inbox";
   import { emailApi, type DigestDetail } from "$lib/api";
   import { prefetchEmail, updateCachedEmail } from "$lib/stores/emailCache";
   import EmailDialog from "$lib/components/EmailDialog.svelte";
+  import HeroIcon from "$lib/components/HeroIcon.svelte";
   import SourceAvatar from "$lib/components/SourceAvatar.svelte";
   import Logo from "$lib/components/StampLogo.svelte";
   import SEO from "$lib/components/SEO.svelte";
-  import { contrastInk } from "$lib/contrastInk";
+  import { editionLabel as formatEditionLabel } from "$lib/digests";
   import { sourceFavicon } from "$lib/sourceFavicon";
   import { tagFilterHref } from "$lib/tagFilter";
 
@@ -87,11 +87,7 @@
     hideMedia(event.currentTarget as HTMLImageElement);
   }
 
-  let editionLabel = $derived.by(() => {
-    const subject = digest?.subject || "";
-    const match = subject.match(/\b(Daily|Weekly|Monthly|Biweekly)\b/i);
-    return match ? `${match[1]} Edition` : "Special Edition";
-  });
+  let editionLabel = $derived(formatEditionLabel(digest?.subject || ""));
 
   let formattedDate = $derived.by(() => {
     if (!digest) return "";
@@ -283,42 +279,20 @@
       aria-label={`Mark ${email.subject || "this email"} as ${read ? "unread" : "read"}`}
       onclick={() => setRead(email.id, !read)}
     >
-      <svg
-        aria-hidden="true"
-        width="10"
-        height="10"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
-        {#if read}
-          <path d="M8 4 3 9l5 5M3 9h11a6 6 0 0 1 0 12" />
-        {:else}
-          <path d="m4 12 5 5L20 6" />
-        {/if}
-      </svg>
+      <HeroIcon name={read ? "arrow-uturn-left" : "check"} size={10} strokeWidth={2} />
     </button>
   {/if}
 {/snippet}
 
 {#snippet sourceAvatar(email: DigestEmail, loading: "eager" | "lazy" = "lazy")}
-  {@const color = email.source?.color || "#0066cc"}
-  <span
+  <SourceAvatar
+    id={email.source?.id}
+    color={email.source?.color}
+    preview={email.source ? undefined : sourceFavicon(email.fromEmail || "")}
+    label={email.sender}
+    {loading}
     class="source-avatar"
-    aria-hidden="true"
-    style:--source-color={color}
-    style:color={contrastInk(color)}
-  >
-    <SourceAvatar
-      id={email.source?.id}
-      preview={email.source ? undefined : sourceFavicon(email.fromEmail || "")}
-      label={email.sender}
-      {loading}
-    />
-  </span>
+  />
 {/snippet}
 
 {#snippet kickerLabel(tag: string | null)}
@@ -351,10 +325,7 @@
   onError={(id, msg) => (errors[id] = msg)}
 />
 
-  <div
-    class="digest-container"
-    class:digest-transitioning={$activeDigestTransitionId === uid}
-  >
+  <div class="digest-container">
 
     {#if digest}
       <article class="newspaper">
@@ -370,9 +341,7 @@
             </span>
           </div>
 
-          <h1 class="nameplate">
-            {digest.subject.split(" – ")[0] || "Hold My Mail Digest"}
-          </h1>
+          <h1 class="nameplate">Hold My Mail Digest</h1>
 
           <div class="dateline">
             <span>{formattedDate}</span>
@@ -700,10 +669,6 @@
     background-size: 400px 400px;
   }
 
-  .digest-container.digest-transitioning {
-    view-transition-name: digest-sheet;
-  }
-
   /* Broadsheet container */
   .newspaper {
     margin: 0 auto;
@@ -719,7 +684,7 @@
 
   .masthead-top {
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
     gap: 0.75rem;
     border-top: 3px solid var(--rule-heavy);
@@ -825,8 +790,12 @@
 
   .featured-grid {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.5rem;
+  }
+
+  .lead-story {
+    min-width: 0;
   }
 
   @media (min-width: 860px) {
@@ -867,11 +836,13 @@
   .featured-rail {
     display: flex;
     flex-direction: column;
+    min-width: 0;
     border-top: 1px solid var(--rule-dark);
     padding-top: 1.25rem;
   }
 
   .rail-story {
+    min-width: 0;
     padding: 1rem 0;
     border-top: 1px solid var(--rule-dark);
 
@@ -952,27 +923,9 @@
     text-transform: uppercase;
   }
 
-  .source-avatar {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 1.25rem;
-    height: 1.25rem;
-    border-radius: 50%;
-    background-color: var(--source-color);
-    font-size: 0.65rem;
-    font-weight: 700;
-    letter-spacing: 0;
-
-    &:has(:global(img)) {
-      border-radius: 0;
-      background-color: transparent;
-    }
-  }
-
-  .source-avatar :global(.avatar-frame) {
-    width: 100%;
-    height: 100%;
+  :is(.sender, .byline-sender) :global(.source-avatar) {
+    --avatar-size: 1.25rem;
+    --avatar-font-size: 0.65rem;
   }
 
   .byline-sep {
@@ -1030,7 +983,7 @@
 
   .story-grid {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -1039,6 +992,7 @@
   .story-card {
     display: flex;
     flex-direction: column;
+    min-width: 0;
     padding: 1.1rem 0;
     border-top: 1px solid var(--rule-dark);
 
@@ -1115,6 +1069,7 @@
 
   .story-link {
     display: block;
+    min-width: 0;
     color: inherit;
     text-decoration: none;
   }
@@ -1222,7 +1177,7 @@
 
   @media (max-width: 520px) {
     .masthead-top {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       justify-items: center;
       gap: 0.35rem;
     }

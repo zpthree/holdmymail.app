@@ -1,15 +1,19 @@
 import { building } from "$app/environment";
 import { clientAddress } from "$lib/server/clientAddress";
 import type { Handle, HandleFetch } from "@sveltejs/kit";
-import { INTERNAL_API_URL, PUBLIC_API_URL } from "$lib/api";
+import { getServerApiBaseUrl, INTERNAL_API_URL, PUBLIC_API_URL } from "$lib/api";
+import { AUTH_TOKEN_COOKIE, LEGACY_AUTH_TOKEN_COOKIE } from "$lib/auth-cookies";
 
 export const handle: Handle = async ({ event, resolve }) => {
-  const hadAuthCookie = Boolean(event.cookies.get("hmm_session") || event.cookies.get("hmm_token"));
+  const hadAuthCookie = Boolean(
+    event.cookies.get(AUTH_TOKEN_COOKIE) ||
+      event.cookies.get(LEGACY_AUTH_TOKEN_COOKIE),
+  );
   const response = await resolve(event, { filterSerializedResponseHeaders: name => name === "content-type" });
   if (
     hadAuthCookie ||
-    event.cookies.get("hmm_session") ||
-    event.cookies.get("hmm_token") ||
+    event.cookies.get(AUTH_TOKEN_COOKIE) ||
+    event.cookies.get(LEGACY_AUTH_TOKEN_COOKIE) ||
     event.url.pathname === "/auth/logout"
   ) {
     response.headers.set("Cache-Control", "private, no-store");
@@ -42,7 +46,7 @@ export const handleFetch: HandleFetch = ({ event, request, fetch }) => {
       // Ignore malformed URLs and pass request through unchanged
     }
   }
-  const backend = INTERNAL_API_URL || PUBLIC_API_URL || (import.meta.env.DEV ? "http://localhost:3000" : "");
+  const backend = getServerApiBaseUrl();
   if (!building) {
     try {
       const reqUrl = new URL(request.url);

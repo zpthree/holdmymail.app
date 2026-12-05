@@ -1,7 +1,8 @@
+import { sanitizeTimeZone } from "../config";
 import { isDuplicateKey } from "../db/mongo";
 import { users, senders, emails, digests } from "../db";
 import { sanitizeEmailHtml } from "../emails/sanitizeEmailHtml";
-import { withDigestLock } from "../jobs/deliverDueEmails";
+import { deliverDueEmails, withDigestLock } from "../jobs/deliverDueEmails";
 
 export interface InboundPayload {
   From: string;
@@ -19,6 +20,21 @@ export type IngestResult =
   | { status: "duplicate"; emailId: string }
   | { status: "unknown_recipient"; username: string }
   | { status: "invalid"; reason: string };
+
+function localDateTimeToUtc(
+  year: string | number,
+  month: string | number,
+  day: string | number,
+  hours: number,
+  minutes: number,
+  tz: string,
+): Date {
+  const localStr = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00`;
+  const utcGuess = new Date(localStr + "Z");
+  const inTz = new Date(utcGuess.toLocaleString("en-US", { timeZone: tz }));
+  const offsetMs = inTz.getTime() - utcGuess.getTime();
+  return new Date(utcGuess.getTime() - offsetMs);
+}
 
 /**
  * Compute the next scheduledFor timestamp based on digest preferences.
@@ -45,12 +61,7 @@ export function computeScheduledFor(
     return undefined;
   }
 
-  let tz = timezone || "UTC";
-  try {
-    Intl.DateTimeFormat("en-US", { timeZone: tz });
-  } catch {
-    tz = "UTC";
-  }
+  const tz = sanitizeTimeZone(timezone, "UTC");
   const timeMatch = (digestTime || "09:00").match(/^([01]\d|2[0-3]):([0-5]\d)$/);
   const hours = timeMatch ? Number(timeMatch[1]) : 9;
   const minutes = timeMatch ? Number(timeMatch[2]) : 0;
@@ -68,12 +79,7 @@ export function computeScheduledFor(
     const m = parts.find((p) => p.type === "month")!.value;
     const d = parts.find((p) => p.type === "day")!.value;
 
-    const localStr = `${y}-${m}-${d}T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00`;
-
-    const utcGuess = new Date(localStr + "Z");
-    const inTz = new Date(utcGuess.toLocaleString("en-US", { timeZone: tz }));
-    const offsetMs = inTz.getTime() - utcGuess.getTime();
-    return new Date(utcGuess.getTime() - offsetMs);
+    return localDateTimeToUtc(y, m, d, hours, minutes, tz);
   }
 
   function currentDow(): number {
@@ -142,11 +148,7 @@ export function computeScheduledFor(
     );
     const nextMonth = tzMonth === 12 ? 1 : tzMonth + 1;
     const nextYear = tzMonth === 12 ? tzYear + 1 : tzYear;
-    const localStr = `${nextYear}-${String(nextMonth).padStart(2, "0")}-01T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00`;
-    const utcGuess = new Date(localStr + "Z");
-    const inTz = new Date(utcGuess.toLocaleString("en-US", { timeZone: tz }));
-    const offsetMs = inTz.getTime() - utcGuess.getTime();
-    return utcGuess.getTime() - offsetMs;
+    return localDateTimeToUtc(nextYear, nextMonth, 1, hours, minutes, tz).getTime();
   }
 
   return undefined;
@@ -231,6 +233,20 @@ export function rescheduleUndeliveredForUser(userId: string) {
 
     return undelivered.length;
   });
+}
+
+export async function rescheduleAndDeliverForUser(
+  userId: string,
+  contextLabel: string,
+): Promise<void> {
+  try {
+    await rescheduleUndeliveredForUser(userId);
+    void deliverDueEmails().catch((err) =>
+      console.error(`[digest] deliver after ${contextLabel} failed:`, err),
+    );
+  } catch (err) {
+    console.error(`[digest] reschedule after ${contextLabel} failed:`, err);
+  }
 }
 
 export async function ingestInboundEmail(

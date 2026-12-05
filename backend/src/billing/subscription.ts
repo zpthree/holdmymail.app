@@ -1,4 +1,4 @@
-import { isAdmin } from "../admin";
+import { isAdminUser } from "../admin";
 import type {
   BillingInterval,
   SubscriptionStatus,
@@ -34,7 +34,7 @@ export function hasActiveSubscription(
   > | null | undefined,
 ): boolean {
   if (!user) return false;
-  if (isAdmin(user.username, user.email)) return true;
+  if (isAdminUser(user)) return true;
   if (!user.subscriptionStatus) return false;
   return ACTIVE_STATUSES.has(user.subscriptionStatus);
 }
@@ -53,7 +53,7 @@ export function serializeSubscription(
     | "hasHadTrial"
   >,
 ): SubscriptionInfo {
-  const adminBypass = isAdmin(user.username, user.email);
+  const adminBypass = isAdminUser(user);
   const status: SubscriptionStatus = user.subscriptionStatus ?? "none";
   const hasAccess = adminBypass || ACTIVE_STATUSES.has(status);
   const trialDays = getTrialDays();

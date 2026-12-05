@@ -4,18 +4,21 @@
   import { SvelteSet } from "svelte/reactivity";
   import {
     searchApi,
-    type Link,
-    type SearchEmail,
     type SearchResponse,
     type SearchType,
-    type Sender,
   } from "$lib/api";
   import HeroIcon from "$lib/components/HeroIcon.svelte";
   import SEO from "$lib/components/SEO.svelte";
   import SourceAvatar from "$lib/components/SourceAvatar.svelte";
   import TagHash from "$lib/components/TagHash.svelte";
-  import { contrastInk } from "$lib/contrastInk";
-  import { safeHttpUrl } from "$lib/safeUrl";
+  import { displayHostname, safeHttpUrl } from "$lib/safeUrl";
+  import {
+    searchEmailSenderName,
+    searchLinkDescription,
+    searchLinkTitle,
+    searchSourceName,
+    totalSearchCount,
+  } from "$lib/search";
   import { auth } from "$lib/stores/auth";
   import { tagFilterHref, tagLabel } from "$lib/tagFilter";
 
@@ -37,9 +40,7 @@
   const activeType = $derived<SearchType>(data.type);
   const results = $derived<SearchResponse>(liveResults ?? data.results);
   const activeQuery = $derived(results.query || data.query);
-  const totalCount = $derived(
-    results.counts.links + results.counts.emails + results.counts.sources,
-  );
+  const totalCount = $derived(totalSearchCount(results));
   const hasQuery = $derived(activeQuery.trim().length > 0);
   const returnFromParam = $derived(
     `?${new URLSearchParams({ from: page.url.pathname + page.url.search })}`,
@@ -125,14 +126,6 @@
     runSearch(inputValue, nextType, false);
   }
 
-  function hostname(url: string): string {
-    try {
-      return new URL(url).hostname.replace(/^www\./, "");
-    } catch {
-      return url;
-    }
-  }
-
   function formatDate(value: string | number | undefined): string {
     if (!value) return "";
     const d = new Date(value);
@@ -142,26 +135,6 @@
       day: "numeric",
       year: d.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined,
     });
-  }
-
-  function linkTitle(link: Link): string {
-    return link.title?.trim() || link.ogTitle?.trim() || link.url;
-  }
-
-  function linkDescription(link: Link): string {
-    return link.description?.trim() || link.ogDescription?.trim() || "";
-  }
-
-  function emailSenderName(email: SearchEmail): string {
-    return (
-      email.source?.name?.trim() ||
-      email.fromName?.trim() ||
-      email.fromEmail
-    );
-  }
-
-  function sourceName(sender: Sender): string {
-    return sender.name?.trim() || sender.email;
   }
 </script>
 
@@ -268,19 +241,19 @@
   {/if}
 
   {#if searchError}
-    <div class="empty error-box" role="alert">
+    <div class="empty-state error-box" role="alert">
       <p>Search unavailable</p>
       <p class="hint">{searchError}</p>
     </div>
   {:else if !hasQuery}
-    <div class="empty">
+    <div class="empty-state">
       <p>Search your Hold My Mail library</p>
       <p class="hint">
         Find saved links, emails, and sources by title, subject, sender, domain, body text, or #tag.
       </p>
     </div>
   {:else if !searching && totalCount === 0}
-    <div class="empty">
+    <div class="empty-state">
       <p>No results for "{activeQuery}"</p>
       <p class="hint">Try a different keyword, domain, sender name, or tag.</p>
     </div>
@@ -305,23 +278,18 @@
 
           <ul class="result-list">
             {#each results.sources as sender (sender._id)}
-              {@const color = sender.color || "#0066cc"}
-              <li
-                class="result-card source-card"
-                style:--source-color={color}
-                style:--fallback-ink={contrastInk(color)}
-              >
-                <div class="source-avatar" aria-hidden="true">
-                  <SourceAvatar
-                    id={sender._id}
-                    label={sourceName(sender)}
-                    loading="lazy"
-                  />
-                </div>
+              <li class="result-card source-card">
+                <SourceAvatar
+                  id={sender._id}
+                  label={searchSourceName(sender)}
+                  color={sender.color}
+                  loading="lazy"
+                  class="source-avatar"
+                />
                 <div class="card-body">
                   <div class="card-top">
                     <a href="/sources/{sender._id}" class="card-title">
-                      {sourceName(sender)}
+                      {searchSourceName(sender)}
                     </a>
                   </div>
                   <p class="card-meta">{sender.email}</p>
@@ -363,12 +331,12 @@
               {@const safeHref = safeHttpUrl(link.url)}
               {@const safeThumb = safeHttpUrl(link.ogImage)}
               {@const showThumb = Boolean(safeThumb && !failedImages.has(`link:${link._id}`))}
-              {@const desc = linkDescription(link)}
+              {@const desc = searchLinkDescription(link)}
               <li class="result-card link-card">
                 <div class="card-body">
                   <div class="card-top">
                     <a href="/links/{link._id}" class="card-title">
-                      {linkTitle(link)}
+                      {searchLinkTitle(link)}
                     </a>
                     {#if safeHref}
                       <a
@@ -377,14 +345,14 @@
                         rel="noopener noreferrer"
                         class="external-link"
                         title="Open original URL"
-                        aria-label="Open {linkTitle(link)} in new tab"
+                        aria-label="Open {searchLinkTitle(link)} in new tab"
                       >
                         <HeroIcon name="arrow-top-right-on-square" />
                       </a>
                     {/if}
                   </div>
                   <p class="card-meta">
-                    <span>{hostname(link.url)}</span>
+                    <span>{displayHostname(link.url)}</span>
                     {#if link.publishedAt || link._creationTime}
                       <span aria-hidden="true">·</span>
                       <span>{formatDate(link.publishedAt ?? link._creationTime)}</span>
@@ -443,23 +411,20 @@
 
           <ul class="result-list">
             {#each results.emails as email (email._id)}
-              {@const color = email.source?.color || "#0066cc"}
               {@const safeThumb = safeHttpUrl(email.previewImage)}
               {@const showThumb = Boolean(safeThumb && !failedImages.has(`email:${email._id}`))}
               <li
                 class="result-card email-card"
                 class:unread={!email.read}
-                style:--source-color={color}
-                style:--fallback-ink={contrastInk(color)}
               >
                 {#if email.source?.id}
-                  <div class="source-avatar" aria-hidden="true">
-                    <SourceAvatar
-                      id={email.source.id}
-                      label={emailSenderName(email)}
-                      loading="lazy"
-                    />
-                  </div>
+                  <SourceAvatar
+                    id={email.source.id}
+                    label={searchEmailSenderName(email)}
+                    color={email.source.color}
+                    loading="lazy"
+                    class="source-avatar"
+                  />
                 {/if}
                 <div class="card-body">
                   <div class="card-top">
@@ -474,7 +439,7 @@
                     </a>
                   </div>
                   <p class="card-meta">
-                    <span>{emailSenderName(email)}</span>
+                    <span>{searchEmailSenderName(email)}</span>
                     {#if email.date || email._creationTime}
                       <span aria-hidden="true">·</span>
                       <span>{formatDate(email.date || email._creationTime)}</span>
@@ -576,6 +541,7 @@
       outline: 2px solid var(--accent);
       outline-offset: -1px;
       border-color: var(--accent);
+      box-shadow: none;
     }
   }
 
@@ -666,27 +632,6 @@
     font-size: var(--fs-xs);
   }
 
-  .empty {
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--br-lg);
-    background: var(--surface-subtle);
-    padding: 2.5rem 1.5rem;
-    text-align: center;
-  }
-
-  .empty p {
-    margin: 0;
-    color: var(--ink);
-    font-weight: 600;
-  }
-
-  .empty .hint {
-    margin-top: 0.4rem;
-    color: var(--ink-muted);
-    font-weight: 400;
-    font-size: var(--fs-sm);
-  }
-
   .results-stack {
     display: flex;
     flex-direction: column;
@@ -764,18 +709,9 @@
     }
   }
 
-  .source-avatar {
-    flex-shrink: 0;
-    width: 2rem;
-    height: 2rem;
+  .result-card :global(.source-avatar) {
+    --avatar-size: 2rem;
     margin-top: 0.1rem;
-
-    :global(.avatar-frame) {
-      width: 2rem;
-      height: 2rem;
-      background-color: var(--source-color, #0066cc);
-      color: var(--fallback-ink, #fff);
-    }
   }
 
   .card-body {

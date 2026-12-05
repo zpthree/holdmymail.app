@@ -57,14 +57,65 @@ dialog::backdrop {
 }
 
 .hidden-visually {
-  border: 0;
-  clip: rect(0 0 0 0);
   position: absolute;
   margin: -1px;
+  border: 0;
   padding: 0;
   width: 1px;
   height: 1px;
   overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.empty-state {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--br-lg);
+  background: var(--surface-subtle);
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+}
+
+.empty-state p {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.empty-state .hint {
+  margin-top: 0.4rem;
+  color: var(--ink-muted);
+  font-weight: 400;
+  font-size: var(--fs-sm);
+}
+
+.empty-state .hint a {
+  color: var(--accent);
+}
+
+.back-nav {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border-hairline);
+  padding-bottom: 0.9rem;
+}
+
+.back-nav .back,
+.back-nav > a:first-child {
+  margin-right: auto;
+  color: var(--ink-muted);
+  font-weight: 500;
+  font-size: var(--fs-sm);
+  text-decoration: none;
+
+  &:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
 }
 
 .centered {
@@ -143,32 +194,17 @@ button.tag {
   }
 }
 
-/* Digest & email listing -> detail view transition */
-html[data-digest-transition],
+/* Email listing -> detail view transition */
 html[data-email-transition] {
   scroll-behavior: auto;
 }
 
-html[data-digest-transition]::view-transition-old(root),
-html[data-digest-transition]::view-transition-new(root),
 html[data-email-transition]::view-transition-old(root),
 html[data-email-transition]::view-transition-new(root) {
   animation-duration: 240ms;
   animation-timing-function: ease;
 }
 
-::view-transition-group(site-header) {
-  z-index: 20;
-  animation: none;
-}
-
-::view-transition-old(site-header),
-::view-transition-new(site-header) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-
-::view-transition-group(digest-sheet),
 ::view-transition-group(email-sheet) {
   z-index: 10;
   animation-duration: 340ms;
@@ -180,7 +216,6 @@ html[data-email-transition^="modal-"]::view-transition-group(email-modal-actions
   z-index: 30;
 }
 
-::view-transition-image-pair(digest-sheet),
 ::view-transition-image-pair(email-sheet) {
   overflow: clip;
   background-color: var(--paper-surface);
@@ -188,36 +223,25 @@ html[data-email-transition^="modal-"]::view-transition-group(email-modal-actions
   background-size: 400px 400px;
 }
 
-::view-transition-old(digest-sheet),
-::view-transition-new(digest-sheet),
-::view-transition-old(email-sheet),
-::view-transition-new(email-sheet),
-::view-transition-old(email-modal-actions),
-::view-transition-new(email-modal-actions) {
-  mix-blend-mode: normal;
-}
-
-::view-transition-old(digest-sheet),
-::view-transition-new(digest-sheet),
 ::view-transition-old(email-sheet),
 ::view-transition-new(email-sheet) {
   width: 100%;
   height: auto;
 }
 
-::view-transition-old(digest-sheet),
 ::view-transition-old(email-sheet),
 ::view-transition-old(email-modal-actions) {
-  animation: digest-view-fade-out 220ms ease-out both;
+  mix-blend-mode: normal;
+  animation: email-view-fade-out 220ms ease-out both;
 }
 
-::view-transition-new(digest-sheet),
 ::view-transition-new(email-sheet),
 ::view-transition-new(email-modal-actions) {
-  animation: digest-view-fade-in 260ms ease-in 40ms both;
+  mix-blend-mode: normal;
+  animation: email-view-fade-in 260ms ease-in 40ms both;
 }
 
-@keyframes digest-view-fade-out {
+@keyframes email-view-fade-out {
   from {
     opacity: 1;
   }
@@ -226,7 +250,7 @@ html[data-email-transition^="modal-"]::view-transition-group(email-modal-actions
   }
 }
 
-@keyframes digest-view-fade-in {
+@keyframes email-view-fade-in {
   from {
     opacity: 0;
   }
@@ -236,17 +260,12 @@ html[data-email-transition^="modal-"]::view-transition-group(email-modal-actions
 }
 
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(digest-sheet),
-  ::view-transition-old(digest-sheet),
-  ::view-transition-new(digest-sheet),
   ::view-transition-group(email-sheet),
   ::view-transition-old(email-sheet),
   ::view-transition-new(email-sheet),
   ::view-transition-group(email-modal-actions),
   ::view-transition-old(email-modal-actions),
   ::view-transition-new(email-modal-actions),
-  html[data-digest-transition]::view-transition-old(root),
-  html[data-digest-transition]::view-transition-new(root),
   html[data-email-transition]::view-transition-old(root),
   html[data-email-transition]::view-transition-new(root) {
     animation: none;

@@ -1,29 +1,37 @@
-import { fetchPublicUrl } from "../fetchPublicUrl";
+import {
+  fetchPublicUrl,
+  isHtmlContentType,
+  parseHttpUrl,
+  readResponseText,
+} from "../fetchPublicUrl";
 import { Hono } from "hono";
-import { comments, links, tags, users } from "../db";
-import { authMiddleware } from "../middleware/auth";
+import { links, tags } from "../db";
+import { authMiddleware, type AuthEnv } from "../middleware/auth";
 import { subscriptionMiddleware } from "../middleware/subscription";
 import {
   validTagNames,
   resolveTagNames,
   hydrateItem,
   hydrateItems,
-  hydrateTags,
+  hydrateSortedTags,
 } from "../tags";
 import {
-  parseCommentInput,
-  serializeComment,
-  serializeComments,
-  validateParentComment,
+  handleCreateLinkComment,
+  handleDeleteLinkComment,
+  handleListLinkComments,
 } from "../comments";
+import { formatPageResponse, parsePagination } from "./http";
 
-type Env = {
-  Variables: {
-    userId: string;
-  };
-};
+export const linkRoutes = new Hono<AuthEnv>();
 
-export const linkRoutes = new Hono<Env>();
+async function getOwnedLink(
+  id: string,
+  userId: string,
+  options?: { includeScreenshot?: boolean },
+) {
+  const link = await links.getById(id, options);
+  return link && link.userId === userId ? link : null;
+}
 
 linkRoutes.get("/shared/:id/:key", async (c) => {
   c.header("Cache-Control", "private, no-store");
@@ -45,50 +53,9 @@ interface OgMetadata {
 
 const MAX_OG_HTML_BYTES = 512 * 1024;
 
-function parseHttpUrl(raw: unknown): URL | null {
-  if (typeof raw !== "string" || !raw.trim()) return null;
-  try {
-    const parsed = new URL(raw.trim());
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-async function readLimitedText(res: Response, maxBytes: number): Promise<string> {
-  if (!res.body) return "";
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (total < maxBytes) {
-      const { done, value } = await reader.read();
-      if (done || !value) break;
-      const remaining = maxBytes - total;
-      const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value;
-      chunks.push(slice);
-      total += slice.byteLength;
-      if (total >= maxBytes) break;
-    }
-  } finally {
-    await reader.cancel().catch(() => {});
-  }
-  const combined = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    combined.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder("utf-8", { fatal: false }).decode(combined);
-}
-
 function resolveSafeHttpUrl(href: string, base: URL): string | undefined {
   try {
-    const resolved = new URL(href, base.origin);
-    return resolved.protocol === "http:" || resolved.protocol === "https:"
-      ? resolved.toString()
-      : undefined;
+    return parseHttpUrl(new URL(href, base.origin).toString())?.toString();
   } catch {
     return undefined;
   }
@@ -102,22 +69,12 @@ async function fetchOgMetadata(url: string): Promise<OgMetadata> {
       "Mozilla/5.0 (compatible; HoldMyLinkBot/1.0; +https://holdmylink.app)");
     if (!result) return {};
     const { res, url: current } = result;
-    if (!res?.ok) {
-      await res?.body?.cancel();
+    if (!res?.ok || !isHtmlContentType(res)) {
+      await res?.body?.cancel().catch(() => {});
       return {};
     }
 
-    const contentType = (res.headers.get("content-type") || "").toLowerCase();
-    if (
-      contentType &&
-      !contentType.includes("text/html") &&
-      !contentType.includes("application/xhtml+xml")
-    ) {
-      await res.body?.cancel().catch(() => {});
-      return {};
-    }
-
-    const html = await readLimitedText(res, MAX_OG_HTML_BYTES);
+    const html = await readResponseText(res, MAX_OG_HTML_BYTES);
     const meta: OgMetadata = {};
 
     const decodeEntities = (str: string) =>
@@ -216,7 +173,7 @@ linkRoutes.on("POST", ["/", "/pinned", "/hidden"], async (c) => {
     return c.json({ error: "hidden must be a boolean" }, 400);
 
   const hideFromFeed = c.req.path.endsWith("/hidden") ||
-    (hidden ?? ((await users.getById(userId))?.newLinksPublic === false));
+    (hidden ?? (c.get("user").newLinksPublic === false));
 
   if (!validTagNames(rawTags)) return c.json({ error: "Invalid tags" }, 400);
   const metadata = await fetchOgMetadata(safeUrl);
@@ -241,23 +198,17 @@ linkRoutes.on("POST", ["/", "/pinned", "/hidden"], async (c) => {
 // Optional `?tag=name` (repeatable) filters to links with any of those tags.
 linkRoutes.get("/", async (c) => {
   const userId = c.get("userId");
-  const limitParam = c.req.query("limit");
   const tagNames = c.req.queries("tag");
   const tagIds = tagNames?.length
     ? await tags.findIdsByNames(userId, tagNames)
     : undefined;
 
-  if (limitParam) {
-    const numItems = Math.max(1, Math.min(parseInt(limitParam, 10) || 25, 100));
-    const cursor = c.req.query("cursor") || null;
-    const result = await links.paginatedListByUser(userId, numItems, cursor, {
+  if (c.req.query("limit")) {
+    const { limit, cursor } = parsePagination(c);
+    const result = await links.paginatedListByUser(userId, limit, cursor, {
       tagIds,
     });
-    return c.json({
-      items: await hydrateItems(result.page),
-      cursor: result.continueCursor,
-      hasMore: !result.isDone,
-    });
+    return c.json(formatPageResponse(result, await hydrateItems(result.page)));
   }
 
   const allLinks = await links.listByUser(userId);
@@ -271,8 +222,7 @@ linkRoutes.get("/", async (c) => {
 linkRoutes.get("/tags", async (c) => {
   const userId = c.get("userId");
   const tagIds = await links.distinctTagIds(userId);
-  const used = await hydrateTags(tagIds);
-  return c.json(used.sort((a, b) => a.name.localeCompare(b.name)));
+  return c.json(await hydrateSortedTags(tagIds));
 });
 
 // GET /link/check?url=... - Check whether a URL is already saved for the user
@@ -317,71 +267,25 @@ linkRoutes.patch("/bulk/visibility", async (c) => {
 // GET /link/:id/comments - List comments on the owner's saved link
 linkRoutes.get("/:id/comments", async (c) => {
   const userId = c.get("userId");
-  const id = c.req.param("id");
-
-  const link = await links.getById(id, { includeScreenshot: false });
-  if (!link || link.userId !== userId) {
-    return c.json({ error: "Link not found" }, 404);
-  }
-
-  const items = await comments.listByLink(link._id);
-  return c.json({
-    comments: await serializeComments(items, userId),
-  });
+  const link = await getOwnedLink(c.req.param("id"), userId, { includeScreenshot: false });
+  if (!link) return c.json({ error: "Link not found" }, 404);
+  return handleListLinkComments(c, link._id, userId);
 });
 
 // POST /link/:id/comments - Owner adds a comment or reply on their saved link
 linkRoutes.post("/:id/comments", async (c) => {
   const userId = c.get("userId");
-  const id = c.req.param("id");
-
-  const link = await links.getById(id, { includeScreenshot: false });
-  if (!link || link.userId !== userId) {
-    return c.json({ error: "Link not found" }, 404);
-  }
-
-  const rawBody = await c.req.json().catch(() => null);
-  const parsed = parseCommentInput(rawBody);
-  if (!parsed.ok) return c.json({ error: parsed.error }, 400);
-
-  const parentCheck = await validateParentComment(link._id, parsed.parentId);
-  if (!parentCheck.ok) return c.json({ error: parentCheck.error }, 404);
-
-  const author = await users.getById(userId);
-  if (!author) return c.json({ error: "Unauthorized" }, 401);
-
-  const created = await comments.create({
-    linkId: link._id,
-    userId: author._id,
-    username: author.username,
-    parentId: parsed.parentId,
-    body: parsed.body,
-  });
-
-  if (!created) return c.json({ error: "Failed to create comment" }, 500);
-  return c.json(serializeComment(created, userId, author), 201);
+  const link = await getOwnedLink(c.req.param("id"), userId, { includeScreenshot: false });
+  if (!link) return c.json({ error: "Link not found" }, 404);
+  return handleCreateLinkComment(c, link._id, userId);
 });
 
 // DELETE /link/:id/comments/:commentId - Owner deletes any comment on their saved link
 linkRoutes.delete("/:id/comments/:commentId", async (c) => {
   const userId = c.get("userId");
-  const id = c.req.param("id");
-
-  const link = await links.getById(id, { includeScreenshot: false });
-  if (!link || link.userId !== userId) {
-    return c.json({ error: "Link not found" }, 404);
-  }
-
-  const existing = await comments.getById(c.req.param("commentId"));
-  if (!existing || existing.linkId !== link._id) {
-    return c.json({ error: "Comment not found" }, 404);
-  }
-
-  const deletedIds = await comments.removeWithDescendants(
-    link._id,
-    existing._id,
-  );
-  return c.json({ deletedIds });
+  const link = await getOwnedLink(c.req.param("id"), userId, { includeScreenshot: false });
+  if (!link) return c.json({ error: "Link not found" }, 404);
+  return handleDeleteLinkComment(c, link._id, userId);
 });
 
 linkRoutes.post("/:id/share", async (c) => {
@@ -393,16 +297,9 @@ linkRoutes.post("/:id/share", async (c) => {
 
 // GET /link/:id - Get a specific link
 linkRoutes.get("/:id", async (c) => {
-  const userId = c.get("userId");
-  const id = c.req.param("id");
-
   try {
-    const link = await links.getById(id);
-
-    if (!link || link.userId !== userId) {
-      return c.json({ error: "Link not found" }, 404);
-    }
-
+    const link = await getOwnedLink(c.req.param("id"), c.get("userId"));
+    if (!link) return c.json({ error: "Link not found" }, 404);
     return c.json(await hydrateItem(link));
   } catch {
     return c.json({ error: "Link not found" }, 404);
@@ -414,8 +311,8 @@ linkRoutes.put("/:id", async (c) => {
   const userId = c.get("userId");
   const id = c.req.param("id");
 
-  const existing = await links.getById(id, { includeScreenshot: false });
-  if (!existing || existing.userId !== userId) {
+  const existing = await getOwnedLink(id, userId, { includeScreenshot: false });
+  if (!existing) {
     return c.json({ error: "Link not found" }, 404);
   }
 
@@ -482,11 +379,8 @@ linkRoutes.delete("/:id", async (c) => {
   const id = c.req.param("id");
 
   try {
-    const link = await links.getById(id, { includeScreenshot: false });
-
-    if (!link || link.userId !== userId) {
-      return c.json({ error: "Link not found" }, 404);
-    }
+    const link = await getOwnedLink(id, userId, { includeScreenshot: false });
+    if (!link) return c.json({ error: "Link not found" }, 404);
 
     await links.remove(id);
     return c.json({ message: "Link deleted" });

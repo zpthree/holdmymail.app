@@ -1,19 +1,13 @@
 import { Hono } from "hono";
 import { tags } from "../db";
-import { authMiddleware } from "../middleware/auth";
+import { authMiddleware, type AuthEnv } from "../middleware/auth";
 import { subscriptionMiddleware } from "../middleware/subscription";
 
 function validColor(value: unknown) {
   return value === undefined || (typeof value === "string" && value.length <= 64);
 }
 
-type Env = {
-  Variables: {
-    userId: string;
-  };
-};
-
-export const tagRoutes = new Hono<Env>();
+export const tagRoutes = new Hono<AuthEnv>();
 
 tagRoutes.use("*", authMiddleware);
 tagRoutes.use("*", subscriptionMiddleware);

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import CloseIcon from "$lib/components/CloseIcon.svelte";
+  import HeroIcon from "$lib/components/HeroIcon.svelte";
   import { lockDialogScroll } from "$lib/modalScrollLock";
 
   let { src, alt, cropped = false }: {
@@ -49,7 +49,7 @@
         aria-label="Close enlarged link image"
         onclick={() => dialog?.close()}
       >
-        <CloseIcon />
+        <HeroIcon name="x-mark" size={20} strokeWidth={2} />
       </button>
       <div class="preview-media">
         <img {src} {alt} loading="lazy" style:--image-ratio={aspectRatio} />
@@ -162,5 +162,15 @@
     border: 0;
     background: transparent;
     cursor: zoom-out;
+  }
+
+  @media (max-width: 767px) {
+    .image-preview {
+      padding:
+        max(0.75rem, env(safe-area-inset-top))
+        max(0.75rem, env(safe-area-inset-right))
+        max(0.75rem, env(safe-area-inset-bottom))
+        max(0.75rem, env(safe-area-inset-left));
+    }
   }
 </style>

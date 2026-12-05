@@ -1,6 +1,76 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
+export function parseHttpUrl(
+  raw: unknown,
+  options?: { rejectCredentials?: boolean },
+): URL | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    if (options?.rejectCredentials && (parsed.username || parsed.password)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function isHtmlContentType(res: Response): boolean {
+  const contentType = (res.headers.get("content-type") || "").toLowerCase();
+  return (
+    !contentType ||
+    contentType.includes("text/html") ||
+    contentType.includes("application/xhtml+xml")
+  );
+}
+
+export async function readResponseBytes(
+  res: Response,
+  maxBytes: number,
+  mode: "reject" | "truncate" = "reject",
+): Promise<Buffer | null> {
+  const reader = res.body?.getReader();
+  if (!reader) return null;
+  try {
+    if (!res.ok) return null;
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done || !value) break;
+      if (mode === "reject") {
+        size += value.byteLength;
+        if (size > maxBytes) return null;
+        chunks.push(value);
+      } else {
+        const remaining = maxBytes - size;
+        if (remaining <= 0) break;
+        const slice =
+          value.byteLength > remaining ? value.subarray(0, remaining) : value;
+        chunks.push(slice);
+        size += slice.byteLength;
+        if (size >= maxBytes) break;
+      }
+    }
+    return Buffer.concat(chunks);
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
+export async function readResponseText(
+  res: Response,
+  maxBytes: number,
+): Promise<string> {
+  const bytes = await readResponseBytes(res, maxBytes, "truncate");
+  return bytes ? new TextDecoder("utf-8", { fatal: false }).decode(bytes) : "";
+}
+
 function isPrivateOrReservedIp(ip: string): boolean {
   const normalized = ip.toLowerCase();
   if (normalized.startsWith("::ffff:")) {

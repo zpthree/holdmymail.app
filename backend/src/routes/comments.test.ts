@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { Hono } from "hono";
 import { ObjectId } from "mongodb";
-import * as mongo from "../db/mongo";
+import { createMockMongo } from "../test/mockMongo";
 import { linkRoutes } from "./link";
 import { publicRoutes } from "./public";
 
@@ -47,7 +47,6 @@ function setupMocks({
     subscriptionStatus: "active",
   };
 
-  const usersList = [owner, commenter, bystander];
   const link = {
     _id: new ObjectId(),
     userId: owner._id.toHexString(),
@@ -65,118 +64,22 @@ function setupMocks({
     _creationTime: Date.now(),
   };
 
-  const linksStore = [link, otherLink];
   const commentsStore: StoredComment[] = [];
 
-  const tokensByValue: Record<string, string> = {
-    "owner-token": owner._id.toHexString(),
-    "bob-token": commenter._id.toHexString(),
-    "carol-token": bystander._id.toHexString(),
-  };
-
-  spyOn(mongo, "col").mockImplementation(((name: string) => {
-    const collections = {
-      users: {
-        findOne: (filter: { _id?: ObjectId; username?: string }) => {
-          if (filter._id) {
-            return usersList.find((u) => u._id.equals(filter._id!)) ?? null;
-          }
-          if (filter.username) {
-            return usersList.find((u) => u.username === filter.username) ?? null;
-          }
-          return null;
-        },
-        find: (filter: { _id?: { $in: ObjectId[] } }) => ({
-          toArray: async () => {
-            if (filter._id?.$in) {
-              return usersList.filter((u) =>
-                filter._id!.$in.some((oid) => oid.equals(u._id)),
-              );
-            }
-            return usersList;
-          },
-        }),
-      },
+  createMockMongo(
+    {
+      users: [owner, commenter, bystander],
+      links: [link, otherLink],
+      linkComments: commentsStore as unknown as Record<string, unknown>[],
+    },
+    {
       tokens: {
-        findOne: ({ token }: { token: string }) => {
-          const userId = tokensByValue[token];
-          if (!userId) return null;
-          return {
-            _id: new ObjectId(),
-            token,
-            userId,
-            expiresAt: Date.now() + 60_000,
-          };
-        },
+        "owner-token": owner._id.toHexString(),
+        "bob-token": commenter._id.toHexString(),
+        "carol-token": bystander._id.toHexString(),
       },
-      links: {
-        findOne: (filter: {
-          _id?: ObjectId;
-          userId?: string;
-          hidden?: { $ne: boolean };
-        }) => {
-          return (
-            linksStore.find((l) => {
-              if (filter._id && !l._id.equals(filter._id)) return false;
-              if (filter.userId && l.userId !== filter.userId) return false;
-              if (filter.hidden && l.hidden === filter.hidden.$ne) return false;
-              return true;
-            }) ?? null
-          );
-        },
-        deleteOne: ({ _id }: { _id: ObjectId }) => {
-          const idx = linksStore.findIndex((l) => l._id.equals(_id));
-          if (idx >= 0) linksStore.splice(idx, 1);
-          return { deletedCount: idx >= 0 ? 1 : 0 };
-        },
-      },
-      linkComments: {
-        find: (filter: { linkId?: string }) => ({
-          sort: () => ({
-            toArray: async () =>
-              commentsStore.filter((c) =>
-                filter.linkId ? c.linkId === filter.linkId : true,
-              ),
-          }),
-        }),
-        findOne: (filter: { _id?: ObjectId }) =>
-          commentsStore.find((c) => filter._id && c._id.equals(filter._id)) ??
-          null,
-        insertOne: async (doc: Omit<StoredComment, "_id">) => {
-          const _id = new ObjectId();
-          commentsStore.push({ _id, ...doc });
-          return { insertedId: _id };
-        },
-        deleteMany: async (filter: {
-          _id?: { $in: ObjectId[] };
-          linkId?: string;
-        }) => {
-          let deletedCount = 0;
-          for (let i = commentsStore.length - 1; i >= 0; i--) {
-            const c = commentsStore[i];
-            const matchesId = filter._id
-              ? filter._id.$in.some((oid) => oid.equals(c._id))
-              : true;
-            const matchesLink = filter.linkId
-              ? c.linkId === filter.linkId
-              : true;
-            if (matchesId && matchesLink) {
-              commentsStore.splice(i, 1);
-              deletedCount++;
-            }
-          }
-          return { deletedCount };
-        },
-      },
-    };
-
-    if (!(name in collections)) {
-      throw new Error(`Unexpected collection: ${name}`);
-    }
-    return collections[
-      name as keyof typeof collections
-    ] as unknown as ReturnType<typeof mongo.col>;
-  }) as unknown as typeof mongo.col);
+    },
+  );
 
   return {
     owner,

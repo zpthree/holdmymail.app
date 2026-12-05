@@ -4,8 +4,6 @@
   import SourceAvatar from "$lib/components/SourceAvatar.svelte";
   import { sourceFavicon } from "$lib/sourceFavicon";
   import { tick } from "svelte";
-  import { contrastInk } from "$lib/contrastInk";
-  import CloseIcon from "$lib/components/CloseIcon.svelte";
   import { auth } from "$lib/stores/auth";
   import { activeEmailTransitionId } from "$lib/stores/emailTransition";
   import { emailApi, type Email } from "$lib/api";
@@ -221,29 +219,22 @@
   {#if email}
     <button
       type="button"
-      class="btn btn-white"
+      class="btn btn-white btn-sm"
       onclick={toggleSchedule}
       aria-expanded={showSchedule}
       use:tooltip={showSchedule ? "Cancel snooze" : "Snooze"}
     >
       {#if onClose}
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="13" r="8" />
-          <path d="M12 9v4l2.5 2.5" />
-          <path d="M5 3 2 6" />
-          <path d="m22 6-3-3" />
-        </svg>
+        <HeroIcon name="alarm-clock" size={20} strokeWidth={2} />
       {/if}
       <span>{showSchedule ? "Cancel" : "Snooze"}</span>
     </button>
     {#if showSchedule && onClose}
       {@render scheduler()}
     {/if}
-    <button type="button" class="btn btn-accent" onclick={handleDelete} disabled={deleting} use:tooltip={"Delete email"}>
+    <button type="button" class="btn btn-accent btn-sm" onclick={handleDelete} disabled={deleting} use:tooltip={"Delete email"}>
       {#if onClose}
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
-        </svg>
+        <HeroIcon name="trash" size={20} strokeWidth={2} />
       {/if}
       <span>{deleting ? "Deleting..." : "Delete"}</span>
     </button>
@@ -259,7 +250,7 @@
     aria-label="Email actions"
   >
     <button type="button" class="btn btn-black close-email" onclick={onClose} use:tooltip={"Close email"}>
-      <CloseIcon />
+      <HeroIcon name="x-mark" size={20} strokeWidth={2} />
       <span>Close</span>
     </button>
     {@render emailActions()}
@@ -272,7 +263,7 @@
   class:email-transitioning={$activeEmailTransitionId === uid}
 >
   {#if !onClose}
-    <nav>
+    <nav class="back-nav">
       {#if !shallow}
         <a href={backHref} class="back"><HeroIcon name="arrow-left" /> {backLabel}</a>
       {/if}
@@ -286,11 +277,14 @@
       {@const sourceId = email.source?.id ?? email.senderId}
       {@const name = (email.source?.name || email.fromName || "").trim()}
       {@const displayName = name && !/[^\s@]+@[^\s@]+/.test(name) ? name : "Unnamed source"}
-      {@const color = email.source?.color || "#0066cc"}
       {#snippet sourceLabel()}
-        <span class="source-avatar" aria-hidden="true" style:--source-color={color} style:color={contrastInk(color)}>
-          <SourceAvatar id={sourceId} preview={sourceId ? undefined : sourceFavicon(email.fromEmail)} label={displayName} />
-        </span>
+        <SourceAvatar
+          id={sourceId}
+          color={email.source?.color}
+          preview={sourceId ? undefined : sourceFavicon(email.fromEmail)}
+          label={displayName}
+          class="source-avatar"
+        />
         {displayName}
       {/snippet}
       <div class="meta byline">
@@ -439,7 +433,14 @@
     }
 
     .email-container.email-panel {
-      padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+      flex: 1;
+      min-height: 0;
+      max-width: none;
+      padding:
+        max(clamp(1.5rem, 4vw, 2.5rem), env(safe-area-inset-top))
+        max(clamp(1rem, 4vw, 2rem), env(safe-area-inset-right))
+        calc(4rem + env(safe-area-inset-bottom))
+        max(clamp(1rem, 4vw, 2rem), env(safe-area-inset-left));
     }
   }
 
@@ -488,42 +489,9 @@
     view-transition-name: email-sheet;
   }
 
-  nav {
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 1.5rem;
-    border-bottom: 1px solid var(--border-hairline);
-    padding-bottom: 0.9rem;
-  }
-
-  .back {
-    margin-right: auto;
-    border: 0;
-    background: none;
-    padding: 0;
-    cursor: pointer;
-    color: var(--ink-muted);
-    font-weight: 500;
-    font-size: var(--fs-sm);
-    text-decoration: none;
-
-    &:hover {
-      color: var(--ink);
-      text-decoration: underline;
-      text-underline-offset: 2px;
-    }
-  }
-
   .actions {
     display: flex;
     gap: 0.5rem;
-  }
-
-  .actions .btn {
-    padding: 0.42rem 0.85rem;
-    font-size: 0.86rem;
   }
 
   .schedule-form {
@@ -556,20 +524,8 @@
   }
 
   .schedule-fields input {
-    border: 1px solid var(--border-strong);
-    border-radius: var(--br-sm);
-    background: var(--surface);
     padding: 0.5rem 0.75rem;
     font-size: 0.9rem;
-    transition:
-      border-color 150ms ease,
-      box-shadow 150ms ease;
-  }
-
-  .schedule-fields input:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-ring);
   }
 
   .schedule-fields button {
@@ -667,25 +623,8 @@
     gap: 0.45rem;
   }
 
-  .source-avatar :global(.avatar-frame) {
-    width: 100%;
-    height: 100%;
-  }
-
-  .source-avatar {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 1.5rem;
-    height: 1.5rem;
-    border-radius: 50%;
-    background-color: var(--source-color);
-    font-weight: 700;
-
-    &:has(:global(img)) {
-      border-radius: 0;
-      background-color: transparent;
-    }
+  .source-label :global(.source-avatar) {
+    --avatar-size: 1.5rem;
   }
 
   .sender-link {

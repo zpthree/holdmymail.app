@@ -117,6 +117,12 @@ describe("sanitizeEmailHtml", () => {
     expect(output).toContain("https://cdn.example.com/bg.png?v=1");
     expect(output).toContain("https://cdn.example.com/a.png");
   });
+
+  it("preserves legitimate editorial images on open.* subdomains", () => {
+    const input = `<img src="https://open.substack.com/img/cover.jpg" width="600" />`;
+    const output = sanitizeEmailHtml(input);
+    expect(output).toContain("https://open.substack.com/img/cover.jpg");
+  });
 });
 
 describe("hono compress middleware compatibility", () => {

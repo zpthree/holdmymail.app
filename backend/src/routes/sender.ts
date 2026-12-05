@@ -1,20 +1,22 @@
-import { sourceFavicon, downloadFavicon, FAVICON_DISCOVERY_BUDGET_MS } from "../sourceFavicon";
+import {
+  downloadFavicon,
+  FAVICON_DISCOVERY_BUDGET_MS,
+  refreshSourceFavicon,
+  sourceFavicon,
+} from "../sourceFavicon";
 import { Hono } from "hono";
 import { emails, senders } from "../db";
-import { authMiddleware } from "../middleware/auth";
+import { parseHttpUrl } from "../fetchPublicUrl";
+import { authMiddleware, type AuthEnv } from "../middleware/auth";
 import { subscriptionMiddleware } from "../middleware/subscription";
 import { validTagNames, resolveTagNames, hydrateItem, hydrateItems } from "../tags";
-import { rescheduleUndeliveredForUser } from "../inbound/ingest";
-import { deliverDueEmails } from "../jobs/deliverDueEmails";
+import { rescheduleAndDeliverForUser } from "../inbound/ingest";
 
-type Env = {
+type SenderEnv = AuthEnv & {
   Bindings: Pick<Bun.Server<unknown>, "timeout">;
-  Variables: {
-    userId: string;
-  };
 };
 
-export const senderRoutes = new Hono<Env>();
+export const senderRoutes = new Hono<SenderEnv>();
 
 senderRoutes.use("/:id/favicon", async (c, next) => {
   if (c.req.method !== "POST") return next();
@@ -39,11 +41,11 @@ function validSenderInput(body: Record<string, unknown> | null): boolean {
     if (value !== undefined && (typeof value !== "string" || value.length > 320)) return false;
   }
   if (body.faviconUrl !== undefined && body.faviconUrl !== "") {
-    if (typeof body.faviconUrl !== "string" || body.faviconUrl.length > 2048) return false;
-    try {
-      const url = new URL(body.faviconUrl);
-      if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) return false;
-    } catch {
+    if (
+      typeof body.faviconUrl !== "string" ||
+      body.faviconUrl.length > 2048 ||
+      !parseHttpUrl(body.faviconUrl, { rejectCredentials: true })
+    ) {
       return false;
     }
   }
@@ -135,21 +137,18 @@ senderRoutes.on(["GET", "POST"], "/:id/favicon", async (c) => {
 
   // Bun counts time awaiting remote sites as idle. Allow discovery plus time to save and reply.
   c.env?.timeout?.(c.req.raw, Math.ceil(FAVICON_DISCOVERY_BUDGET_MS / 1000) + 15);
-  const downloaded = await downloadFavicon(url).catch(() => null);
-  const image = downloaded?.image ?? null;
-  const resolvedUrl = downloaded?.url ?? (source.faviconUrl?.trim() || url);
-  if (image || cached?.url !== url || !cached.image || !source.faviconUrl) {
-    const cacheImage = image ?? (cached?.url === url ? cached.image : null);
-    if (!(await senders.saveFavicon(source, url, cacheImage, resolvedUrl))) {
-      const latest = await senders.getFaviconSource(id, userId);
-      if (
-        latest?.faviconCache?.image &&
-        latest.faviconCache.url === sourceFavicon(latest.email, latest.faviconUrl)
-      ) {
-        return c.json({ image: latest.faviconCache.image, faviconUrl: latest.faviconUrl });
-      }
-      return c.json({ error: "Source changed. Please retry." }, 409);
+  const { image, resolvedUrl, saved } = await refreshSourceFavicon(source, url, {
+    download: downloadFavicon,
+  });
+  if (!saved) {
+    const latest = await senders.getFaviconSource(id, userId);
+    if (
+      latest?.faviconCache?.image &&
+      latest.faviconCache.url === sourceFavicon(latest.email, latest.faviconUrl)
+    ) {
+      return c.json({ image: latest.faviconCache.image, faviconUrl: latest.faviconUrl });
     }
+    return c.json({ error: "Source changed. Please retry." }, 409);
   }
   if (refresh && !image) return c.json({ error: "Could not download the favicon." }, 422);
   return c.json({ image, faviconUrl: resolvedUrl });
@@ -205,12 +204,7 @@ senderRoutes.put("/:id", async (c) => {
       body.digestTime !== undefined;
 
     if (digestSettingsChanged) {
-      try {
-        await rescheduleUndeliveredForUser(userId);
-        await deliverDueEmails();
-      } catch (err) {
-        console.error("[digest] deliver after sender settings save failed:", err);
-      }
+      await rescheduleAndDeliverForUser(userId, "sender settings save");
     }
 
     return c.json(sender ? await hydrateItem(sender) : null);

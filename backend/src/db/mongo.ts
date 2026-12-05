@@ -54,6 +54,34 @@ export function toId(id: string | ObjectId): ObjectId | null {
   }
 }
 
+export function toIds(ids: readonly (string | ObjectId)[]): ObjectId[] {
+  const seen = new Set<string>();
+  const out: ObjectId[] = [];
+  for (const id of ids) {
+    const oid = toId(id);
+    if (!oid) continue;
+    const hex = oid.toHexString();
+    if (seen.has(hex)) continue;
+    seen.add(hex);
+    out.push(oid);
+  }
+  return out;
+}
+
+export function stripUndefined<T extends Record<string, unknown>>(
+  obj: T,
+): Partial<T> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) out[k] = v;
+  }
+  return out as Partial<T>;
+}
+
+export function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function convertValue(value: unknown): unknown {
   if (value instanceof ObjectId) return value.toString();
   if (Array.isArray(value)) return value.map(convertValue);

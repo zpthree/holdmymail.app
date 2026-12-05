@@ -5,6 +5,7 @@ import {
   AUTH_TIMEZONE_COOKIE,
   AUTH_USER_ID_COOKIE,
   AUTH_USERNAME_COOKIE,
+  LEGACY_AUTH_TOKEN_COOKIE,
   clearCookie,
   writeCookie,
 } from "$lib/auth-cookies";
@@ -38,34 +39,22 @@ const initialState: AuthState = {
 export const auth = writable<AuthState>(initialState);
 
 export function setAuth(user: User | null, token: string | null) {
+  if (!token || !user) {
+    clearAuth();
+    return;
+  }
   if (browser) {
-    if (token && user) {
-      writeCookie(AUTH_USER_ID_COOKIE, user.id);
-      writeCookie(AUTH_EMAIL_COOKIE, user.email);
-      writeCookie(AUTH_USERNAME_COOKIE, user.username);
-      writeCookie(AUTH_TIMEZONE_COOKIE, user.timezone || "");
-    } else {
-      clearCookie("hmm_token");
-      clearCookie(AUTH_USER_ID_COOKIE);
-      clearCookie(AUTH_EMAIL_COOKIE);
-      clearCookie(AUTH_USERNAME_COOKIE);
-      clearCookie(AUTH_TIMEZONE_COOKIE);
-      clearEmailCache();
-
-      // Legacy cleanup for localStorage-based sessions.
-      localStorage.removeItem("token");
-      localStorage.removeItem("userId");
-      localStorage.removeItem("email");
-      localStorage.removeItem("username");
-      localStorage.removeItem("gravatarUrl");
-    }
+    writeCookie(AUTH_USER_ID_COOKIE, user.id);
+    writeCookie(AUTH_EMAIL_COOKIE, user.email);
+    writeCookie(AUTH_USERNAME_COOKIE, user.username);
+    writeCookie(AUTH_TIMEZONE_COOKIE, user.timezone || "");
   }
   auth.set({ user, token, loading: false });
 }
 
 export function clearAuth() {
   if (browser) {
-    clearCookie("hmm_token");
+    clearCookie(LEGACY_AUTH_TOKEN_COOKIE);
     clearCookie(AUTH_USER_ID_COOKIE);
     clearCookie(AUTH_EMAIL_COOKIE);
     clearCookie(AUTH_USERNAME_COOKIE);

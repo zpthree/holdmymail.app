@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { Hono } from "hono";
 import { ObjectId } from "mongodb";
-import * as mongo from "../db/mongo";
 import { buildEmailSnippet, tokenizeQuery } from "../db/search";
+import { createMockMongo } from "../test/mockMongo";
 import { searchRoutes } from "./search";
 
 const app = new Hono().route("/search", searchRoutes);
@@ -143,109 +143,19 @@ const allSenders = [designSender, systemsSender, otherUserSender];
 const allLinks = [linkTwo, linkOne, otherUserLink];
 const allEmails = [emailTwo, emailOne, otherUserEmail];
 
-function matchesFilter(doc: Record<string, unknown>, filter: Record<string, unknown>): boolean {
-  for (const [key, cond] of Object.entries(filter)) {
-    if (key === "$and") {
-      const clauses = cond as Record<string, unknown>[];
-      if (!clauses.every((c) => matchesFilter(doc, c))) return false;
-      continue;
-    }
-    if (key === "$or") {
-      const clauses = cond as Record<string, unknown>[];
-      if (!clauses.some((c) => matchesFilter(doc, c))) return false;
-      continue;
-    }
-
-    const val = doc[key];
-    if (cond && typeof cond === "object" && !Array.isArray(cond) && !(cond instanceof ObjectId)) {
-      const ops = cond as Record<string, unknown>;
-      if ("$regex" in ops) {
-        if (typeof val !== "string") return false;
-        const rx = new RegExp(ops.$regex as string, (ops.$options as string) ?? "");
-        if (!rx.test(val)) return false;
-        continue;
-      }
-      if ("$in" in ops) {
-        const list = ops.$in as unknown[];
-        if (Array.isArray(val)) {
-          if (!val.some((v) => list.some((item) => (item instanceof ObjectId && v instanceof ObjectId ? item.equals(v) : item === v)))) {
-            return false;
-          }
-        } else {
-          if (!list.some((item) => (item instanceof ObjectId && val instanceof ObjectId ? item.equals(val) : item === val))) {
-            return false;
-          }
-        }
-        continue;
-      }
-    }
-
-    if (cond instanceof ObjectId && val instanceof ObjectId) {
-      if (!cond.equals(val)) return false;
-    } else if (val !== cond) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function applyProjection<T extends Record<string, unknown>>(
-  doc: T,
-  projection?: Record<string, 0 | 1>,
-): T {
-  if (!projection) return { ...doc };
-  const out = { ...doc };
-  for (const [k, v] of Object.entries(projection)) {
-    if (v === 0) delete out[k];
-  }
-  return out;
-}
-
-function makeCollection<T extends Record<string, unknown>>(items: T[]) {
-  return {
-    find: (
-      filter: Record<string, unknown> = {},
-      opts?: { projection?: Record<string, 0 | 1> },
-    ) => {
-      let matched = items
-        .filter((item) => matchesFilter(item, filter))
-        .map((item) => applyProjection(item, opts?.projection));
-      const cursor = {
-        sort() {
-          return cursor;
-        },
-        limit(n: number) {
-          matched = matched.slice(0, n);
-          return cursor;
-        },
-        async toArray() {
-          return matched;
-        },
-      };
-      return cursor;
-    },
-    countDocuments: async (filter: Record<string, unknown> = {}) =>
-      items.filter((item) => matchesFilter(item, filter)).length,
-  };
-}
-
 function mockCollections() {
-  spyOn(mongo, "col").mockImplementation(((name: string) => {
-    const collections = {
-      users: { findOne: async () => owner },
-      tokens: {
-        findOne: async ({ token }: { token: string }) =>
-          token === "owner"
-            ? { _id: new ObjectId(), userId: ownerId, expiresAt: Date.now() + 60_000 }
-            : null,
-      },
-      tags: makeCollection(allTags),
-      senders: makeCollection(allSenders),
-      links: makeCollection(allLinks),
-      emails: makeCollection(allEmails),
-    };
-    return collections[name as keyof typeof collections];
-  }) as unknown as typeof mongo.col);
+  createMockMongo(
+    {
+      users: [owner],
+      tags: allTags,
+      senders: allSenders,
+      links: allLinks,
+      emails: allEmails,
+    },
+    {
+      tokens: { owner: ownerId },
+    },
+  );
 }
 
 afterEach(() => {

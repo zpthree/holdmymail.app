@@ -31,6 +31,11 @@
   }
 }
 
+.btn-sm {
+  padding: 0.42rem 0.85rem;
+  font-size: 0.86rem;
+}
+
 .btn-black {
   border-color: var(--ink);
   background-color: var(--ink);

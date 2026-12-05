@@ -9,6 +9,14 @@ export const INTERNAL_API_URL =
   ).process?.env?.INTERNAL_API_URL || "";
 const DEFAULT_DEV_API_URL = "http://localhost:3000";
 
+export function getServerApiBaseUrl(): string {
+  return (
+    INTERNAL_API_URL ||
+    PUBLIC_API_URL ||
+    (import.meta.env.DEV ? DEFAULT_DEV_API_URL : "")
+  ).replace(/\/+$/, "");
+}
+
 export function resolvePublicApiUrl(path?: string | null): string | null {
   if (!path) return null;
   if (/^https?:\/\//i.test(path)) return path;
@@ -262,8 +270,16 @@ export const authApi = {
 };
 
 // Email types
+export interface EmailSourceSummary {
+  id: string;
+  name: string;
+  color?: string;
+  email?: string;
+  faviconUrl?: string;
+}
+
 export interface Email {
-  source?: { id: string; name: string; color?: string; email?: string; faviconUrl?: string } | null;
+  source?: EmailSourceSummary | null;
   _id: string;
   userId: string;
   senderId?: string;
@@ -319,7 +335,7 @@ export const emailApi = {
     tags: string[] = [],
   ) =>
     api<PaginatedResponse<Email>>(
-      `/email?${linkListQuery(limit, cursor, tags)}`,
+      `/email?${paginatedQuery(limit, cursor, tags)}`,
       {
         token,
         fetch,
@@ -452,7 +468,7 @@ export interface LinkComment {
   isLinkOwner: boolean;
 }
 
-function linkListQuery(limit: number, cursor?: string, tags: string[] = []) {
+function paginatedQuery(limit: number, cursor?: string, tags: string[] = []) {
   const params = new URLSearchParams({ limit: String(limit) });
   if (cursor) params.set("cursor", cursor);
   for (const tag of tags) params.append("tag", tag);
@@ -474,7 +490,7 @@ export const linkApi = {
     fetch?: typeof globalThis.fetch,
   ) =>
     api<PaginatedResponse<Link>>(
-      `/link?${linkListQuery(limit, cursor, tags)}`,
+      `/link?${paginatedQuery(limit, cursor, tags)}`,
       { token, fetch, cache: "no-store" },
     ),
 
@@ -595,7 +611,7 @@ export const publicApi = {
     fetch?: typeof globalThis.fetch,
   ) =>
     api<PaginatedResponse<PublicLink>>(
-      `/public/${encodeURIComponent(username)}/links?${linkListQuery(limit, cursor, tags)}`, { fetch },
+      `/public/${encodeURIComponent(username)}/links?${paginatedQuery(limit, cursor, tags)}`, { fetch },
     ),
 
   listComments: (
@@ -668,7 +684,7 @@ export interface DigestDetail extends Digest {
       subject: string;
       sender: string;
       fromEmail?: string;
-      source?: { id: string; name: string; color?: string; email?: string; faviconUrl?: string } | null;
+      source?: EmailSourceSummary | null;
       date?: string;
       read: boolean | null;
       previewImage?: string;
@@ -690,7 +706,7 @@ export const digestApi = {
     fetch?: typeof globalThis.fetch,
   ) =>
     api<PaginatedResponse<Digest>>(
-      `/digest?limit=${limit}${cursor ? `&cursor=${cursor}` : ""}`,
+      `/digest?${paginatedQuery(limit, cursor)}`,
       { token, fetch },
     ),
 

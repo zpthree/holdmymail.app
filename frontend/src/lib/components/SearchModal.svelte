@@ -8,9 +8,14 @@
   import { searchApi, type SearchResponse } from "$lib/api";
   import HeroIcon from "$lib/components/HeroIcon.svelte";
   import SourceAvatar from "$lib/components/SourceAvatar.svelte";
-  import { contrastInk } from "$lib/contrastInk";
   import { isTopScrollLockedModal, lockModalScroll } from "$lib/modalScrollLock";
-  import { safeHttpUrl } from "$lib/safeUrl";
+  import { displayHostname, safeHttpUrl } from "$lib/safeUrl";
+  import {
+    searchEmailSenderName,
+    searchLinkTitle,
+    searchSourceName,
+    totalSearchCount,
+  } from "$lib/search";
   import { auth } from "$lib/stores/auth";
 
   let { isOpen = $bindable(false) }: { isOpen?: boolean } = $props();
@@ -52,11 +57,7 @@
     return items;
   });
 
-  const totalCount = $derived(
-    results
-      ? results.counts.links + results.counts.emails + results.counts.sources
-      : 0,
-  );
+  const totalCount = $derived(totalSearchCount(results));
 
   $effect(() => {
     if (isOpen) {
@@ -203,14 +204,6 @@
     goto(href);
   }
 
-  function hostname(url: string): string {
-    try {
-      return new URL(url).hostname.replace(/^www\./, "");
-    } catch {
-      return url;
-    }
-  }
-
   function itemIndex(key: string): number {
     return flatItems.findIndex((i) => i.key === key);
   }
@@ -298,11 +291,7 @@
               <ul>
                 {#each results.sources as sender (sender._id)}
                   {@const idx = itemIndex(`source:${sender._id}`)}
-                  {@const color = sender.color || "#0066cc"}
-                  <li
-                    style:--source-color={color}
-                    style:--fallback-ink={contrastInk(color)}
-                  >
+                  <li>
                     <a
                       href="/sources/{sender._id}"
                       class="palette-item"
@@ -313,14 +302,14 @@
                         openResult(`/sources/${sender._id}`);
                       }}
                     >
-                      <span class="mini-avatar" aria-hidden="true">
-                        <SourceAvatar
-                          id={sender._id}
-                          label={sender.name.trim() || sender.email}
-                        />
-                      </span>
+                      <SourceAvatar
+                        id={sender._id}
+                        label={searchSourceName(sender)}
+                        color={sender.color}
+                        class="mini-avatar"
+                      />
                       <span class="item-text">
-                        <span class="item-title">{sender.name.trim() || sender.email}</span>
+                        <span class="item-title">{searchSourceName(sender)}</span>
                         <span class="item-sub">{sender.email}</span>
                       </span>
                     </a>
@@ -354,9 +343,9 @@
                     >
                       <span class="item-text">
                         <span class="item-title">
-                          {link.title?.trim() || link.ogTitle?.trim() || link.url}
+                          {searchLinkTitle(link)}
                         </span>
-                        <span class="item-sub">{hostname(link.url)}</span>
+                        <span class="item-sub">{displayHostname(link.url)}</span>
                       </span>
                       {#if showThumb}
                         <span class="palette-thumb" aria-hidden="true">
@@ -403,7 +392,7 @@
                           {email.subject || "(No subject)"}
                         </span>
                         <span class="item-sub">
-                          {email.source?.name?.trim() || email.fromName?.trim() || email.fromEmail}
+                          {searchEmailSenderName(email)}
                           {#if email.snippet}
                             · {email.snippet}
                           {/if}
@@ -511,6 +500,7 @@
     flex: 1;
     min-width: 0;
     border: none;
+    border-radius: 0;
     background: transparent;
     padding: 0.2rem 0;
     color: var(--ink);
@@ -519,6 +509,7 @@
 
     &:focus {
       outline: none;
+      box-shadow: none;
     }
   }
 
@@ -560,6 +551,7 @@
 
   .palette-body {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 0.5rem 0;
@@ -620,17 +612,8 @@
     }
   }
 
-  .mini-avatar {
-    flex-shrink: 0;
-    width: 1.5rem;
-    height: 1.5rem;
-
-    :global(.avatar-frame) {
-      width: 1.5rem;
-      height: 1.5rem;
-      background-color: var(--source-color, #0066cc);
-      color: var(--fallback-ink, #fff);
-    }
+  .palette-item :global(.mini-avatar) {
+    --avatar-size: 1.5rem;
   }
 
   .item-text {
@@ -714,6 +697,30 @@
 
     &:hover {
       text-decoration: underline;
+    }
+  }
+
+  @media (max-width: 767px) {
+    .search-dialog {
+      align-items: stretch;
+      padding: 0;
+    }
+
+    .search-panel {
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      max-width: none;
+      height: 100%;
+      max-height: none;
+    }
+
+    .palette-header {
+      padding-top: max(0.7rem, env(safe-area-inset-top));
+    }
+
+    .palette-footer {
+      padding-bottom: max(0.55rem, env(safe-area-inset-bottom));
     }
   }
 </style>

@@ -1,4 +1,4 @@
-import { col, serialize, serializeMany, toId, type Serialized } from "./mongo";
+import { col, serialize, serializeMany, toId, toIds, type Serialized } from "./mongo";
 import type { LinkCommentDoc } from "./types";
 
 const linkComments = () => col<LinkCommentDoc>("linkComments");
@@ -70,9 +70,7 @@ export async function removeWithDescendants(
     if (children) queue.push(...children);
   }
 
-  const oids = toDelete
-    .map(toId)
-    .filter((id): id is NonNullable<typeof id> => Boolean(id));
+  const oids = toIds(toDelete);
 
   if (oids.length > 0) {
     await linkComments().deleteMany({ _id: { $in: oids }, linkId });

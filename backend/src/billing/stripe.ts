@@ -1,4 +1,5 @@
 import Stripe from "stripe";
+import { frontendUrl } from "../config";
 import { users } from "../db";
 import type { Serialized } from "../db/mongo";
 import type {
@@ -57,13 +58,6 @@ export function getStripe(): Stripe {
     cachedSecretKey = secretKey;
   }
   return stripeClient;
-}
-
-function getFrontendUrl(): string {
-  return (process.env.FRONTEND_URL || "http://localhost:5173").replace(
-    /\/+$/,
-    "",
-  );
 }
 
 function getStringId(
@@ -222,11 +216,53 @@ async function resolveUserForSubscription(
   return null;
 }
 
+async function reconcileSubscription(
+  subId: string,
+  initialUser: Serialized<UserDoc>,
+): Promise<Serialized<UserDoc> | null> {
+  // Read Stripe after observing the database revision. A concurrent commit forces
+  // a fresh Stripe read, so a delayed response cannot overwrite newer state.
+  const stripe = getStripe();
+  let user: Serialized<UserDoc> | null = initialUser;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const latest = await stripe.subscriptions.retrieve(subId);
+    const updated = await applySubscriptionSnapshot(latest, user);
+    if (updated) return updated;
+    user = await users.getById(user._id);
+    if (!user) return null;
+  }
+  throw new Error("Subscription changed during reconciliation. Please retry.");
+}
+
+export async function syncSubscriptionById(
+  subId: string,
+  fallbackUserId?: string,
+): Promise<Serialized<UserDoc> | null> {
+  let user: Serialized<UserDoc> | null = null;
+  if (fallbackUserId) {
+    user = await users.getById(fallbackUserId);
+  }
+  if (!user) {
+    user = await users.getByStripeSubscriptionId(subId);
+  }
+  if (!user) {
+    const fetched = await getStripe().subscriptions.retrieve(subId);
+    user = await resolveUserForSubscription(fetched, fallbackUserId);
+  }
+  if (!user) {
+    console.warn(
+      `[billing] Could not resolve user for Stripe subscription ${subId}`,
+    );
+    return null;
+  }
+  return reconcileSubscription(subId, user);
+}
+
 export async function syncSubscriptionObject(
   sub: Stripe.Subscription,
   fallbackUserId?: string,
 ): Promise<Serialized<UserDoc> | null> {
-  let user = await resolveUserForSubscription(sub, fallbackUserId);
+  const user = await resolveUserForSubscription(sub, fallbackUserId);
   if (!user) {
     console.warn(
       `[billing] Could not resolve user for Stripe subscription ${sub.id}`,
@@ -234,17 +270,7 @@ export async function syncSubscriptionObject(
     return null;
   }
 
-  // Read Stripe after observing the database revision. A concurrent commit forces
-  // a fresh Stripe read, so a delayed response cannot overwrite newer state.
-  const stripe = getStripe();
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const latest = await stripe.subscriptions.retrieve(sub.id);
-    const updated = await applySubscriptionSnapshot(latest, user);
-    if (updated) return updated;
-    user = await users.getById(user._id);
-    if (!user) return null;
-  }
-  throw new Error("Subscription changed during reconciliation. Please retry.");
+  return reconcileSubscription(sub.id, user);
 }
 
 const STATUS_PRIORITY: Record<string, number> = {
@@ -257,6 +283,16 @@ const STATUS_PRIORITY: Record<string, number> = {
   canceled: 0,
   incomplete_expired: 0,
 };
+
+function compareSubscriptionsByPriority(
+  a: { status: string; created: number },
+  b: { status: string; created: number },
+): number {
+  const prioDiff =
+    (STATUS_PRIORITY[b.status] ?? 0) - (STATUS_PRIORITY[a.status] ?? 0);
+  if (prioDiff !== 0) return prioDiff;
+  return b.created - a.created;
+}
 
 function isStripeNotFound(err: unknown): boolean {
   if (
@@ -301,15 +337,8 @@ async function applySubscriptionSnapshot(sub: Stripe.Subscription, user: Seriali
         throw err;
       }
     }
-    if (storedSub) {
-      const storedPriority = STATUS_PRIORITY[storedSub.status] ?? 0;
-      const incomingPriority = STATUS_PRIORITY[status] ?? 0;
-      if (
-        storedPriority > incomingPriority ||
-        (storedPriority === incomingPriority && storedSub.created >= sub.created)
-      ) {
-        return user;
-      }
+    if (storedSub && compareSubscriptionsByPriority(storedSub, { status, created: sub.created }) <= 0) {
+      return user;
     }
   }
 
@@ -344,12 +373,7 @@ export async function syncCustomerSubscriptions(
     return user;
   }
 
-  const sorted = [...list.data].sort((a, b) => {
-    const prioDiff =
-      (STATUS_PRIORITY[b.status] ?? 0) - (STATUS_PRIORITY[a.status] ?? 0);
-    if (prioDiff !== 0) return prioDiff;
-    return b.created - a.created;
-  });
+  const sorted = [...list.data].sort(compareSubscriptionsByPriority);
 
   const updated = await syncSubscriptionObject(sorted[0], user._id);
   return updated ?? user;
@@ -395,7 +419,6 @@ export async function createCheckoutSession(
   const trialDays = getTrialDays();
   const applyTrial = !hasPriorSubscription && trialDays > 0;
 
-  const frontendUrl = getFrontendUrl();
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",
     customer: customerId,
@@ -413,11 +436,11 @@ export async function createCheckoutSession(
       ...(applyTrial ? { trial_period_days: trialDays } : {}),
     },
     success_url: flow === "signup"
-      ? `${frontendUrl}/auth/register?checkout=complete`
-      : `${frontendUrl}/billing?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+      ? frontendUrl("/auth/register?checkout=complete")
+      : frontendUrl("/billing?checkout=success&session_id={CHECKOUT_SESSION_ID}"),
     cancel_url: flow === "signup"
-      ? `${frontendUrl}/auth/register?checkout=canceled`
-      : `${frontendUrl}/billing?checkout=canceled`,
+      ? frontendUrl("/auth/register?checkout=canceled")
+      : frontendUrl("/billing?checkout=canceled"),
   });
 
   if (!session.url) {
@@ -436,7 +459,6 @@ export async function createPortalSession(
   }
 
   const stripe = getStripe();
-  const frontendUrl = getFrontendUrl();
   const safePath =
     returnPath &&
     returnPath.startsWith("/") &&
@@ -447,7 +469,7 @@ export async function createPortalSession(
 
   const session = await stripe.billingPortal.sessions.create({
     customer: user.stripeCustomerId,
-    return_url: `${frontendUrl}${safePath}`,
+    return_url: frontendUrl(safePath),
   });
 
   return { url: session.url };
@@ -486,11 +508,10 @@ export async function syncCheckoutSession(
     }
 
     if (session.subscription) {
-      const subscription =
+      const updated =
         typeof session.subscription === "string"
-          ? await stripe.subscriptions.retrieve(session.subscription)
-          : session.subscription;
-      const updated = await syncSubscriptionObject(subscription, user._id);
+          ? await syncSubscriptionById(session.subscription, user._id)
+          : await syncSubscriptionObject(session.subscription, user._id);
       if (updated) return updated;
     }
   }
@@ -548,8 +569,7 @@ export async function handleStripeWebhook(
             });
           }
           if (subId) {
-            const subscription = await stripe.subscriptions.retrieve(subId);
-            await syncSubscriptionObject(subscription, userId);
+            await syncSubscriptionById(subId, userId);
           }
         }
         break;
@@ -568,8 +588,7 @@ export async function handleStripeWebhook(
         const invoice = event.data.object as Stripe.Invoice;
         const subId = extractInvoiceSubscriptionId(invoice);
         if (subId) {
-          const subscription = await stripe.subscriptions.retrieve(subId);
-          await syncSubscriptionObject(subscription);
+          await syncSubscriptionById(subId);
         }
         break;
       }
@@ -586,38 +605,43 @@ export async function handleStripeWebhook(
   return { received: true, type: event.type };
 }
 
+async function runBestEffortStripe(
+  errorContext: string,
+  fn: (stripe: Stripe) => Promise<unknown>,
+): Promise<void> {
+  if (!process.env.STRIPE_SECRET_KEY?.trim()) {
+    return;
+  }
+  try {
+    await fn(getStripe());
+  } catch (err) {
+    console.error(`[billing] ${errorContext}:`, err);
+  }
+}
+
 export async function cancelUserSubscriptionIfActive(
   user: Serialized<UserDoc>,
 ): Promise<void> {
-  if (!user.stripeSubscriptionId || !process.env.STRIPE_SECRET_KEY?.trim()) {
+  if (!user.stripeSubscriptionId) {
     return;
   }
-
-  try {
-    const stripe = getStripe();
-    await stripe.subscriptions.cancel(user.stripeSubscriptionId);
-  } catch (err) {
-    console.error(
-      `[billing] Failed to cancel subscription ${user.stripeSubscriptionId} during account deletion:`,
-      err,
-    );
-  }
+  const subId = user.stripeSubscriptionId;
+  await runBestEffortStripe(
+    `Failed to cancel subscription ${subId} during account deletion`,
+    (stripe) => stripe.subscriptions.cancel(subId),
+  );
 }
 
 export async function syncCustomerEmail(
   user: Serialized<UserDoc>,
   newEmail: string,
 ): Promise<void> {
-  if (!user.stripeCustomerId || !process.env.STRIPE_SECRET_KEY?.trim()) {
+  if (!user.stripeCustomerId) {
     return;
   }
-  try {
-    const stripe = getStripe();
-    await stripe.customers.update(user.stripeCustomerId, { email: newEmail });
-  } catch (err) {
-    console.error(
-      `[billing] Failed to sync email for Stripe customer ${user.stripeCustomerId}:`,
-      err,
-    );
-  }
+  const customerId = user.stripeCustomerId;
+  await runBestEffortStripe(
+    `Failed to sync email for Stripe customer ${customerId}`,
+    (stripe) => stripe.customers.update(customerId, { email: newEmail }),
+  );
 }

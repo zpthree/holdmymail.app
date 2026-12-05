@@ -1,12 +1,10 @@
 <script lang="ts">
-  import { flushSync, tick } from "svelte";
+  import { tick } from "svelte";
   import { pushState } from "$app/navigation";
   import { page } from "$app/state";
   import { auth } from "$lib/stores/auth";
-  import {
-    finishEmailTransition,
-    startEmailTransition,
-  } from "$lib/stores/emailTransition";
+  import { emailSheetTransition } from "$lib/stores/emailTransition";
+  import { runSheetTransition } from "$lib/stores/sheetTransition";
   import { getCachedEmail } from "$lib/stores/emailCache";
   import { lockDialogScroll } from "$lib/modalScrollLock";
   import InboxUID from "../../routes/(app)/inbox/[uid]/+page.svelte";
@@ -42,14 +40,6 @@
     };
   }
 
-  function supportsEmailViewTransition(): boolean {
-    return (
-      typeof document !== "undefined" &&
-      typeof document.startViewTransition === "function" &&
-      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    );
-  }
-
   export async function open(event: MouseEvent, emailId: string) {
     if (
       event.metaKey ||
@@ -72,22 +62,16 @@
         trigger = link;
         pushState(emailHref(emailId), { selected: { email, from } });
       };
-      if (!supportsEmailViewTransition()) {
-        openModal();
-        return;
-      }
-      const seq = startEmailTransition(emailId, "modal-open");
-      flushSync();
-      try {
-        const transition = document.startViewTransition(async () => {
+      runSheetTransition(
+        emailSheetTransition,
+        emailId,
+        "modal-open",
+        async () => {
           openModal();
           await tick();
-        });
-        transition.finished.catch(() => {}).finally(() => finishEmailTransition(seq));
-      } catch {
-        finishEmailTransition(seq);
-        openModal();
-      }
+        },
+        openModal,
+      );
     } catch {
       if (id === requestId) onError?.(emailId, "Couldn’t open this email. Please try again.");
     }
@@ -97,14 +81,15 @@
     if (closing || !page.state.selected) return;
     closing = true;
     const emailId = page.state.selected.email?._id;
-    if (!emailId || !supportsEmailViewTransition()) {
+    if (!emailId) {
       history.back();
       return;
     }
-    const seq = startEmailTransition(emailId, "modal-close");
-    flushSync();
-    try {
-      const transition = document.startViewTransition(async () => {
+    runSheetTransition(
+      emailSheetTransition,
+      emailId,
+      "modal-close",
+      async () => {
         await new Promise<void>((resolve) => {
           const timeout = window.setTimeout(() => {
             window.removeEventListener("popstate", onPopState);
@@ -118,12 +103,9 @@
           history.back();
         });
         await tick();
-      });
-      transition.finished.catch(() => {}).finally(() => finishEmailTransition(seq));
-    } catch {
-      finishEmailTransition(seq);
-      history.back();
-    }
+      },
+      () => history.back(),
+    );
   }
 </script>
 
@@ -152,9 +134,11 @@
   .email-dialog {
     position: fixed;
     inset: 0;
-    width: min(var(--container-width), calc(100% - 1.5rem));
-    max-height: calc(100dvh - 1.5rem);
-    margin: auto;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
     border: 0;
     padding: 0;
     background: transparent;
@@ -164,6 +148,9 @@
   @media (min-width: 768px) {
     .email-dialog {
       width: min(var(--container-width), calc(100% - 7.5rem));
+      height: auto;
+      max-height: calc(100dvh - 1.5rem);
+      margin: auto;
     }
   }
 

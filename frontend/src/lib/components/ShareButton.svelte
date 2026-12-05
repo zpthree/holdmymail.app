@@ -53,26 +53,10 @@
   }
 </script>
 
-<button type="button" class="btn btn-white" onclick={share} disabled={preparing} use:tooltip={copied ? "Link copied" : label}>
+<button type="button" class="btn btn-white btn-sm" onclick={share} disabled={preparing} use:tooltip={copied ? "Link copied" : label}>
   <LinkActionLabel icon={copied ? "check" : "share"} label={copied ? "Link copied" : label} />
 </button>
 {#if error}<span role="alert">{error}</span>{/if}
-<span class="visually-hidden" aria-live="polite">
+<span class="hidden-visually" aria-live="polite">
   {copied ? "Link copied to clipboard" : ""}
 </span>
-
-<style>
-  .btn {
-    padding: 0.42rem 0.85rem;
-    font-size: 0.86rem;
-  }
-
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-</style>

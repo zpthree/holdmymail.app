@@ -1,6 +1,8 @@
 import { fail, redirect } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
-import { authApi, billingApi } from "$lib/api";
+import { authApi } from "$lib/api";
+import { getPlansSafe } from "$lib/billing";
+import { resendVerificationAction } from "$lib/server/authActions";
 
 export const load: PageServerLoad = async ({ fetch, url, cookies }) => {
   const checkout = url.searchParams.get("checkout");
@@ -17,11 +19,7 @@ export const load: PageServerLoad = async ({ fetch, url, cookies }) => {
           : null,
     };
   }
-  const pricing = await billingApi.getPlans(fetch).catch(() => ({
-    configured: false,
-    trialDays: 14,
-    plans: { monthly: null, yearly: null },
-  }));
+  const pricing = await getPlansSafe(fetch);
   return { pricing };
 };
 
@@ -82,29 +80,6 @@ export const actions: Actions = {
     cookies.set("signup_checkout", checkoutUrl, options);
     redirect(303, checkoutUrl);
   },
-  resendVerification: async ({ request, fetch }) => {
-    const formData = await request.formData();
-    const email = String(formData.get("email") || "").trim();
-
-    if (!email) {
-      return fail(400, {
-        error: "Enter your email first",
-      });
-    }
-
-    try {
-      await authApi.resendVerification(email, fetch);
-      return {
-        registered: true,
-        resent: true,
-        email,
-      };
-    } catch {
-      return fail(400, {
-        error: "Could not resend verification email",
-        registered: true,
-        email,
-      });
-    }
-  },
+  resendVerification: (event) =>
+    resendVerificationAction(event, { extra: { registered: true } }),
 };

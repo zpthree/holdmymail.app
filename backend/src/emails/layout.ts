@@ -1,10 +1,12 @@
+import { frontendUrl } from "../config";
+
 export function escapeHtml(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;")
     .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 export function appUrl(path = ""): string {
-  return (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/$/, "") + path;
+  return frontendUrl(path);
 }
 
 export function emailButton(label: string, url: string): string {

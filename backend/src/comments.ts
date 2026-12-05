@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
+import type { Context } from "hono";
+import { sanitizeDisplayName } from "./config";
 import { comments, users } from "./db";
 import { MAX_COMMENT_LENGTH } from "./db/comments";
 import type { Serialized } from "./db/mongo";
 import type { LinkCommentDoc, UserDoc } from "./db/types";
+import type { AuthEnv } from "./middleware/auth";
 
 export interface PublicComment {
   _id: string;
@@ -16,13 +19,8 @@ export interface PublicComment {
   isLinkOwner: boolean;
 }
 
-const CONTROL_OR_FORMAT_RE = /[\p{Cc}\p{Cf}]/gu;
-
 export function extractFirstName(name?: string | null): string | undefined {
-  if (typeof name !== "string") return undefined;
-  const cleaned = name.replace(CONTROL_OR_FORMAT_RE, "").trim();
-  const first = cleaned.split(/\s+/)[0];
-  return first || undefined;
+  return sanitizeDisplayName(name)?.split(" ")[0];
 }
 
 export function gravatarUrlForEmail(
@@ -120,4 +118,61 @@ export async function validateParentComment(
     return { ok: false, error: "Parent comment not found" };
   }
   return { ok: true };
+}
+
+export async function handleListLinkComments(
+  c: Context,
+  linkId: string,
+  linkOwnerUserId: string,
+) {
+  const items = await comments.listByLink(linkId);
+  return c.json({
+    comments: await serializeComments(items, linkOwnerUserId),
+  });
+}
+
+export async function handleCreateLinkComment(
+  c: Context<AuthEnv>,
+  linkId: string,
+  linkOwnerUserId: string,
+) {
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = parseCommentInput(rawBody);
+  if (!parsed.ok) return c.json({ error: parsed.error }, 400);
+
+  const parentCheck = await validateParentComment(linkId, parsed.parentId);
+  if (!parentCheck.ok) return c.json({ error: parentCheck.error }, 404);
+
+  const author = c.get("user") ?? (await users.getById(c.get("userId")));
+  if (!author) return c.json({ error: "Unauthorized" }, 401);
+
+  const created = await comments.create({
+    linkId,
+    userId: author._id,
+    username: author.username,
+    parentId: parsed.parentId,
+    body: parsed.body,
+  });
+
+  if (!created) return c.json({ error: "Failed to create comment" }, 500);
+  return c.json(serializeComment(created, linkOwnerUserId, author), 201);
+}
+
+export async function handleDeleteLinkComment(
+  c: Context<AuthEnv>,
+  linkId: string,
+  linkOwnerUserId: string,
+) {
+  const existing = await comments.getById(c.req.param("commentId"));
+  if (!existing || existing.linkId !== linkId) {
+    return c.json({ error: "Comment not found" }, 404);
+  }
+
+  const currentUserId = c.get("userId");
+  if (existing.userId !== currentUserId && linkOwnerUserId !== currentUserId) {
+    return c.json({ error: "Forbidden" }, 403);
+  }
+
+  const deletedIds = await comments.removeWithDescendants(linkId, existing._id);
+  return c.json({ deletedIds });
 }

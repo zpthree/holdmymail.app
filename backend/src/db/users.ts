@@ -1,5 +1,16 @@
 import type { Filter } from "mongodb";
-import { isDuplicateKey, col, serialize, serializeMany, toId, type Serialized } from "./mongo";
+import {
+  col,
+  escapeRegex,
+  isDuplicateKey,
+  serialize,
+  serializeMany,
+  stripUndefined,
+  toId,
+  toIds,
+  type Serialized,
+} from "./mongo";
+import { sanitizeDisplayName } from "../config";
 import type {
   BillingInterval,
   StripeWebhookEventDoc,
@@ -9,9 +20,6 @@ import type {
 } from "./types";
 
 const users = () => col<UserDoc>("users");
-const tokens = () => col<TokenDoc>("tokens");
-const verificationTokens = () => col<TokenDoc>("verificationTokens");
-const passwordResetTokens = () => col<TokenDoc>("passwordResetTokens");
 const stripeWebhookEvents = () =>
   col<StripeWebhookEventDoc>("stripeWebhookEvents");
 
@@ -19,12 +27,65 @@ function now() {
   return Date.now();
 }
 
-function escapeRegex(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function makeTokenStore(collectionName: string) {
+  const collection = () => col<TokenDoc>(collectionName);
+  return {
+    collection,
+    async create(args: Omit<TokenDoc, "_creationTime" | "expireDate">): Promise<void> {
+      await collection().insertOne({
+        ...args,
+        expireDate: new Date(args.expiresAt),
+        _creationTime: now(),
+      });
+    },
+    async get(token: string): Promise<Serialized<TokenDoc> | null> {
+      if (typeof token !== "string" || !token) return null;
+      return serialize(await collection().findOne({ token }));
+    },
+    async remove(token: string): Promise<void> {
+      if (typeof token !== "string" || !token) return;
+      await collection().deleteOne({ token });
+    },
+    async removeForUser(userId: string, exceptToken?: string): Promise<void> {
+      if (typeof userId !== "string" || !userId) return;
+      await collection().deleteMany(
+        exceptToken ? { userId, token: { $ne: exceptToken } } : { userId },
+      );
+    },
+  };
 }
+
+const tokenStore = makeTokenStore("tokens");
+const verificationTokenStore = makeTokenStore("verificationTokens");
+const passwordResetTokenStore = makeTokenStore("passwordResetTokens");
 
 function caseInsensitiveExact(value: string): RegExp {
   return new RegExp(`^${escapeRegex(value)}$`, "i");
+}
+
+function versionFilter(
+  field: "credentialVersion" | "subscriptionRevision",
+  expected: number,
+): Filter<UserDoc> {
+  return expected === 0
+    ? { $or: [{ [field]: 0 }, { [field]: { $exists: false } }] }
+    : { [field]: expected };
+}
+
+async function findByCaseInsensitiveField(
+  field: "email" | "username",
+  value: string,
+): Promise<Serialized<UserDoc> | null> {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const trimmed = value.trim();
+  const exact = await users().findOne({ [field]: trimmed });
+  if (exact) return serialize(exact);
+  const lower = trimmed.toLowerCase();
+  if (lower !== trimmed) {
+    const byLower = await users().findOne({ [field]: lower });
+    if (byLower) return serialize(byLower);
+  }
+  return serialize(await users().findOne({ [field]: caseInsensitiveExact(trimmed) }));
 }
 
 export async function isUsernameAvailable(username: string): Promise<boolean> {
@@ -58,9 +119,7 @@ export async function register(args: {
 }): Promise<{ id: string; email: string; username: string; name?: string }> {
   const normalizedEmail = args.email.trim().toLowerCase();
   const normalizedUsername = args.username.trim().toLowerCase();
-  const normalizedName =
-    args.name?.replace(/[\p{Cc}\p{Cf}]/gu, "").trim().replace(/\s+/g, " ") ||
-    undefined;
+  const normalizedName = sanitizeDisplayName(args.name);
 
   if (!(await isEmailAvailable(normalizedEmail))) {
     throw new Error("Email already exists");
@@ -89,33 +148,13 @@ export async function register(args: {
 export async function getByEmail(
   email: string,
 ): Promise<Serialized<UserDoc> | null> {
-  if (typeof email !== "string" || !email.trim()) return null;
-  const trimmed = email.trim();
-  const exact = await users().findOne({ email: trimmed });
-  if (exact) return serialize(exact);
-  const lower = trimmed.toLowerCase();
-  if (lower !== trimmed) {
-    const byLower = await users().findOne({ email: lower });
-    if (byLower) return serialize(byLower);
-  }
-  return serialize(await users().findOne({ email: caseInsensitiveExact(trimmed) }));
+  return findByCaseInsensitiveField("email", email);
 }
 
 export async function getByUsername(
   username: string,
 ): Promise<Serialized<UserDoc> | null> {
-  if (typeof username !== "string" || !username.trim()) return null;
-  const trimmed = username.trim();
-  const exact = await users().findOne({ username: trimmed });
-  if (exact) return serialize(exact);
-  const lower = trimmed.toLowerCase();
-  if (lower !== trimmed) {
-    const byLower = await users().findOne({ username: lower });
-    if (byLower) return serialize(byLower);
-  }
-  return serialize(
-    await users().findOne({ username: caseInsensitiveExact(trimmed) }),
-  );
+  return findByCaseInsensitiveField("username", username);
 }
 
 export async function getById(id: string): Promise<Serialized<UserDoc> | null> {
@@ -125,9 +164,7 @@ export async function getById(id: string): Promise<Serialized<UserDoc> | null> {
 }
 
 export async function getByIds(ids: string[]): Promise<Serialized<UserDoc>[]> {
-  const oids = [...new Set(ids)]
-    .map(toId)
-    .filter((id): id is NonNullable<typeof id> => Boolean(id));
+  const oids = toIds(ids);
   if (oids.length === 0) return [];
   const results = await users().find({ _id: { $in: oids } }).toArray();
   return serializeMany(results);
@@ -136,9 +173,7 @@ export async function getByIds(ids: string[]): Promise<Serialized<UserDoc>[]> {
 export async function getAuthorProfilesByIds(
   ids: string[],
 ): Promise<Array<{ _id: string; name?: string }>> {
-  const oids = [...new Set(ids)]
-    .map(toId)
-    .filter((id): id is NonNullable<typeof id> => Boolean(id));
+  const oids = toIds(ids);
   if (oids.length === 0) return [];
   const results = await users()
     .find({ _id: { $in: oids } }, { projection: { name: 1 } })
@@ -222,21 +257,16 @@ export async function update(
 ): Promise<Serialized<UserDoc> | null> {
   const oid = toId(id);
   if (!oid) return null;
-  const filtered = Object.fromEntries(
-    Object.entries(updates).filter(([, v]) => v !== undefined),
-  );
+  const filtered: Record<string, unknown> = stripUndefined(updates);
   if (Object.keys(filtered).length > 0) {
     const changedPassword = typeof filtered.passwordHash === "string";
-    const filter: Record<string, unknown> = {
+    const filter: Filter<UserDoc> = {
       _id: oid,
       ...(expectedPasswordHash ? { passwordHash: expectedPasswordHash } : {}),
+      ...(expectedCredentialVersion !== undefined
+        ? versionFilter("credentialVersion", expectedCredentialVersion)
+        : {}),
     };
-    if (expectedCredentialVersion !== undefined) {
-      filter.$or =
-        expectedCredentialVersion === 0
-          ? [{ credentialVersion: 0 }, { credentialVersion: { $exists: false } }]
-          : [{ credentialVersion: expectedCredentialVersion }];
-    }
     const updated = await users().findOneAndUpdate(
       filter,
       {
@@ -264,9 +294,9 @@ export async function remove(id: string): Promise<void> {
 
   await Promise.all([
     users().deleteOne({ _id: oid }),
-    tokens().deleteMany({ userId }),
-    verificationTokens().deleteMany({ userId }),
-    passwordResetTokens().deleteMany({ userId }),
+    tokenStore.removeForUser(userId),
+    verificationTokenStore.removeForUser(userId),
+    passwordResetTokenStore.removeForUser(userId),
     col("emails").deleteMany({ userId }),
     col("senders").deleteMany({ userId }),
     col("tags").deleteMany({ userId }),
@@ -290,7 +320,7 @@ export async function createToken(args: {
   expiresAt: number;
   credentialVersion?: number;
 }): Promise<void> {
-  await tokens().insertOne({ ...args, expireDate: new Date(args.expiresAt), _creationTime: now() });
+  return tokenStore.create(args);
 }
 
 export async function updateTokenCredentialVersion(
@@ -298,29 +328,24 @@ export async function updateTokenCredentialVersion(
   credentialVersion: number,
 ): Promise<void> {
   if (typeof token !== "string" || !token) return;
-  await tokens().updateOne({ token }, { $set: { credentialVersion } });
+  await tokenStore.collection().updateOne({ token }, { $set: { credentialVersion } });
 }
 
 export async function getToken(
   token: string,
 ): Promise<Serialized<TokenDoc> | null> {
-  if (typeof token !== "string" || !token) return null;
-  return serialize(await tokens().findOne({ token }));
+  return tokenStore.get(token);
 }
 
 export async function deleteToken(token: string): Promise<void> {
-  if (typeof token !== "string" || !token) return;
-  await tokens().deleteOne({ token });
+  return tokenStore.remove(token);
 }
 
 export async function deleteAllTokensForUser(
   userId: string,
   exceptToken?: string,
 ): Promise<void> {
-  if (typeof userId !== "string" || !userId) return;
-  await tokens().deleteMany(
-    exceptToken ? { userId, token: { $ne: exceptToken } } : { userId },
-  );
+  return tokenStore.removeForUser(userId, exceptToken);
 }
 
 export async function createVerificationToken(args: {
@@ -329,19 +354,17 @@ export async function createVerificationToken(args: {
   userId: string;
   expiresAt: number;
 }): Promise<void> {
-  await verificationTokens().insertOne({ ...args, expireDate: new Date(args.expiresAt), _creationTime: now() });
+  return verificationTokenStore.create(args);
 }
 
 export async function getVerificationToken(
   token: string,
 ): Promise<Serialized<TokenDoc> | null> {
-  if (typeof token !== "string" || !token) return null;
-  return serialize(await verificationTokens().findOne({ token }));
+  return verificationTokenStore.get(token);
 }
 
 export async function deleteVerificationToken(token: string): Promise<void> {
-  if (typeof token !== "string" || !token) return;
-  await verificationTokens().deleteOne({ token });
+  return verificationTokenStore.remove(token);
 }
 
 export async function confirmEmailChange(id: string, token: string, email: string) {
@@ -366,26 +389,23 @@ export async function createPasswordResetToken(args: {
   userId: string;
   expiresAt: number;
 }): Promise<void> {
-  await passwordResetTokens().insertOne({ ...args, expireDate: new Date(args.expiresAt), _creationTime: now() });
+  return passwordResetTokenStore.create(args);
 }
 
 export async function getPasswordResetToken(
   token: string,
 ): Promise<Serialized<TokenDoc> | null> {
-  if (typeof token !== "string" || !token) return null;
-  return serialize(await passwordResetTokens().findOne({ token }));
+  return passwordResetTokenStore.get(token);
 }
 
 export async function deletePasswordResetToken(token: string): Promise<void> {
-  if (typeof token !== "string" || !token) return;
-  await passwordResetTokens().deleteOne({ token });
+  return passwordResetTokenStore.remove(token);
 }
 
 export async function deletePasswordResetTokensForUser(
   userId: string,
 ): Promise<void> {
-  if (typeof userId !== "string" || !userId) return;
-  await passwordResetTokens().deleteMany({ userId });
+  return passwordResetTokenStore.removeForUser(userId);
 }
 
 export async function updatePassword(
@@ -395,11 +415,8 @@ export async function updatePassword(
 ): Promise<boolean> {
   const oid = toId(userId);
   if (!oid) return false;
-  const version = credentialVersion === 0
-    ? { $or: [{ credentialVersion: 0 }, { credentialVersion: { $exists: false } }] }
-    : { credentialVersion };
   const result = await users().updateOne(
-    { _id: oid, ...version },
+    { _id: oid, ...versionFilter("credentialVersion", credentialVersion) },
     { $set: { passwordHash }, $inc: { credentialVersion: 1 }, $unset: { pendingEmailToken: "" } },
   );
   return result.matchedCount === 1;
@@ -454,16 +471,13 @@ export async function updateSubscription(
   if (Object.keys(unsetFields).length > 0) updateOp.$unset = unsetFields;
 
   if (Object.keys(updateOp).length > 0) {
-    const filter: Filter<UserDoc> = { _id: oid };
+    const filter: Filter<UserDoc> = {
+      _id: oid,
+      ...(expectedRevision !== undefined
+        ? versionFilter("subscriptionRevision", expectedRevision)
+        : {}),
+    };
     if (expectedRevision !== undefined) {
-      if (expectedRevision === 0) {
-        filter.$or = [
-          { subscriptionRevision: 0 },
-          { subscriptionRevision: { $exists: false } },
-        ];
-      } else {
-        filter.subscriptionRevision = expectedRevision;
-      }
       updateOp.$inc = { subscriptionRevision: 1 };
     }
     const updated = await users().findOneAndUpdate(filter, updateOp, {

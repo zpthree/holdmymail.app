@@ -1,6 +1,6 @@
 import { ingestInboundEmail, type InboundPayload } from "../inbound/ingest";
+import { postmarkGetJson } from "../postmark";
 
-const POSTMARK_API = "https://api.postmarkapp.com";
 const PAGE_SIZE = 500;
 
 interface InboundSearchHit {
@@ -22,28 +22,6 @@ export interface ReplaySummary {
   errors: number;
 }
 
-function postmarkToken() {
-  const token = process.env.POSTMARK_SERVER_TOKEN;
-  if (!token) {
-    throw new Error("POSTMARK_SERVER_TOKEN environment variable is required");
-  }
-  return token;
-}
-
-async function postmarkGet<T>(path: string): Promise<T> {
-  const res = await fetch(`${POSTMARK_API}${path}`, {
-    headers: {
-      Accept: "application/json",
-      "X-Postmark-Server-Token": postmarkToken(),
-    },
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Postmark ${path} failed (${res.status}): ${body}`);
-  }
-  return res.json() as Promise<T>;
-}
-
 async function listInboundIds(options: ReplayOptions): Promise<string[]> {
   const ids = new Set<string>();
   const statuses = ["processed", "failed", "queued"];
@@ -59,7 +37,7 @@ async function listInboundIds(options: ReplayOptions): Promise<string[]> {
       if (options.fromdate) params.set("fromdate", options.fromdate);
       if (options.todate) params.set("todate", options.todate);
 
-      const data = await postmarkGet<{
+      const data = await postmarkGetJson<{
         TotalCount: number;
         InboundMessages: InboundSearchHit[];
       }>(`/messages/inbound?${params.toString()}`);
@@ -96,7 +74,7 @@ export async function replayInboundFromPostmark(
 
   for (const id of ids) {
     try {
-      const details = await postmarkGet<InboundPayload>(
+      const details = await postmarkGetJson<InboundPayload>(
         `/messages/inbound/${id}/details`,
       );
       const result = await ingestInboundEmail(details);

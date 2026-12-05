@@ -3,7 +3,6 @@
   import type { Sender } from "$lib/api";
   import SEO from "$lib/components/SEO.svelte";
   import TagHash from "$lib/components/TagHash.svelte";
-  import { contrastInk } from "$lib/contrastInk";
   import { tagFilterHref, tagLabel } from "$lib/tagFilter";
 
   let { data } = $props();
@@ -25,23 +24,22 @@
   </header>
 
   {#if senders.length === 0}
-    <div class="empty">
+    <div class="empty-state">
       <p>No sources yet</p>
       <p class="hint">Add senders to manage when their emails get delivered</p>
     </div>
   {:else}
     <ul class="sender-list">
       {#each senders as sender (sender._id)}
-        {@const color = sender.color || "#0066cc"}
-        <li
-          class="sender-item"
-          style:--source-color={color}
-          style:--fallback-ink={contrastInk(color)}
-        >
+        <li class="sender-item">
           <div class="sender-row">
-            <div class="sender-avatar" aria-hidden="true">
-              <SourceAvatar id={sender._id} label={sender.name.trim() || sender.email} loading="lazy" />
-            </div>
+            <SourceAvatar
+              id={sender._id}
+              label={sender.name.trim() || sender.email}
+              color={sender.color}
+              loading="lazy"
+              class="sender-avatar"
+            />
             <div class="sender-info">
               <a href="/sources/{sender._id}" class="sender-link">
                 <span class="sender-name"
@@ -87,27 +85,6 @@
     font-weight: 700;
     font-size: var(--fs-xl);
     letter-spacing: -0.025em;
-  }
-
-  .empty {
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--br-lg);
-    background: var(--surface-subtle);
-    padding: 2.5rem 1.5rem;
-    text-align: center;
-  }
-
-  .empty p {
-    margin: 0;
-    color: var(--ink);
-    font-weight: 600;
-  }
-
-  .empty .hint {
-    margin-top: 0.4rem;
-    color: var(--ink-muted);
-    font-weight: 400;
-    font-size: var(--fs-sm);
   }
 
   .sender-list {
@@ -162,33 +139,9 @@
     }
   }
 
-  .sender-avatar :global(.avatar-frame) {
-    width: 100%;
-    height: 100%;
-  }
-
-  .sender-avatar {
-    display: flex;
-    flex-shrink: 0;
-    justify-content: center;
-    align-items: center;
-    border-radius: 50%;
-    --source-ink: var(--fallback-ink);
-    background-color: var(--source-color);
-    width: 32px;
-    height: 32px;
-    color: var(--source-ink);
-    font-weight: 700;
-    font-size: 0.9rem;
-
-    @supports (color: contrast-color(white)) {
-      --source-ink: contrast-color(var(--source-color));
-    }
-
-    &:has(:global(img)) {
-      border-radius: 0;
-      background-color: transparent;
-    }
+  .sender-row :global(.sender-avatar) {
+    --avatar-size: 32px;
+    --avatar-font-size: 0.9rem;
   }
 
   .sender-info {

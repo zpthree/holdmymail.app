@@ -1,7 +1,7 @@
-import { afterEach, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, expect, mock, test } from "bun:test";
 import { Hono } from "hono";
 import { ObjectId } from "mongodb";
-import * as mongo from "../db/mongo";
+import { createMockMongo } from "../test/mockMongo";
 import { emailRoutes } from "./email";
 
 const app = new Hono().route("/email", emailRoutes);
@@ -135,139 +135,18 @@ const allEmails: Array<{
   _creationTime: number;
 }> = [untaggedEmail, designEmailByFrom, techEmail];
 
-function matchesIn<T>(value: T | T[] | undefined, list: T[]): boolean {
-  if (Array.isArray(value)) {
-    return value.some((v) => list.includes(v));
-  }
-  return value !== undefined && list.includes(value);
-}
-
-function makeCursor<T>(items: T[]) {
-  let result = [...items];
-  const cursor = {
-    sort() {
-      return cursor;
-    },
-    limit(n: number) {
-      result = result.slice(0, n);
-      return cursor;
-    },
-    async toArray() {
-      return result;
-    },
-  };
-  return cursor;
-}
-
 function mockCollections() {
-  spyOn(mongo, "col").mockImplementation(((name: string) => {
-    const collections = {
-      users: { findOne: async () => user },
-      tokens: {
-        findOne: async ({ token }: { token: string }) =>
-          token === "owner"
-            ? {
-                _id: new ObjectId(),
-                userId,
-                expiresAt: Date.now() + 60_000,
-              }
-            : null,
-      },
-      tags: {
-        find: (filter: {
-          userId?: string;
-          name?: { $in: string[] };
-          _id?: { $in: ObjectId[] };
-        }) => {
-          const matched = allTags.filter((t) => {
-            if (filter.userId && t.userId !== filter.userId) return false;
-            if (filter.name?.$in && !filter.name.$in.includes(t.name))
-              return false;
-            if (
-              filter._id?.$in &&
-              !filter._id.$in.some((oid) => oid.equals(t._id))
-            )
-              return false;
-            return true;
-          });
-          return makeCursor(matched);
-        },
-      },
-      senders: {
-        distinct: async (_field: string, filter: { userId?: string }) => {
-          const ids = new Set<string>();
-          for (const s of allSenders) {
-            if (filter.userId && s.userId !== filter.userId) continue;
-            for (const id of s.tagIds ?? []) ids.add(id);
-          }
-          return [...ids];
-        },
-        find: (filter: {
-          userId?: string;
-          tagIds?: { $in: string[] };
-          $or?: { _id?: { $in: ObjectId[] }; email?: { $in: string[] } }[];
-        }) => {
-          const matched = allSenders.filter((s) => {
-            if (filter.userId && s.userId !== filter.userId) return false;
-            if (filter.tagIds?.$in && !matchesIn(s.tagIds, filter.tagIds.$in))
-              return false;
-            if (filter.$or) {
-              const ok = filter.$or.some((cond) => {
-                if (
-                  cond._id?.$in &&
-                  cond._id.$in.some((oid) => oid.equals(s._id))
-                )
-                  return true;
-                if (cond.email?.$in && cond.email.$in.includes(s.email))
-                  return true;
-                return false;
-              });
-              if (!ok) return false;
-            }
-            return true;
-          });
-          return makeCursor(matched);
-        },
-      },
-      emails: {
-        findOne: async ({ _id }: { _id: ObjectId }) =>
-          allEmails.find((e) => e._id.equals(_id)) ?? null,
-        find: (filter: {
-          userId?: string;
-          $or?: { senderId?: { $in: string[] }; fromEmail?: { $in: string[] } }[];
-        }) => {
-          const matched = allEmails.filter((e) => {
-            if (filter.userId && e.userId !== filter.userId) return false;
-            if (filter.$or) {
-              const ok = filter.$or.some((cond) => {
-                if (
-                  cond.senderId?.$in &&
-                  e.senderId &&
-                  cond.senderId.$in.includes(e.senderId)
-                )
-                  return true;
-                if (
-                  cond.fromEmail?.$in &&
-                  cond.fromEmail.$in.includes(e.fromEmail)
-                )
-                  return true;
-                return false;
-              });
-              if (!ok) return false;
-            }
-            return true;
-          });
-          return makeCursor(matched);
-        },
-      },
-    };
-    if (!(name in collections)) {
-      throw new Error(`Unexpected collection: ${name}`);
-    }
-    return collections[
-      name as keyof typeof collections
-    ] as unknown as ReturnType<typeof mongo.col>;
-  }) as unknown as typeof mongo.col);
+  createMockMongo(
+    {
+      users: [user],
+      tags: allTags,
+      senders: allSenders,
+      emails: allEmails,
+    },
+    {
+      tokens: { owner: userId },
+    },
+  );
 }
 
 afterEach(() => mock.restore());

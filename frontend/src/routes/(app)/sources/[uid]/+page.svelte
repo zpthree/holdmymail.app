@@ -11,7 +11,6 @@
   import { goto } from "$app/navigation";
   import SEO from "$lib/components/SEO.svelte";
   import TagHash from "$lib/components/TagHash.svelte";
-  import { contrastInk } from "$lib/contrastInk";
   import { tagFilterHref, tagLabel } from "$lib/tagFilter";
 
   let { data } = $props();
@@ -75,15 +74,15 @@
 />
 
 <div class="source-detail">
-  <nav>
+  <nav class="back-nav">
     <a href="/sources" class="back"><HeroIcon name="arrow-left" /> Sources</a>
     {#if sender}
       <div class="actions">
-        <a href="/sources/{uid}/edit" class="btn btn-white">Edit</a>
+        <a href="/sources/{uid}/edit" class="btn btn-white btn-sm">Edit</a>
         <button
           onclick={handleDelete}
           disabled={deleting}
-          class="btn btn-accent"
+          class="btn btn-accent btn-sm"
         >
           {deleting ? "Removing..." : "Remove"}
         </button>
@@ -94,15 +93,13 @@
   {#if error}
     <div class="error">{error}</div>
   {:else if sender}
-    {@const color = sender.color || "#0066cc"}
     <header>
-      <div
+      <SourceAvatar
+        id={sender._id}
+        label={sender.name}
+        color={sender.color}
         class="sender-avatar"
-        style:--source-color={color}
-        style:--fallback-ink={contrastInk(color)}
-      >
-        <SourceAvatar id={sender._id} label={sender.name} />
-      </div>
+      />
       <div class="sender-header-info">
         <h1>{sender.name}</h1>
         <span class="sender-email">{sender.email}</span>
@@ -124,8 +121,8 @@
       </h2>
 
       {#if emails.length === 0}
-        <div class="empty">
-          <p>No emails from this sender yet</p>
+        <div class="empty-state">
+          <p class="hint">No emails from this sender yet</p>
         </div>
       {:else}
         <ul class="emails">
@@ -167,49 +164,9 @@
     max-width: var(--container-width);
   }
 
-  nav {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 1.5rem;
-    border-bottom: 1px solid var(--border-hairline);
-    padding-bottom: 0.9rem;
-  }
-
-  .back {
-    color: var(--ink-muted);
-    font-weight: 500;
-    font-size: var(--fs-sm);
-    text-decoration: none;
-  }
-
-  .back:hover {
-    color: var(--ink);
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-
   .actions {
     display: flex;
     gap: 0.5rem;
-  }
-
-  .actions .btn {
-    padding: 0.42rem 0.85rem;
-    font-size: 0.86rem;
-  }
-
-  .empty {
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--br-lg);
-    background: var(--surface-subtle);
-    padding: 2.5rem 1.5rem;
-    color: var(--ink-muted);
-    text-align: center;
-  }
-
-  .empty p {
-    margin: 0;
   }
 
   .error {
@@ -224,34 +181,10 @@
     margin-bottom: 2.25rem;
   }
 
-  .sender-avatar :global(.avatar-frame) {
-    width: 100%;
-    height: 100%;
-  }
-
-  .sender-avatar {
-    display: flex;
-    flex-shrink: 0;
-    justify-content: center;
-    align-items: center;
+  header :global(.sender-avatar) {
+    --avatar-size: 52px;
+    --avatar-font-size: 1.35rem;
     margin-top: 0.2rem;
-    border-radius: 50%;
-    --source-ink: var(--fallback-ink);
-    background-color: var(--source-color);
-    width: 52px;
-    height: 52px;
-    color: var(--source-ink);
-    font-weight: 700;
-    font-size: 1.35rem;
-
-    @supports (color: contrast-color(white)) {
-      --source-ink: contrast-color(var(--source-color));
-    }
-
-    &:has(:global(img)) {
-      border-radius: 0;
-      background-color: transparent;
-    }
   }
 
   .sender-header-info {

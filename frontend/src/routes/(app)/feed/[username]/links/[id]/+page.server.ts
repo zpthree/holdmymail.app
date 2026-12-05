@@ -1,65 +1,79 @@
 import { error } from "@sveltejs/kit";
 import {
-  INTERNAL_API_URL,
-  PUBLIC_API_URL,
+  api,
+  ApiError,
+  publicApi,
   type LinkComment,
   type PublicLink,
 } from "$lib/api";
+import { safeHttpUrl, safeScreenshotUrl } from "$lib/safeUrl";
 import type { PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({ params, fetch, setHeaders }) => {
   setHeaders({ "cache-control": "no-store" });
-  const base = INTERNAL_API_URL || PUBLIC_API_URL || (import.meta.env.DEV ? "http://localhost:3000" : "");
-  if (!base) error(500, "API is not configured");
-  const linkEndpoint = `${base}/public/${encodeURIComponent(params.username)}/links/${encodeURIComponent(params.id)}`;
-  const [res, commentsRes] = await Promise.all([
-    fetch(linkEndpoint, { credentials: "omit" }),
-    fetch(`${linkEndpoint}/comments`, { credentials: "omit" }).catch(() => null),
-  ]);
-  if (res.status === 404) error(404, "Link not found");
-  if (!res.ok) error(502, "Could not load shared link");
 
-  const {
-    username,
-    firstName,
-    avatarUrl,
-    link,
-  }: {
+  let payload: {
     username: string;
     firstName?: string;
     avatarUrl?: string;
     link: PublicLink & { screenshot?: string };
-  } = await res.json();
-  const displayName = firstName || username;
-  let comments: LinkComment[] = [];
-  if (commentsRes?.ok) {
-    const parsed = (await commentsRes.json().catch(() => null)) as {
-      comments?: LinkComment[];
-    } | null;
-    if (Array.isArray(parsed?.comments)) comments = parsed.comments;
+  };
+
+  const [linkResult, commentsResult] = await Promise.allSettled([
+    api<typeof payload>(
+      `/public/${encodeURIComponent(params.username)}/links/${encodeURIComponent(params.id)}`,
+      { fetch },
+    ),
+    publicApi.listComments(params.username, params.id, fetch),
+  ]);
+
+  if (linkResult.status === "rejected") {
+    if (linkResult.reason instanceof ApiError && linkResult.reason.status === 404) {
+      error(404, "Link not found");
+    }
+    error(502, "Could not load shared link");
   }
+
+  payload = linkResult.value;
+  const { username, firstName, avatarUrl, link } = payload;
+  const displayName = firstName || username;
+  const comments: LinkComment[] =
+    commentsResult.status === "fulfilled" && Array.isArray(commentsResult.value?.comments)
+      ? commentsResult.value.comments
+      : [];
+
   const feedPath = `/feed/${encodeURIComponent(username)}`;
   const path = `${feedPath}/links/${link._id}`;
-  let destination: URL;
-  try { destination = new URL(link.url); } catch { error(404, "Link not found"); }
-  if (!["http:", "https:"].includes(destination.protocol)) error(404, "Link not found");
+
+  const safeUrl = safeHttpUrl(link.url);
+  if (!safeUrl) error(404, "Link not found");
+  const destination = new URL(safeUrl);
 
   let image = "";
   if (link.ogImage) {
     try {
-      const candidate = new URL(link.ogImage, destination);
-      if (["https:", "http:"].includes(candidate.protocol)) image = candidate.href;
-    } catch { /* Use the site's share image for an invalid source image. */ }
+      image = safeHttpUrl(new URL(link.ogImage, destination).href) ?? "";
+    } catch {
+      /* Use the site's share image for an invalid source image. */
+    }
   }
+
   return {
     linkId: link._id,
     username,
     firstName: displayName,
     avatarUrl: avatarUrl ?? null,
-    feedPath, path, url: destination.href, host: destination.hostname,
+    feedPath,
+    path,
+    url: destination.href,
+    host: destination.hostname,
     title: link.title || link.ogTitle || destination.hostname,
-    description: link.description || link.ogDescription || `A link from ${destination.hostname}, shared by ${displayName}.`,
-    image, screenshot: link.screenshot?.startsWith("data:image/jpeg;base64,") ? link.screenshot : undefined,
+    description:
+      link.description ||
+      link.ogDescription ||
+      `A link from ${destination.hostname}, shared by ${displayName}.`,
+    image,
+    screenshot: safeScreenshotUrl(link.screenshot) ?? undefined,
     tags: link.tags,
     comments,
   };

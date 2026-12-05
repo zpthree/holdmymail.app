@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ActiveTagChips from "$lib/components/ActiveTagChips.svelte";
   import HeroIcon from "$lib/components/HeroIcon.svelte";
   import type { LinkTag } from "$lib/api";
   import TagHash from "$lib/components/TagHash.svelte";
@@ -54,7 +55,7 @@
 
 <div class="tag-filter">
   <details bind:this={details}>
-    <summary class="btn btn-white">
+    <summary class="btn btn-white btn-sm">
       Tags{selected.length > 0 ? ` (${selected.length})` : ""}
       <HeroIcon name="chevron-down" />
     </summary>
@@ -83,29 +84,12 @@
     </div>
   </details>
 
-  {#if showChips && selected.length > 0}
-    <ul class="chips" aria-label="Active tag filters">
-      {#each selected as name (name)}
-        <li>
-          <button
-            type="button"
-            class="tag"
-            onclick={() => toggle(name)}
-            aria-label="Remove {name} filter"
-          >
-            <TagHash /><span>{tagLabel(name)}</span><span
-              class="remove"
-              aria-hidden="true"><HeroIcon name="x-mark" /></span
-            >
-          </button>
-        </li>
-      {/each}
-      <li>
-        <button type="button" class="clear" onclick={() => onchange([])}
-          >Clear</button
-        >
-      </li>
-    </ul>
+  {#if showChips}
+    <ActiveTagChips
+      {selected}
+      onremove={toggle}
+      onclear={() => onchange([])}
+    />
   {/if}
 </div>
 
@@ -122,15 +106,12 @@
   }
 
   summary {
-    padding: 0.42rem 0.85rem;
-    font-size: 0.86rem;
     list-style: none;
     cursor: pointer;
 
     &::-webkit-details-marker {
       display: none;
     }
-
   }
 
   .menu {
@@ -186,45 +167,5 @@
   .option-tag {
     display: inline-flex;
     align-items: center;
-  }
-
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .chips .tag {
-    font-family: inherit;
-  }
-
-  .chips .remove {
-    margin-left: 0.15rem;
-    color: var(--ink-subtle);
-    font-size: 0.95em;
-  }
-
-  .chips .tag:hover .remove {
-    color: currentColor;
-  }
-
-  .clear {
-    cursor: pointer;
-    border: 0;
-    background: none;
-    padding: 0.2rem 0.35rem;
-    color: var(--ink-muted);
-    font-size: var(--fs-xs);
-    font-family: inherit;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-
-    &:hover {
-      color: var(--ink);
-    }
   }
 </style>

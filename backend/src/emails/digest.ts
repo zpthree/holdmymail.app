@@ -1,13 +1,5 @@
+import { parseHttpUrl } from "../fetchPublicUrl";
 import { appUrl, emailButton, emailLayout, escapeHtml } from "./layout";
-
-type EmailDoc = {
-  _id: string;
-  subject: string;
-  fromName: string;
-  fromEmail: string;
-  date: string;
-  senderId?: string;
-};
 
 export interface DigestEmail {
   _id: string;
@@ -31,7 +23,7 @@ export interface DigestLink {
 }
 
 function renderEmailRow(email: DigestEmail): string {
-  const dateStr = formatEmailDate(email.date);
+  const dateStr = formatDigestDateTime(email.date, email.date);
   return `
       <tr>
         <td style="padding: 0 0 24px 0;">
@@ -99,15 +91,7 @@ function buildEmailRows(emails: DigestEmail[]): string {
 }
 
 function safeHttpUrl(raw?: string): string | undefined {
-  if (!raw) return undefined;
-  try {
-    const parsed = new URL(raw);
-    return parsed.protocol === "http:" || parsed.protocol === "https:"
-      ? parsed.toString()
-      : undefined;
-  } catch {
-    return undefined;
-  }
+  return parseHttpUrl(raw)?.toString();
 }
 
 function renderLinkRow(link: DigestLink): string {
@@ -117,7 +101,7 @@ function renderLinkRow(link: DigestLink): string {
   const safeFavicon = safeHttpUrl(link.favicon);
   const displayTitle = link.title || link.ogTitle || safeUrl;
   const source = link.sharedBy ? `Shared by ${link.sharedBy}` : link.ogSiteName || "";
-  const dateStr = formatTimestamp(link.createdAt);
+  const dateStr = formatDigestDateTime(link.createdAt);
   return `
       <tr>
         <td style="padding: 0 0 20px 0;">
@@ -183,6 +167,16 @@ function capitalizeFirst(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+export function formatDigestTitle(frequency?: string): string {
+  const freqLabel =
+    frequency && frequency !== "none" ? `${capitalizeFirst(frequency)} ` : "";
+  return `Your ${freqLabel}Hold My Mail Digest`;
+}
+
+export function formatDigestSubject(emailCount: number, frequency?: string): string {
+  return `${formatDigestTitle(frequency)} – ${emailCount} email${emailCount === 1 ? "" : "s"} waiting`;
+}
+
 function digestHeading(date: Date, frequency?: string) {
   const formattedDate = date.toLocaleDateString("en-US", {
     weekday: "long",
@@ -191,9 +185,7 @@ function digestHeading(date: Date, frequency?: string) {
     day: "numeric",
   });
 
-  const freqLabel =
-    frequency && frequency !== "none" ? `${capitalizeFirst(frequency)} ` : "";
-  return { formattedDate, title: `Your ${freqLabel}Hold My Mail Digest` };
+  return { formattedDate, title: formatDigestTitle(frequency) };
 }
 
 export function buildDigestSummaryHtml(options: {
@@ -207,7 +199,7 @@ export function buildDigestSummaryHtml(options: {
   username: string;
 }): string {
   const { date, frequency, digestId, emailCount, savedLinkCount, followedLinkCount, username } = options;
-  const { title } = digestHeading(date, frequency);
+  const title = "Hold My Mail Digest";
   const editionLabel =
     frequency && frequency !== "none"
       ? `${capitalizeFirst(frequency)} Edition`
@@ -319,27 +311,9 @@ export function buildDigestHtml(
     </td></tr>`, 600, false);
 }
 
-/**
- * Convert email docs to digest items.
- * @param senderTagMap - Map of senderId to tag name array
- */
-export function emailsToDigestItems(
-  emails: EmailDoc[],
-  senderTagMap: Map<string, string[]> = new Map(),
-): DigestEmail[] {
-  return emails.map((e) => ({
-    _id: e._id,
-    subject: e.subject,
-    fromName: e.fromName,
-    fromEmail: e.fromEmail,
-    date: e.date,
-    tags: e.senderId ? (senderTagMap.get(e.senderId) ?? []) : [],
-  }));
-}
-
-function formatEmailDate(dateStr: string): string {
+function formatDigestDateTime(input: string | number, fallback = ""): string {
   try {
-    const date = new Date(dateStr);
+    const date = new Date(input);
     return date.toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",
@@ -348,21 +322,6 @@ function formatEmailDate(dateStr: string): string {
       minute: "2-digit",
     });
   } catch {
-    return dateStr;
-  }
-}
-
-function formatTimestamp(ts: number): string {
-  try {
-    const date = new Date(ts);
-    return date.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
-  } catch {
-    return "";
+    return fallback;
   }
 }

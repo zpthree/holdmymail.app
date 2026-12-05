@@ -5,6 +5,40 @@ textarea {
   color: var(--ink);
 }
 
+:where(
+    input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="hidden"]),
+    select,
+    textarea
+  ) {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--br-sm);
+  background-color: var(--surface);
+  color: var(--ink);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+:where(
+    input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="hidden"]):focus,
+    select:focus,
+    textarea:focus
+  ) {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+:where(
+    input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="hidden"]):disabled,
+    select:disabled,
+    textarea:disabled
+  ) {
+  cursor: not-allowed;
+  background-color: var(--surface-subtle);
+  color: var(--ink-subtle);
+}
+
 input::placeholder,
 textarea::placeholder {
   color: #999999;

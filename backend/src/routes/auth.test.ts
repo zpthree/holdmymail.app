@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { Hono } from "hono";
 import { ObjectId } from "mongodb";
-import * as mongo from "../db/mongo";
+import { createMockMongo } from "../test/mockMongo";
 import { authRoutes } from "./auth";
 
 const app = new Hono().route("/auth", authRoutes);
@@ -19,79 +19,17 @@ function setupAuthMocks() {
 
   const usersList: Array<Record<string, unknown> & { _id: ObjectId }> = [user];
 
-  spyOn(mongo, "col").mockImplementation(((name: string) => {
-    const collections = {
-      users: {
-        findOne: (filter: { _id?: ObjectId; email?: string | RegExp; username?: string | RegExp }) => {
-          if (filter._id) {
-            return usersList.find((u) => u._id.equals(filter._id!)) ?? null;
-          }
-          if (filter.email) {
-            return (
-              usersList.find((u) =>
-                filter.email instanceof RegExp
-                  ? filter.email.test(String(u.email))
-                  : u.email === filter.email,
-              ) ?? null
-            );
-          }
-          if (filter.username) {
-            return (
-              usersList.find((u) =>
-                filter.username instanceof RegExp
-                  ? filter.username.test(String(u.username))
-                  : u.username === filter.username,
-              ) ?? null
-            );
-          }
-          return null;
-        },
-        find: () => ({
-          sort: () => ({
-            toArray: async () => usersList,
-          }),
-        }),
-        insertOne: async (doc: Record<string, unknown>) => {
-          const insertedId = new ObjectId();
-          usersList.push({ _id: insertedId, ...doc });
-          return { insertedId };
-        },
-        findOneAndUpdate: (
-          filter: { _id?: ObjectId },
-          update: { $set?: Record<string, unknown> },
-        ) => {
-          const found = filter._id
-            ? usersList.find((u) => u._id.equals(filter._id!))
-            : null;
-          if (!found) return null;
-          if (update.$set) {
-            Object.assign(found, update.$set);
-          }
-          return found;
-        },
-      },
+  createMockMongo(
+    {
+      users: usersList,
+      verificationTokens: [],
+    },
+    {
       tokens: {
-        findOne: ({ token }: { token: string }) => {
-          if (token !== "alice-token") return null;
-          return {
-            _id: new ObjectId(),
-            token,
-            userId: user._id.toHexString(),
-            expiresAt: Date.now() + 60_000,
-          };
-        },
+        "alice-token": user._id.toHexString(),
       },
-      verificationTokens: {
-        insertOne: async () => ({ insertedId: new ObjectId() }),
-      },
-    };
-    if (!(name in collections)) {
-      throw new Error(`Unexpected collection: ${name}`);
-    }
-    return collections[
-      name as keyof typeof collections
-    ] as unknown as ReturnType<typeof mongo.col>;
-  }) as unknown as typeof mongo.col);
+    },
+  );
 
   return { user, usersList };
 }

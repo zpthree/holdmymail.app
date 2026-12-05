@@ -124,7 +124,7 @@ function resetPin() {
 }
 
 linkUrl.addEventListener("input", () => {
-  if (originalUrl !== undefined) runInTab(() => globalThis.hmlPagePin?.clear()).catch(() => {});
+  if (originalUrl !== undefined) clearPagePin();
   resetPin();
   renderSavedStatus();
 });
@@ -133,13 +133,26 @@ function runInTab(func, args = []) {
   return chrome.scripting.executeScript({ target: {tabId: activeTabId}, func, args });
 }
 
+function clearPagePin({ ignoreError = true } = {}) {
+  if (activeTabId == null) return Promise.resolve();
+  const promise = runInTab(() => globalThis.hmlPagePin?.clear());
+  return ignoreError ? promise.catch(() => {}) : promise;
+}
+
+async function handleAuthError(err) {
+  if (!isAuthError(err)) return false;
+  await clearAuth();
+  showLogin();
+  return true;
+}
+
 pinBtn.addEventListener("click", async () => {
   pinBtn.disabled = true;
   const attempt = crypto.randomUUID();
   let pickerStarted = false;
   try {
     if (originalUrl !== undefined) {
-      await runInTab(() => globalThis.hmlPagePin?.clear());
+      await clearPagePin({ ignoreError: false });
       linkUrl.value = originalUrl;
       resetPin();
       renderSavedStatus();
@@ -173,7 +186,10 @@ pinBtn.addEventListener("click", async () => {
 
 // ── View toggling ──
 
+let authViewSeq = 0;
+
 function showLogin() {
+  authViewSeq++;
   loginView.classList.remove("hidden");
   saveView.classList.add("hidden");
   loginError.textContent = "";
@@ -184,39 +200,62 @@ function showLogin() {
 }
 
 async function showSave({ token, userId }) {
+  const seq = ++authViewSeq;
   loginView.classList.add("hidden");
   try {
     const user = await apiRequest(`/auth/${encodeURIComponent(userId)}`, { token });
+    if (seq !== authViewSeq) return;
     defaultFeedHidden = user.newLinksPublic === false;
   } catch (err) {
-    if (isAuthError(err)) {
-      await clearAuth();
-      showLogin();
-      return;
-    }
+    if (seq !== authViewSeq) return;
+    if (await handleAuthError(err)) return;
     defaultFeedHidden = true;
   }
   setFeedHidden(defaultFeedHidden);
   hideBanner();
+  const cached = await getSavedUrlsCache().catch(() => ({ urls: [], syncedAt: 0 }));
+  if (seq !== authViewSeq) return;
+  savedUrls.clear();
+  for (const url of cached.urls) savedUrls.add(url);
   await prefillFromActiveTab();
+  if (seq !== authViewSeq) return;
   saveView.classList.remove("hidden");
   renderSavedStatus();
   try {
     const links = await apiRequest("/link", { token });
+    if (seq !== authViewSeq) return;
+    savedUrls.clear();
+    tagUsage.clear();
+    const urls = [];
     for (const link of links) {
-      savedUrls.add(normalizeUrl(link.url));
+      if (link.url) {
+        savedUrls.add(normalizeUrl(link.url));
+        urls.push(link.url);
+      }
       countTags((link.tags ?? []).map(tag => typeof tag === "string" ? tag : tag.name));
     }
+    await setSavedUrlsCache(urls).catch(() => {});
+    if (seq !== authViewSeq) return;
     renderTagOptions();
     lookupState = "ready";
-  } catch {
+  } catch (err) {
+    if (seq !== authViewSeq) return;
+    if (await handleAuthError(err)) return;
     try {
-      for (const url of await fetchSavedUrls(token)) savedUrls.add(normalizeUrl(url));
+      const urls = await fetchSavedUrls(token);
+      if (seq !== authViewSeq) return;
+      savedUrls.clear();
+      for (const url of urls) savedUrls.add(normalizeUrl(url));
+      await setSavedUrlsCache(urls).catch(() => {});
+      if (seq !== authViewSeq) return;
       lookupState = "ready";
-    } catch {
+    } catch (fallbackErr) {
+      if (seq !== authViewSeq) return;
+      if (await handleAuthError(fallbackErr)) return;
       lookupState = "failed";
     }
   }
+  if (seq !== authViewSeq) return;
   renderSavedStatus();
 }
 
@@ -301,7 +340,7 @@ logoutBtn.addEventListener("click", async () => {
   if (auth?.token) {
     await apiRequest("/auth/logout", { method: "POST", token: auth.token }).catch(() => {});
   }
-  if (activeTabId) await runInTab(() => globalThis.hmlPagePin?.clear()).catch(() => {});
+  await clearPagePin();
   await clearAuth();
   showLogin();
 });
@@ -346,7 +385,7 @@ saveForm.addEventListener("submit", async (e) => {
     if (!saved?._id) {
       throw new Error("The server didn’t confirm the save. Check your saved links before retrying.");
     }
-    if (activeTabId) await runInTab(() => globalThis.hmlPagePin?.clear()).catch(() => {});
+    await clearPagePin();
     await chrome.runtime
       .sendMessage({
         type: "LINK_STATUS_CHANGED",
@@ -357,11 +396,7 @@ saveForm.addEventListener("submit", async (e) => {
       .catch(() => {});
     window.close();
   } catch (err) {
-    if (isAuthError(err)) {
-      await clearAuth();
-      showLogin();
-      return;
-    }
+    if (await handleAuthError(err)) return;
     if (hideFromFeed && err.status === 404) {
       showBanner("This server does not support saving hidden links yet. Your draft is still open.", "error");
     } else if (originalUrl && err.status === 404) {
