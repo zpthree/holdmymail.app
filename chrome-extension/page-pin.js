@@ -68,6 +68,11 @@
     };
   }
 
+  function notifyCancelPin(attempt) {
+    if (!attempt) return;
+    chrome.runtime.sendMessage({ type: "CANCEL_PIN", attempt }).catch(() => {});
+  }
+
   function clear() {
     stopPicker?.();
     hideMarker?.();
@@ -89,7 +94,7 @@
     document.documentElement.append(layer);
     function cancelPicker() {
       clear();
-      chrome.runtime.sendMessage({ type: "CANCEL_PIN", attempt: fields.attempt }).catch(() => {});
+      notifyCancelPin(fields.attempt);
     }
     function cancel(event) {
       if (event.key === "Escape") {
@@ -186,13 +191,13 @@
       current.claimed = true;
       if (stopPicker) {
         stopPicker();
-        if (!current.pinnedUrl && current.attempt) {
-          chrome.runtime.sendMessage({ type: "CANCEL_PIN", attempt: current.attempt }).catch(() => {});
+        if (!current.pinnedUrl) {
+          notifyCancelPin(current.attempt);
         }
       }
       await capture;
-      if (current.pinnedUrl && current.attempt) {
-        chrome.runtime.sendMessage({ type: "CANCEL_PIN", attempt: current.attempt }).catch(() => {});
+      if (current.pinnedUrl) {
+        notifyCancelPin(current.attempt);
       }
       return draft === current ? current : null;
     },

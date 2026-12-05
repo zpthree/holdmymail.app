@@ -32,6 +32,7 @@ test("only the pending Hold My Mail callback can complete sign-in", async () => 
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../background.js"), "utf8"), {
     chrome, URL, URLSearchParams, importScripts() {}, APP_BASE: "https://holdmymail.app",
     isCheckableUrl: () => true, getAuth: async () => null,
+    setAuth: async (token, userId) => chrome.storage.local.set({ token, userId }),
   });
 
   const callback = "https://holdmymail.app/auth/extension-callback?state=random#hmm_user=user&hmm_token=token";
@@ -292,5 +293,45 @@ test("resumePinSave prefers chrome.action.openPopup and falls back with safe bou
       width: 380,
       height: 680,
     });
+  }
+});
+
+test("shared.js updateSavedUrlsCache adds, deduplicates, and removes normalized URLs", async () => {
+  const store = {};
+  const shared = require("../shared.js");
+  const prevChrome = globalThis.chrome;
+  globalThis.chrome = {
+    storage: {
+      local: {
+        get: async (keys) => {
+          const out = {};
+          for (const k of Array.isArray(keys) ? keys : [keys]) {
+            if (k in store) out[k] = store[k];
+          }
+          return out;
+        },
+        set: async (items) => {
+          Object.assign(store, items);
+        },
+        remove: async (keys) => {
+          for (const k of Array.isArray(keys) ? keys : [keys]) delete store[k];
+        },
+      },
+    },
+  };
+  try {
+    await shared.setSavedUrlsCache(["https://example.com/a/", "https://example.com/a#section"]);
+    assert.deepEqual((await shared.getSavedUrlsCache()).urls, ["https://example.com/a"]);
+
+    await shared.addSavedUrlToCache("https://example.com/b/#|hml-pin=abc");
+    assert.deepEqual((await shared.getSavedUrlsCache()).urls, [
+      "https://example.com/b",
+      "https://example.com/a",
+    ]);
+
+    await shared.removeSavedUrlFromCache("https://example.com/a/");
+    assert.deepEqual((await shared.getSavedUrlsCache()).urls, ["https://example.com/b"]);
+  } finally {
+    globalThis.chrome = prevChrome;
   }
 });

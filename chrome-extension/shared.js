@@ -3,6 +3,7 @@
 const API_BASE = "https://api.holdmymail.app";
 const APP_BASE = "https://holdmymail.app";
 const SAVED_URLS_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const PIN_HASH_DELIMITER = "|hml-pin=";
 
 // ── URL normalization & matching ──
 
@@ -11,7 +12,7 @@ function isHashRoute(hash) {
 }
 
 function stripPinHash(hash) {
-  const idx = hash.lastIndexOf("|hml-pin=");
+  const idx = hash.lastIndexOf(PIN_HASH_DELIMITER);
   if (idx < 0) return hash;
   const cleaned = hash.slice(0, idx);
   return cleaned === "#" ? "" : cleaned;
@@ -65,44 +66,35 @@ function urlsMatch(a, b) {
 
 // ── Storage helpers ──
 
-function getAuth() {
-  return new Promise((resolve) => {
-    chrome.storage.local.get(["token", "userId"], (data) => {
-      resolve(data.token ? data : null);
-    });
-  });
+async function getAuth() {
+  const data = await chrome.storage.local.get(["token", "userId"]);
+  return data.token ? data : null;
 }
 
-function setAuth(token, userId) {
-  return new Promise((resolve) => {
-    chrome.storage.local.set({ token, userId }, resolve);
-  });
+async function setAuth(token, userId) {
+  await chrome.storage.local.set({ token, userId });
 }
 
-function clearAuth() {
-  return new Promise((resolve) => {
-    chrome.storage.local.remove(
-      ["token", "userId", "savedPins", "savedUrls", "savedUrlsSyncedAt"],
-      resolve,
-    );
-  });
+async function clearAuth() {
+  await chrome.storage.local.remove([
+    "token",
+    "userId",
+    "savedPins",
+    "savedUrls",
+    "savedUrlsSyncedAt",
+  ]);
 }
 
-function getSavedUrlsCache() {
-  return new Promise((resolve) => {
-    chrome.storage.local.get(["savedUrls", "savedUrlsSyncedAt"], (data) => {
-      resolve({
-        urls: Array.isArray(data.savedUrls) ? data.savedUrls : [],
-        syncedAt:
-          typeof data.savedUrlsSyncedAt === "number"
-            ? data.savedUrlsSyncedAt
-            : 0,
-      });
-    });
-  });
+async function getSavedUrlsCache() {
+  const data = await chrome.storage.local.get(["savedUrls", "savedUrlsSyncedAt"]);
+  return {
+    urls: Array.isArray(data.savedUrls) ? data.savedUrls : [],
+    syncedAt:
+      typeof data.savedUrlsSyncedAt === "number" ? data.savedUrlsSyncedAt : 0,
+  };
 }
 
-function setSavedUrlsCache(urls, syncedAt = Date.now()) {
+async function setSavedUrlsCache(urls, syncedAt = Date.now()) {
   const normalized = [
     ...new Set(
       (urls || [])
@@ -110,36 +102,35 @@ function setSavedUrlsCache(urls, syncedAt = Date.now()) {
         .filter((u) => u.length > 0),
     ),
   ];
-  return new Promise((resolve) => {
-    chrome.storage.local.set(
-      { savedUrls: normalized, savedUrlsSyncedAt: syncedAt },
-      () => resolve(normalized),
-    );
+  await chrome.storage.local.set({
+    savedUrls: normalized,
+    savedUrlsSyncedAt: syncedAt,
   });
+  return normalized;
 }
 
-async function addSavedUrlToCache(url) {
+async function updateSavedUrlsCache(url, present) {
   const normalized = normalizeUrl(url);
   if (!normalized) return;
   const cache = await getSavedUrlsCache();
-  if (!cache.urls.includes(normalized)) {
-    const updated = [normalized, ...cache.urls];
-    await new Promise((resolve) => {
-      chrome.storage.local.set({ savedUrls: updated }, resolve);
-    });
+  if (present) {
+    if (!cache.urls.includes(normalized)) {
+      await chrome.storage.local.set({ savedUrls: [normalized, ...cache.urls] });
+    }
+    return;
   }
-}
-
-async function removeSavedUrlFromCache(url) {
-  const normalized = normalizeUrl(url);
-  if (!normalized) return;
-  const cache = await getSavedUrlsCache();
   const updated = cache.urls.filter((u) => u !== normalized);
   if (updated.length !== cache.urls.length) {
-    await new Promise((resolve) => {
-      chrome.storage.local.set({ savedUrls: updated }, resolve);
-    });
+    await chrome.storage.local.set({ savedUrls: updated });
   }
+}
+
+function addSavedUrlToCache(url) {
+  return updateSavedUrlsCache(url, true);
+}
+
+function removeSavedUrlFromCache(url) {
+  return updateSavedUrlsCache(url, false);
 }
 
 function isUrlInSavedCache(url, cachedUrls) {
@@ -211,40 +202,15 @@ async function fetchSavedUrls(token) {
   }
 }
 
-/**
- * Check whether a URL is already saved for the authenticated user.
- * Returns { saved: boolean, link: object | null }.
- * Falls back to GET /link if the server doesn't expose GET /link/check yet.
- */
-async function checkSavedUrl(url, token) {
-  try {
-    const data = await apiRequest(
-      `/link/check?url=${encodeURIComponent(url)}`,
-      { token },
-    );
-    return {
-      saved: Boolean(data?.saved),
-      link: data?.link || null,
-    };
-  } catch (err) {
-    if (err.status !== 404) throw err;
-    const links = await apiRequest("/link", { token });
-    const match = Array.isArray(links)
-      ? links.find((l) => urlsMatch(l?.url, url)) || null
-      : null;
-    return {
-      saved: Boolean(match),
-      link: match,
-    };
-  }
-}
-
 // Export for Node/Bun test environments while staying a plain classic script in Chrome
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     API_BASE,
     APP_BASE,
     SAVED_URLS_CACHE_TTL_MS,
+    PIN_HASH_DELIMITER,
+    isHashRoute,
+    stripPinHash,
     isCheckableUrl,
     normalizeUrl,
     urlsMatch,
@@ -253,12 +219,12 @@ if (typeof module !== "undefined" && module.exports) {
     clearAuth,
     getSavedUrlsCache,
     setSavedUrlsCache,
+    updateSavedUrlsCache,
     addSavedUrlToCache,
     removeSavedUrlFromCache,
     isUrlInSavedCache,
     apiRequest,
     isAuthError,
     fetchSavedUrls,
-    checkSavedUrl,
   };
 }
