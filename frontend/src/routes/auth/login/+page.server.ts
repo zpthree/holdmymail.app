@@ -10,7 +10,9 @@ import {
   AUTH_TOKEN_COOKIE,
   AUTH_USER_ID_COOKIE,
   AUTH_USERNAME_COOKIE,
+  LEGACY_AUTH_TOKEN_COOKIE,
 } from "$lib/auth-cookies";
+import { resendVerificationAction } from "$lib/server/authActions";
 
 function setAuthCookies(
   cookies: Cookies,
@@ -30,7 +32,7 @@ function setAuthCookies(
   };
 
   cookies.set(AUTH_TOKEN_COOKIE, values.token, { ...opts, httpOnly: true });
-  cookies.delete("hmm_token", { path: "/" });
+  cookies.delete(LEGACY_AUTH_TOKEN_COOKIE, { path: "/" });
   cookies.set(AUTH_USER_ID_COOKIE, values.userId, opts);
   cookies.set(AUTH_EMAIL_COOKIE, values.email, opts);
   cookies.set(AUTH_USERNAME_COOKIE, values.username, opts);
@@ -84,34 +86,9 @@ export const actions: Actions = {
 
     throw redirect(303, safeNext);
   },
-  resendVerification: async ({ request, fetch }) => {
-    const formData = await request.formData();
-    const email = String(formData.get("email") || "").trim();
-    const next = String(formData.get("next") || "").trim();
-
-    if (!email) {
-      return fail(400, {
-        error: "Enter your email first",
-        unverified: true,
-        next,
-      });
-    }
-
-    try {
-      await authApi.resendVerification(email, fetch);
-      return {
-        resent: true,
-        unverified: true,
-        email,
-        next,
-      };
-    } catch {
-      return fail(400, {
-        error: "Could not resend verification email",
-        unverified: true,
-        email,
-        next,
-      });
-    }
-  },
+  resendVerification: (event) =>
+    resendVerificationAction(event, {
+      extra: { unverified: true },
+      includeNext: true,
+    }),
 };

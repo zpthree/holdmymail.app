@@ -3,15 +3,13 @@
   import { onMount, untrack } from "svelte";
   import { auth, clearAuth } from "$lib/stores/auth";
   import { authApi, billingApi, type ThemePreference } from "$lib/api";
-  import {
-    formatBillingDate,
-    formatIntervalLabel,
-    getSubscriptionBadge,
-  } from "$lib/billing";
+  import { formatSubscriptionSummary } from "$lib/billing";
+  import { WEEKDAYS } from "$lib/constants";
   import { goto, invalidateAll } from "$app/navigation";
   import { page } from "$app/stores";
   import Avatar from "$lib/components/Avatar.svelte";
   import SEO from "$lib/components/SEO.svelte";
+  import SubscriptionBadge from "$lib/components/SubscriptionBadge.svelte";
 
   let { data } = $props();
 
@@ -139,7 +137,6 @@
   const subscription = $derived(
     data.user?.subscription ?? $auth.user?.subscription ?? null,
   );
-  const subscriptionBadge = $derived(getSubscriptionBadge(subscription));
 
   async function openBillingPortal() {
     if (!$auth.token || !$auth.user) return;
@@ -327,21 +324,12 @@
     }
   }
 
-  async function copyMailAddress() {
+  async function copyText(text: string, successMsg: string, errorMsg: string) {
     try {
-      await navigator.clipboard.writeText(mailAddress);
-      showMessage("Copied to clipboard");
+      await navigator.clipboard.writeText(text);
+      showMessage(successMsg);
     } catch {
-      showError("Could not copy email address");
-    }
-  }
-
-  async function copyFeedUrl() {
-    try {
-      await navigator.clipboard.writeText(feedUrl);
-      showMessage("Link copied to clipboard");
-    } catch {
-      showError("Could not copy link");
+      showError(errorMsg);
     }
   }
 
@@ -454,16 +442,17 @@
                 <button
                   type="button"
                   class="copy-address"
-                  onclick={copyMailAddress}
+                  onclick={() =>
+                    copyText(
+                      mailAddress,
+                      "Copied to clipboard",
+                      "Could not copy email address",
+                    )}
                   aria-label={`Copy email address ${mailAddress}`}
                   title="Copy email address"
                 >
                   <span>{mailAddress}</span>
-                  <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24"
-                    fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
-                    <path d="M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
-                    <rect x="8" y="2" width="8" height="6" rx="2" />
-                  </svg>
+                  <HeroIcon name="clipboard" size={14} strokeWidth={1.8} />
                 </button>
               {:else}
                 —
@@ -540,13 +529,9 @@
               <label>
                 <span>Day of Week</span>
                 <select bind:value={digestDay}>
-                  <option value="monday">Monday</option>
-                  <option value="tuesday">Tuesday</option>
-                  <option value="wednesday">Wednesday</option>
-                  <option value="thursday">Thursday</option>
-                  <option value="friday">Friday</option>
-                  <option value="saturday">Saturday</option>
-                  <option value="sunday">Sunday</option>
+                  {#each WEEKDAYS as day}
+                    <option value={day.value}>{day.label}</option>
+                  {/each}
                 </select>
               </label>
             {/if}
@@ -600,7 +585,16 @@
               <a href={feedPath} target="_blank" rel="noopener noreferrer"
                 >{feedUrl}</a
               >
-              <button type="button" class="btn btn-white" onclick={copyFeedUrl}>
+              <button
+                type="button"
+                class="btn btn-white"
+                onclick={() =>
+                  copyText(
+                    feedUrl,
+                    "Link copied to clipboard",
+                    "Could not copy link",
+                  )}
+              >
                 Copy link
               </button>
             </div>
@@ -656,30 +650,10 @@
         <section id="subscription" class="card">
           <div class="card-head">
             <h2>Subscription</h2>
-            <span class="sub-badge tone-{subscriptionBadge.tone}"
-              >{subscriptionBadge.label}</span
-            >
+            <SubscriptionBadge {subscription} />
           </div>
           <p class="hint">
-            {#if subscription?.isAdminBypass && subscription.status === "none"}
-              Full access is enabled for your admin account.
-            {:else if subscription?.status === "trialing"}
-              {formatIntervalLabel(subscription.interval)} plan &middot; Free trial ends
-              {formatBillingDate(
-                subscription.trialEnd ?? subscription.currentPeriodEnd,
-              )}.
-            {:else if subscription?.status === "active"}
-              {formatIntervalLabel(subscription.interval)} plan &middot;
-              {subscription.cancelAtPeriodEnd
-                ? `Cancels on ${formatBillingDate(subscription.currentPeriodEnd)}.`
-                : `Renews on ${formatBillingDate(subscription.currentPeriodEnd)}.`}
-            {:else if subscription?.status === "past_due" || subscription?.status === "unpaid"}
-              Payment failed. Update your payment method to restore access.
-            {:else if subscription?.status === "canceled"}
-              Your subscription has ended. Resubscribe anytime to restore access.
-            {:else}
-              Choose a monthly or yearly plan to activate your Hold My Mail inbox.
-            {/if}
+            {formatSubscriptionSummary(subscription)}
           </p>
           <div class="billing-actions">
             {#if subscription?.hasCustomer}
@@ -887,40 +861,6 @@
     margin: 0 !important;
   }
 
-  .sub-badge {
-    display: inline-block;
-    border-radius: var(--br-full);
-    padding: 0.2rem 0.65rem;
-    font-weight: 600;
-    font-size: var(--fs-xs);
-    white-space: nowrap;
-  }
-
-  .sub-badge.tone-success {
-    background: #edf9f1;
-    color: #166534;
-  }
-
-  .sub-badge.tone-warning {
-    background: #fef9e7;
-    color: #92400e;
-  }
-
-  .sub-badge.tone-danger {
-    background: var(--accent-tint);
-    color: var(--accent);
-  }
-
-  .sub-badge.tone-admin {
-    background: var(--ink);
-    color: var(--surface);
-  }
-
-  .sub-badge.tone-neutral {
-    background: var(--surface-subtle);
-    color: var(--ink-muted);
-  }
-
   .billing-actions {
     display: flex;
     flex-wrap: wrap;
@@ -953,22 +893,9 @@
 
   input,
   select {
-    border: 1px solid var(--border-strong);
-    border-radius: var(--br-sm);
-    background: var(--surface);
     padding: 0.65rem 0.85rem;
-    color: var(--ink);
     font: inherit;
     font-size: 0.95rem;
-    transition:
-      border-color 150ms ease,
-      box-shadow 150ms ease;
-
-    &:focus {
-      outline: none;
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px var(--accent-ring);
-    }
   }
 
   select {
@@ -1034,7 +961,7 @@
       text-decoration-color: var(--accent-fill);
     }
 
-    svg {
+    :global(svg) {
       flex: none;
     }
   }

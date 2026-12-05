@@ -1,5 +1,7 @@
 <script lang="ts">
+  import HeroIcon from "$lib/components/HeroIcon.svelte";
   import { tooltip } from "$lib/tooltip";
+
   let { hidden = false, linkTitle, disabled = false, onclick }: {
     hidden?: boolean;
     linkTitle: string;
@@ -11,12 +13,7 @@
 
 <button type="button" class="btn btn-white visibility-toggle" use:tooltip={action}
   aria-label={action + " — " + linkTitle} {disabled} {onclick}>
-  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"
-    fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-    <circle cx="12" cy="12" r="3" />
-    {#if hidden}<path d="m3 3 18 18" />{/if}
-  </svg>
+  <HeroIcon name={hidden ? "eye-slash" : "eye"} size={18} strokeWidth={1.7} />
 </button>
 
 <style>

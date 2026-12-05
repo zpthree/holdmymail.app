@@ -221,28 +221,6 @@
 {/if}
 
 <style>
-  h1 {
-    margin: 0 0 1.25rem;
-    font-weight: 700;
-    font-size: 1.55rem;
-    letter-spacing: -0.025em;
-  }
-
-  form {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-  }
-
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    color: var(--ink);
-    font-weight: 600;
-    font-size: 0.88rem;
-  }
-
   fieldset {
     margin: 0;
     border: 0;
@@ -319,25 +297,6 @@
     margin-top: 0.45rem;
   }
 
-  input:not([type="radio"]) {
-    transition:
-      border-color 150ms ease,
-      box-shadow 150ms ease;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--br-sm);
-    background: var(--surface);
-    padding: 0.72rem 0.85rem;
-    color: var(--ink);
-    font-weight: 400;
-    font-size: 0.96rem;
-
-    &:focus {
-      outline: none;
-      box-shadow: 0 0 0 3px var(--accent-ring);
-      border-color: var(--accent);
-    }
-  }
-
   .username-bar {
     display: flex;
     align-items: stretch;
@@ -380,13 +339,6 @@
     white-space: nowrap;
   }
 
-  .btn {
-    padding: 0.78rem 1.25rem;
-    width: 100%;
-    font-weight: 700;
-    font-size: 0.96rem;
-  }
-
   .hint {
     color: var(--ink-subtle);
     font-weight: 400;
@@ -395,13 +347,6 @@
   }
 
   .centered {
-    text-align: center;
-  }
-
-  .links {
-    margin: 1.25rem 0 0;
-    color: var(--ink-muted);
-    font-size: var(--fs-sm);
     text-align: center;
   }
 

@@ -1,21 +1,17 @@
 <script lang="ts">
   import HeroIcon from "$lib/components/HeroIcon.svelte";
-  import CloseIcon from "$lib/components/CloseIcon.svelte";
+  import PlanCards from "$lib/components/PlanCards.svelte";
   import { lockDialogScroll } from "$lib/modalScrollLock";
   import { enhance } from "$app/forms";
   import type { SubmitFunction } from "@sveltejs/kit";
   import Logo from "$lib/components/StampLogo.svelte";
   import SEO from "$lib/components/SEO.svelte";
-  import { computeYearlySavingsPercent, formatPrice } from "$lib/billing";
 
   let { data, form } = $props();
 
   let checking = $state<"home" | "cta" | null>(null);
   let showClaimError = $state(true);
   const plans = $derived(data.plans);
-  const yearlySavings = $derived(
-    computeYearlySavingsPercent(plans.plans.monthly, plans.plans.yearly),
-  );
 
   interface ScreenshotItem {
     title: string;
@@ -110,6 +106,49 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
+{#snippet claimForm(variant: "home" | "cta")}
+  {@const isCta = variant === "cta"}
+  {@const inputId = isCta ? "cta-username" : "home-username"}
+  <form
+    id={isCta ? undefined : "signup"}
+    method="POST"
+    action="?/claim"
+    class={isCta ? "cta-signup" : "hero-signup"}
+    use:enhance={checkAddress}
+  >
+    <input type="hidden" name="source" value={variant} />
+    <label for={inputId} class={isCta ? "hidden-visually" : "signup-label"}
+      >Create your Hold My Mail email address</label
+    >
+    <div class="signup-bar" class:cta-signup-bar={isCta}>
+      <input
+        id={inputId}
+        type="text"
+        name="username"
+        value={form?.source === variant ? form.username : ""}
+        readonly={checking !== null}
+        oninput={() => { if (form?.source === variant) showClaimError = false; }}
+        placeholder="yourname"
+        autocomplete="username"
+        autocapitalize="none"
+        spellcheck="false"
+        required
+      />
+      <span class="signup-domain" aria-hidden="true">@inbox.holdmymail.app</span>
+      <button
+        disabled={checking !== null}
+        type="submit"
+        class="signup-submit"
+        class:cta-signup-submit={isCta}
+        >{checking === variant ? "Checking…" : "Claim"}</button
+      >
+    </div>
+    {#if showClaimError && !checking && form?.source === variant}
+      <p class="claim-alert" role="alert">{form.error}</p>
+    {/if}
+  </form>
+{/snippet}
+
 {#snippet screenshot(shot: ScreenshotItem)}
   <picture class="gallery-screenshot">
     <source
@@ -138,7 +177,7 @@
         <p class="lightbox-caption">{activeScreenshot.caption}</p>
       </div>
       <button type="button" class="lightbox-close" aria-label="Close screenshot preview" onclick={() => preview.close()}>
-        <CloseIcon />
+        <HeroIcon name="x-mark" size={20} strokeWidth={2} />
       </button>
     </div>
     <div class="lightbox-media" bind:this={track}
@@ -225,40 +264,7 @@
           </p>
         </div>
 
-        <form
-          id="signup"
-          method="POST"
-          action="?/claim"
-          class="hero-signup"
-          use:enhance={checkAddress}
-        >
-          <input type="hidden" name="source" value="home" />
-          <label for="home-username" class="signup-label"
-            >Create your Hold My Mail email address</label
-          >
-          <div class="signup-bar">
-            <input
-              id="home-username"
-              type="text"
-              name="username"
-              value={form?.source === "home" ? form.username : ""}
-              readonly={checking !== null}
-              oninput={() => { if (form?.source === "home") showClaimError = false; }}
-              placeholder="yourname"
-              autocomplete="username"
-              autocapitalize="none"
-              spellcheck="false"
-              required
-            />
-            <span class="signup-domain" aria-hidden="true"
-              >@inbox.holdmymail.app</span
-            >
-            <button disabled={checking !== null} type="submit" class="signup-submit">{checking === "home" ? "Checking…" : "Claim"}</button>
-          </div>
-          {#if showClaimError && !checking && form?.source === "home"}
-            <p class="claim-alert" role="alert">{form.error}</p>
-          {/if}
-        </form>
+        {@render claimForm("home")}
       </div>
     </div>
   </section>
@@ -368,64 +374,7 @@
       </div>
 
       {#if plans.configured}
-        <div class="pricing-grid">
-          {#if plans.plans.monthly}
-            {@const monthly = plans.plans.monthly}
-            <div class="pricing-card">
-              <div class="pricing-card-head">
-                <h3>Monthly</h3>
-                {#if plans.trialDays > 0}
-                  <span class="pricing-pill"
-                    >{plans.trialDays}-day free trial</span
-                  >
-                {/if}
-              </div>
-              <p class="pricing-amount">
-                <span>{formatPrice(monthly.unitAmount, monthly.currency)}</span>
-                <small>/ month</small>
-              </p>
-              <p class="pricing-copy">
-                Flexible month-to-month billing. Cancel anytime.
-              </p>
-              <a href="/auth/register?interval=month" class="pricing-btn-secondary">
-                {plans.trialDays > 0
-                  ? `Start ${plans.trialDays}-day free trial`
-                  : "Get started"}
-              </a>
-            </div>
-          {/if}
-
-          {#if plans.plans.yearly}
-            {@const yearly = plans.plans.yearly}
-            <div class="pricing-card featured">
-              <div class="pricing-card-head">
-                <h3>Yearly</h3>
-                {#if yearlySavings}
-                  <span class="pricing-pill accent">Save {yearlySavings}%</span>
-                {:else if plans.trialDays > 0}
-                  <span class="pricing-pill accent"
-                    >{plans.trialDays}-day free trial</span
-                  >
-                {/if}
-              </div>
-              <p class="pricing-amount">
-                <span>{formatPrice(yearly.unitAmount, yearly.currency)}</span>
-                <small>/ year</small>
-              </p>
-              <p class="pricing-copy">
-                Equivalent to {formatPrice(
-                  Math.round(yearly.unitAmount / 12),
-                  yearly.currency,
-                )}/month, billed annually.
-              </p>
-              <a href="/auth/register?interval=year" class="btn-primary pricing-btn">
-                {plans.trialDays > 0
-                  ? `Start ${plans.trialDays}-day free trial`
-                  : "Get started"}
-              </a>
-            </div>
-          {/if}
-        </div>
+        <PlanCards {plans} headingLevel="h3" variant="marketing" />
       {/if}
     </div>
   </section>
@@ -444,41 +393,7 @@
             {/if}
           </p>
 
-          <form
-            method="POST"
-            action="?/claim"
-            class="cta-signup"
-            use:enhance={checkAddress}
-          >
-            <input type="hidden" name="source" value="cta" />
-            <label for="cta-username" class="hidden-visually"
-              >Create your Hold My Mail email address</label
-            >
-            <div class="signup-bar cta-signup-bar">
-              <input
-                id="cta-username"
-                type="text"
-                name="username"
-                value={form?.source === "cta" ? form.username : ""}
-                readonly={checking !== null}
-                oninput={() => { if (form?.source === "cta") showClaimError = false; }}
-                placeholder="yourname"
-                autocomplete="username"
-                autocapitalize="none"
-                spellcheck="false"
-                required
-              />
-              <span class="signup-domain" aria-hidden="true"
-                >@inbox.holdmymail.app</span
-              >
-              <button disabled={checking !== null} type="submit" class="signup-submit cta-signup-submit"
-                >{checking === "cta" ? "Checking…" : "Claim"}</button
-              >
-            </div>
-            {#if showClaimError && !checking && form?.source === "cta"}
-              <p class="claim-alert" role="alert">{form.error}</p>
-            {/if}
-          </form>
+          {@render claimForm("cta")}
         </div>
       </div>
 
@@ -763,36 +678,6 @@
     background: var(--accent-hover);
   }
 
-  /* Shared primary CTA button */
-  .btn-primary {
-    display: inline-flex;
-    justify-content: center;
-    align-items: center;
-    transition:
-      background-color 160ms ease,
-      border-color 160ms ease,
-      transform 100ms ease;
-    cursor: pointer;
-    border: 1px solid var(--accent-fill);
-    border-radius: var(--br-sm);
-    background: var(--accent-fill);
-    padding: 0.85rem 1.4rem;
-    color: var(--on-accent);
-    font-weight: 700;
-    font-size: 1rem;
-    text-decoration: none;
-  }
-
-  .btn-primary:hover {
-    border-color: var(--accent-hover);
-    background: var(--accent-hover);
-    color: var(--on-accent);
-  }
-
-  .btn-primary:active {
-    transform: scale(0.99);
-  }
-
   /* How it works banner */
   .info-banner {
     background: var(--digest-background);
@@ -961,118 +846,6 @@
     border-top: 1px solid var(--border-hairline);
     background: var(--surface);
     padding-block: clamp(3.5rem, 6.5vw, 5.5rem);
-  }
-
-  .pricing-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 1.5rem;
-    max-width: 760px;
-  }
-
-  @media (min-width: 680px) {
-    .pricing-grid {
-      grid-template-columns: repeat(2, 1fr);
-    }
-  }
-
-  .pricing-card {
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--br-lg);
-    background: var(--surface);
-    padding: 1.75rem;
-  }
-
-  .pricing-card.featured {
-    border-width: 2px;
-    border-color: var(--accent-fill);
-  }
-
-  .pricing-card-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 1rem;
-  }
-
-  .pricing-card h3 {
-    margin: 0;
-    color: var(--ink);
-    font-weight: 700;
-    font-size: 1.2rem;
-  }
-
-  .pricing-pill {
-    border-radius: 999px;
-    background: var(--digest-background);
-    padding: 0.2rem 0.65rem;
-    color: var(--ink-muted);
-    font-weight: 600;
-    font-size: 0.78rem;
-    white-space: nowrap;
-  }
-
-  .pricing-pill.accent {
-    background: var(--accent-fill);
-    color: var(--on-accent);
-  }
-
-  .pricing-amount {
-    display: flex;
-    align-items: baseline;
-    gap: 0.35rem;
-    margin: 0 0 0.65rem;
-    color: var(--ink);
-  }
-
-  .pricing-amount span {
-    font-weight: 700;
-    font-size: 2.25rem;
-    line-height: 1;
-    letter-spacing: -0.02em;
-  }
-
-  .pricing-amount small {
-    color: var(--ink-subtle);
-    font-size: 0.95rem;
-  }
-
-  .pricing-copy {
-    flex: 1;
-    margin: 0 0 1.5rem;
-    color: var(--ink-muted);
-    font-size: 0.94rem;
-    line-height: 1.55;
-  }
-
-  .pricing-btn {
-    box-sizing: border-box;
-    width: 100%;
-  }
-
-  .pricing-btn-secondary {
-    display: inline-flex;
-    justify-content: center;
-    align-items: center;
-    transition:
-      border-color 160ms ease,
-      background-color 160ms ease;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--br-sm);
-    background: var(--surface);
-    padding: 0.85rem 1.4rem;
-    color: var(--ink);
-    font-weight: 700;
-    font-size: 1rem;
-    text-decoration: none;
-  }
-
-  .pricing-btn-secondary:hover {
-    border-color: var(--ink);
-    background: var(--digest-background);
   }
 
   /* Bottom CTA Section */

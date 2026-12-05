@@ -1,33 +1,23 @@
 import { ApiError, authApi } from "$lib/api";
 import {
   AUTH_COOKIE_MAX_AGE_SECONDS,
-  AUTH_EMAIL_COOKIE,
   AUTH_TIMEZONE_COOKIE,
   AUTH_TOKEN_COOKIE,
   AUTH_USER_ID_COOKIE,
-  AUTH_USERNAME_COOKIE,
+  LEGACY_AUTH_TOKEN_COOKIE,
 } from "$lib/auth-cookies";
+import { clearAllAuthCookies } from "$lib/server/authCookies";
 import { error } from "@sveltejs/kit";
-import type { Cookies } from "@sveltejs/kit";
 import type { LayoutServerLoad } from "./$types";
 
 const OBJECT_ID_RE = /^[a-fA-F0-9]{24}$/;
-
-function clearAllAuthCookies(cookies: Cookies) {
-  cookies.delete("hmm_token", { path: "/" });
-  cookies.delete(AUTH_TOKEN_COOKIE, { path: "/" });
-  cookies.delete(AUTH_USER_ID_COOKIE, { path: "/" });
-  cookies.delete(AUTH_EMAIL_COOKIE, { path: "/" });
-  cookies.delete(AUTH_USERNAME_COOKIE, { path: "/" });
-  cookies.delete(AUTH_TIMEZONE_COOKIE, { path: "/" });
-}
 
 export const load: LayoutServerLoad = async ({ cookies, fetch, url }) => {
   if (url.pathname === "/auth/logout") {
     return { token: null, user: null };
   }
 
-  const legacyToken = cookies.get("hmm_token");
+  const legacyToken = cookies.get(LEGACY_AUTH_TOKEN_COOKIE);
   const token = cookies.get(AUTH_TOKEN_COOKIE) ?? legacyToken;
   const userId = cookies.get(AUTH_USER_ID_COOKIE);
 
@@ -40,7 +30,7 @@ export const load: LayoutServerLoad = async ({ cookies, fetch, url }) => {
     const user = await authApi.getUser(userId, token, fetch);
     if (legacyToken) {
       cookies.set(AUTH_TOKEN_COOKIE, token, { path: "/", httpOnly: true, sameSite: "lax", maxAge: AUTH_COOKIE_MAX_AGE_SECONDS });
-      cookies.delete("hmm_token", { path: "/" });
+      cookies.delete(LEGACY_AUTH_TOKEN_COOKIE, { path: "/" });
     }
     return {
       token: `session:${user.id}`,

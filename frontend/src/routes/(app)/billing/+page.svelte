@@ -7,14 +7,10 @@
     type BillingInterval,
     type SubscriptionInfo,
   } from "$lib/api";
-  import {
-    computeYearlySavingsPercent,
-    formatBillingDate,
-    formatIntervalLabel,
-    formatPrice,
-    getSubscriptionBadge,
-  } from "$lib/billing";
+  import { formatSubscriptionSummary } from "$lib/billing";
+  import PlanCards from "$lib/components/PlanCards.svelte";
   import SEO from "$lib/components/SEO.svelte";
+  import SubscriptionBadge from "$lib/components/SubscriptionBadge.svelte";
 
   let { data } = $props();
 
@@ -27,10 +23,6 @@
 
   const subscription = $derived(syncedSub ?? data.status.subscription);
   const plans = $derived(data.plans);
-  const badge = $derived(getSubscriptionBadge(subscription));
-  const savingsPercent = $derived(
-    computeYearlySavingsPercent(plans.plans.monthly, plans.plans.yearly),
-  );
   const hasLiveStripeSub = $derived(
     subscription.status === "active" ||
       subscription.status === "trialing" ||
@@ -188,27 +180,10 @@
         <div>
           <h2>Current Plan</h2>
           <p class="plan-meta">
-            {#if subscription.isAdminBypass && subscription.status === "none"}
-              Full access enabled via admin account.
-            {:else if subscription.status === "trialing"}
-              {formatIntervalLabel(subscription.interval)} plan &middot; Free
-              trial ends {formatBillingDate(
-                subscription.trialEnd ?? subscription.currentPeriodEnd,
-              )}
-            {:else if subscription.status === "active"}
-              {formatIntervalLabel(subscription.interval)} plan &middot;
-              {subscription.cancelAtPeriodEnd
-                ? `Access until ${formatBillingDate(subscription.currentPeriodEnd)}`
-                : `Renews ${formatBillingDate(subscription.currentPeriodEnd)}`}
-            {:else if subscription.status === "canceled"}
-              Your previous subscription has ended. Pick a plan below to
-              resubscribe.
-            {:else}
-              Status: {badge.label}
-            {/if}
+            {formatSubscriptionSummary(subscription)}
           </p>
         </div>
-        <span class="status-badge tone-{badge.tone}">{badge.label}</span>
+        <SubscriptionBadge {subscription} />
       </div>
 
       <div class="status-actions">
@@ -251,92 +226,14 @@
           </p>
         </div>
       {:else}
-        <div class="plans-grid">
-          {#if plans.plans.monthly}
-            {@const monthly = plans.plans.monthly}
-            <article class="plan-card">
-              <div class="plan-head">
-                <h2>Monthly</h2>
-                {#if subscription.trialEligible && plans.trialDays > 0}
-                  <span class="pill">{plans.trialDays}-day free trial</span>
-                {/if}
-              </div>
-              <p class="price">
-                <span class="amount"
-                  >{formatPrice(monthly.unitAmount, monthly.currency)}</span
-                >
-                <span class="per">/ month</span>
-              </p>
-              <p class="plan-desc">
-                Pay month-to-month. Cancel or switch to annual anytime.
-              </p>
-              <button
-                type="button"
-                class="btn btn-white plan-cta"
-                disabled={checkoutLoading !== null}
-                onclick={() => startCheckout("month")}
-              >
-                {#if checkoutLoading === "month"}
-                  Redirecting to Stripe…
-                {:else if subscription.trialEligible && plans.trialDays > 0}
-                  Start {plans.trialDays}-day free trial
-                {:else}
-                  Subscribe monthly
-                {/if}
-              </button>
-            </article>
-          {/if}
-
-          {#if plans.plans.yearly}
-            {@const yearly = plans.plans.yearly}
-            <article class="plan-card featured">
-              <div class="plan-head">
-                <h2>Yearly</h2>
-                {#if savingsPercent}
-                  <span class="pill accent">Save {savingsPercent}%</span>
-                {:else if subscription.trialEligible && plans.trialDays > 0}
-                  <span class="pill accent"
-                    >{plans.trialDays}-day free trial</span
-                  >
-                {/if}
-              </div>
-              <p class="price">
-                <span class="amount"
-                  >{formatPrice(yearly.unitAmount, yearly.currency)}</span
-                >
-                <span class="per">/ year</span>
-              </p>
-              <p class="plan-desc">
-                {#if subscription.trialEligible && plans.trialDays > 0}
-                  Includes a {plans.trialDays}-day free trial. Equivalent to
-                  {formatPrice(
-                    Math.round(yearly.unitAmount / 12),
-                    yearly.currency,
-                  )}/mo.
-                {:else}
-                  Best value. Equivalent to {formatPrice(
-                    Math.round(yearly.unitAmount / 12),
-                    yearly.currency,
-                  )}/mo.
-                {/if}
-              </p>
-              <button
-                type="button"
-                class="btn btn-accent plan-cta"
-                disabled={checkoutLoading !== null}
-                onclick={() => startCheckout("year")}
-              >
-                {#if checkoutLoading === "year"}
-                  Redirecting to Stripe…
-                {:else if subscription.trialEligible && plans.trialDays > 0}
-                  Start {plans.trialDays}-day free trial
-                {:else}
-                  Subscribe yearly
-                {/if}
-              </button>
-            </article>
-          {/if}
-        </div>
+        <PlanCards
+          {plans}
+          trialEligible={subscription.trialEligible}
+          headingLevel="h2"
+          variant="billing"
+          loadingInterval={checkoutLoading}
+          onSelect={startCheckout}
+        />
       {/if}
 
       <section class="card included-card">
@@ -463,40 +360,6 @@
     font-size: var(--fs-sm);
   }
 
-  .status-badge {
-    display: inline-block;
-    border-radius: var(--br-full);
-    padding: 0.22rem 0.7rem;
-    font-weight: 600;
-    font-size: var(--fs-xs);
-    white-space: nowrap;
-  }
-
-  .tone-success {
-    background: #edf9f1;
-    color: #166534;
-  }
-
-  .tone-warning {
-    background: #fef9e7;
-    color: #92400e;
-  }
-
-  .tone-danger {
-    background: var(--accent-tint);
-    color: var(--accent);
-  }
-
-  .tone-admin {
-    background: var(--ink);
-    color: var(--surface);
-  }
-
-  .tone-neutral {
-    background: var(--surface-subtle);
-    color: var(--ink-muted);
-  }
-
   .status-actions {
     display: flex;
     flex-wrap: wrap;
@@ -523,97 +386,6 @@
 
   .link-action:hover {
     color: var(--ink);
-  }
-
-  .plans-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 1.5rem;
-    margin-bottom: 1.5rem;
-  }
-
-  @media (min-width: 640px) {
-    .plans-grid {
-      grid-template-columns: repeat(2, 1fr);
-    }
-  }
-
-  .plan-card {
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--br-lg);
-    background: var(--surface);
-    padding: 1.75rem;
-  }
-
-  .plan-card.featured {
-    border-width: 2px;
-    border-color: var(--accent);
-  }
-
-  .plan-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 1rem;
-  }
-
-  .plan-head h2 {
-    margin: 0;
-    font-weight: 700;
-    font-size: 1.2rem;
-  }
-
-  .pill {
-    border-radius: var(--br-full);
-    background: var(--surface-subtle);
-    padding: 0.2rem 0.65rem;
-    color: var(--ink-muted);
-    font-weight: 600;
-    font-size: 0.78rem;
-    white-space: nowrap;
-  }
-
-  .pill.accent {
-    background: var(--accent-fill);
-    color: var(--on-accent);
-  }
-
-  .price {
-    display: flex;
-    align-items: baseline;
-    gap: 0.35rem;
-    margin: 0 0 0.65rem;
-  }
-
-  .amount {
-    color: var(--ink);
-    font-weight: 700;
-    font-size: 2.25rem;
-    line-height: 1;
-    letter-spacing: -0.02em;
-  }
-
-  .per {
-    color: var(--ink-subtle);
-    font-size: 0.95rem;
-  }
-
-  .plan-desc {
-    flex: 1;
-    margin: 0 0 1.5rem;
-    color: var(--ink-muted);
-    font-size: 0.94rem;
-    line-height: 1.55;
-  }
-
-  .plan-cta {
-    width: 100%;
-    padding: 0.8rem 1.25rem;
-    font-weight: 700;
-    font-size: 0.96rem;
   }
 
   .included-card {

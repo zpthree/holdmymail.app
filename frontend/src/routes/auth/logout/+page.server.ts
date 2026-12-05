@@ -1,22 +1,13 @@
 import { authApi } from "$lib/api";
-import {
-  AUTH_EMAIL_COOKIE,
-  AUTH_TIMEZONE_COOKIE,
-  AUTH_TOKEN_COOKIE,
-  AUTH_USERNAME_COOKIE,
-  AUTH_USER_ID_COOKIE,
-} from "$lib/auth-cookies";
+import { AUTH_TOKEN_COOKIE, LEGACY_AUTH_TOKEN_COOKIE } from "$lib/auth-cookies";
+import { clearAllAuthCookies } from "$lib/server/authCookies";
 import type { PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({ cookies, fetch }) => {
-  const token = cookies.get(AUTH_TOKEN_COOKIE) ?? cookies.get("hmm_token");
+  const token =
+    cookies.get(AUTH_TOKEN_COOKIE) ?? cookies.get(LEGACY_AUTH_TOKEN_COOKIE);
 
-  cookies.delete(AUTH_TOKEN_COOKIE, { path: "/" });
-  cookies.delete("hmm_token", { path: "/" });
-  cookies.delete(AUTH_USER_ID_COOKIE, { path: "/" });
-  cookies.delete(AUTH_EMAIL_COOKIE, { path: "/" });
-  cookies.delete(AUTH_USERNAME_COOKIE, { path: "/" });
-  cookies.delete(AUTH_TIMEZONE_COOKIE, { path: "/" });
+  clearAllAuthCookies(cookies);
 
   if (token) {
     try {

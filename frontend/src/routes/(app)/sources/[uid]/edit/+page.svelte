@@ -6,7 +6,7 @@
   import { auth } from "$lib/stores/auth";
   import { clearEmailCache } from "$lib/stores/emailCache";
   import { senderApi, type Sender } from "$lib/api";
-  import { contrastInk } from "$lib/contrastInk";
+  import { WEEKDAYS } from "$lib/constants";
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
 
@@ -146,7 +146,7 @@
 </script>
 
 <div class="edit-source">
-  <nav>
+  <nav class="back-nav">
     <a href="/sources/{uid}" class="back"><HeroIcon name="arrow-left" /> Back</a>
   </nav>
 
@@ -211,13 +211,13 @@
             class="hidden-visually color-input"
             title="Pick a custom color"
           />
-          <label
-            for="color"
-            class="preview-avatar"
-            style:--source-color={color}
-            style:--fallback-ink={contrastInk(color)}
-          >
-            <SourceAvatar id={sender._id} preview={iconChanged ? sourceFavicon(email, faviconUrl) : refreshedImage} label={name || "?"} />
+          <label for="color" class="preview-avatar">
+            <SourceAvatar
+              id={sender._id}
+              {color}
+              preview={iconChanged ? sourceFavicon(email, faviconUrl) : refreshedImage}
+              label={name || "?"}
+            />
           </label>
           <span class="color-value">{color}</span>
         </div>
@@ -246,13 +246,9 @@
           <div class="field">
             <label for="digest-day">Delivery day</label>
             <select id="digest-day" bind:value={digestDay}>
-              <option value="monday">Monday</option>
-              <option value="tuesday">Tuesday</option>
-              <option value="wednesday">Wednesday</option>
-              <option value="thursday">Thursday</option>
-              <option value="friday">Friday</option>
-              <option value="saturday">Saturday</option>
-              <option value="sunday">Sunday</option>
+              {#each WEEKDAYS as day}
+                <option value={day.value}>{day.label}</option>
+              {/each}
             </select>
           </div>
         {/if}
@@ -288,25 +284,6 @@
     max-width: 640px;
   }
 
-  nav {
-    margin-bottom: 1.5rem;
-    border-bottom: 1px solid var(--border-hairline);
-    padding-bottom: 0.9rem;
-  }
-
-  .back {
-    color: var(--ink-muted);
-    font-weight: 500;
-    font-size: var(--fs-sm);
-    text-decoration: none;
-  }
-
-  .back:hover {
-    color: var(--ink);
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-
   h1 {
     margin: 0 0 1.5rem;
     font-weight: 700;
@@ -335,30 +312,9 @@
   input,
   select {
     box-sizing: border-box;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--br-sm);
-    background: var(--surface);
     padding: 0.65rem 0.85rem;
     width: 100%;
-    color: var(--ink);
     font-size: 0.95rem;
-    transition:
-      border-color 150ms ease,
-      box-shadow 150ms ease;
-  }
-
-  input:focus,
-  select:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-ring);
-  }
-
-  input:disabled,
-  select:disabled {
-    cursor: not-allowed;
-    background: var(--surface-subtle);
-    color: var(--ink-subtle);
   }
 
   .schedule {
@@ -438,34 +394,12 @@
     margin-top: 0.75rem;
   }
 
-  .preview-avatar :global(.avatar-frame) {
-    width: 100%;
-    height: 100%;
-  }
-
   .preview-avatar {
-    display: flex;
-    justify-content: center;
-    align-items: center;
+    display: inline-flex;
     cursor: pointer;
     margin: 0;
-    border-radius: 50%;
-    --source-ink: var(--fallback-ink);
-    background-color: var(--source-color);
-    width: 36px;
-    height: 36px;
-    color: var(--source-ink);
-    font-weight: 700;
-    font-size: 0.95rem;
-
-    @supports (color: contrast-color(white)) {
-      --source-ink: contrast-color(var(--source-color));
-    }
-
-    &:has(:global(img)) {
-      border-radius: 0;
-      background-color: transparent;
-    }
+    --avatar-size: 36px;
+    --avatar-font-size: 0.95rem;
   }
 
   .color-value {

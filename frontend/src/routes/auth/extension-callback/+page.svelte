@@ -83,10 +83,7 @@
 
 <style>
   h1 {
-    margin: 0 0 0.5rem;
-    font-weight: 700;
-    font-size: 1.55rem;
-    letter-spacing: -0.025em;
+    margin-bottom: 0.5rem;
   }
 
   .info {
@@ -94,46 +91,5 @@
     color: var(--ink-muted);
     font-size: 0.94rem;
     line-height: 1.55;
-  }
-
-  form {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-  }
-
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    color: var(--ink);
-    font-weight: 600;
-    font-size: 0.88rem;
-  }
-
-  input {
-    border: 1px solid var(--border-strong);
-    border-radius: var(--br-sm);
-    background: var(--surface);
-    padding: 0.72rem 0.85rem;
-    color: var(--ink);
-    font-weight: 400;
-    font-size: 0.96rem;
-    transition:
-      border-color 150ms ease,
-      box-shadow 150ms ease;
-
-    &:focus {
-      outline: none;
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px var(--accent-ring);
-    }
-  }
-
-  .btn {
-    width: 100%;
-    padding: 0.78rem 1.25rem;
-    font-weight: 700;
-    font-size: 0.96rem;
   }
 </style>

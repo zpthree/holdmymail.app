@@ -1,5 +1,5 @@
 <script lang="ts">
-  import CloseIcon from "$lib/components/CloseIcon.svelte";
+  import HeroIcon from "$lib/components/HeroIcon.svelte";
   import { fly } from "svelte/transition";
   import { trapFocus } from "$lib/trapFocus";
   import { portal } from "$lib/actions.js";
@@ -57,7 +57,7 @@
     <div id="modal-children" transition:fly={transition}>
       <div>
         <button type="button" class="btn btn-accent modal-close" aria-label="Close" onclick={closeModal}>
-          <CloseIcon />
+          <HeroIcon name="x-mark" size={20} strokeWidth={2} />
         </button>
 
         {#if children}

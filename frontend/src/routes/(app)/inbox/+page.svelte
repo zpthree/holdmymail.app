@@ -1,5 +1,7 @@
 <script lang="ts">
+  import ActiveTagChips from "$lib/components/ActiveTagChips.svelte";
   import HeroIcon from "$lib/components/HeroIcon.svelte";
+  import LoadMoreButton from "$lib/components/LoadMoreButton.svelte";
   import { emailApi, type Email } from "$lib/api";
   import { auth } from "$lib/stores/auth";
   import { activeEmailTransitionId } from "$lib/stores/emailTransition";
@@ -7,6 +9,8 @@
   import { page } from "$app/state";
   import { goto, invalidateAll } from "$app/navigation";
   import { PAGE_SIZE } from "$lib/constants";
+  import { createPaginatedList } from "$lib/pagination.svelte";
+  import { createSelection } from "$lib/selection.svelte";
   import SEO from "$lib/components/SEO.svelte";
   import TagFilter from "$lib/components/TagFilter.svelte";
   import TagHash from "$lib/components/TagHash.svelte";
@@ -14,56 +18,27 @@
 
   let { data } = $props();
 
-  // Paginated state (reset from each load, then mutated by loadMore)
-  let extraEmails = $state<Email[]>([]);
-  let cursor = $derived<string | null>(data.cursor);
-  let hasMore = $derived<boolean>(data.hasMore);
-  let loadingMore = $state(false);
-  let loadMoreVersion = 0;
+  const selection = createSelection();
+  let deleting = $state(false);
 
-  $effect(() => {
-    void data.emails;
-    void data.selectedTags;
-    loadMoreVersion++;
-    loadingMore = false;
-    extraEmails = [];
-    selected = new Set();
-  });
-
-  let emails = $derived.by<Email[]>(() => {
-    if (extraEmails.length === 0) return data.emails;
-    const seen = new Set(data.emails.map((e) => e._id));
-    const unique = extraEmails.filter((e) => !seen.has(e._id));
-    return [...data.emails, ...unique];
-  });
-
-  let filtering = $derived(data.selectedTags.length > 0);
-
-  async function loadMore() {
-    if (!$auth.token || !cursor || loadingMore) return;
-    const version = loadMoreVersion;
-    const tagsSnapshot = [...data.selectedTags];
-    loadingMore = true;
-    try {
-      const result = await emailApi.listPaginated(
-        $auth.token,
+  const list = createPaginatedList<Email>({
+    initialItems: () => data.emails,
+    initialCursor: () => data.cursor,
+    initialHasMore: () => data.hasMore,
+    resetDeps: () => data.selectedTags,
+    onReset: () => selection.clear(),
+    canLoadMore: () => Boolean($auth.token),
+    fetchPage: (cursor) =>
+      emailApi.listPaginated(
+        $auth.token!,
         PAGE_SIZE,
         cursor,
         undefined,
-        tagsSnapshot,
-      );
-      if (version !== loadMoreVersion) return;
-      extraEmails = [...extraEmails, ...result.items];
-      cursor = result.hasMore ? result.cursor : null;
-      hasMore = result.hasMore;
-    } catch (err) {
-      console.error("Failed to load more:", err);
-    } finally {
-      if (version === loadMoreVersion) {
-        loadingMore = false;
-      }
-    }
-  }
+        [...data.selectedTags],
+      ),
+  });
+
+  let filtering = $derived(data.selectedTags.length > 0);
 
   type Filter = "confirmations" | "all";
   let filter = $derived<Filter>(
@@ -78,7 +53,7 @@
   );
 
   function setFilter(next: Filter) {
-    selected = new Set();
+    selection.clear();
     const url = new URL(page.url);
     url.searchParams.delete("tag");
     if (next === "all") url.searchParams.set("filter", "all");
@@ -99,56 +74,27 @@
 
   let filteredEmails = $derived(
     !filtering && filter === "confirmations"
-      ? emails.filter((e) => /confirm/i.test(e.subject || ""))
-      : emails,
+      ? list.items.filter((e) => /confirm/i.test(e.subject || ""))
+      : list.items,
   );
 
   type DateGroup = { month: string; day: string; emails: Email[] };
 
   let grouped = $derived<DateGroup[]>(groupByDate(filteredEmails));
 
-  let selectMode = $state(false);
-  let selected = $state<Set<string>>(new Set());
-  let deleting = $state(false);
-  let selecting = $derived(selected.size > 0);
-
-  function enterSelectMode() {
-    selectMode = true;
-  }
-
-  function exitSelectMode() {
-    selectMode = false;
-    selected = new Set();
-  }
-
-  function toggleSelect(id: string) {
-    const next = new Set(selected);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    selected = next;
-  }
-
-  function toggleAll() {
-    if (selected.size === filteredEmails.length) {
-      selected = new Set();
-    } else {
-      selected = new Set(filteredEmails.map((e) => e._id));
-    }
-  }
-
   async function bulkDelete() {
-    if (!$auth.token || selected.size === 0) return;
+    if (!$auth.token || !selection.hasAny) return;
     if (
-      !confirm(`Delete ${selected.size} email${selected.size > 1 ? "s" : ""}?`)
+      !confirm(`Delete ${selection.size} email${selection.size > 1 ? "s" : ""}?`)
     )
       return;
 
     deleting = true;
     try {
-      const ids = [...selected];
+      const ids = selection.ids();
       await emailApi.bulkDelete(ids, $auth.token);
       invalidateCachedEmails(ids);
-      selected = new Set();
+      selection.clear();
       await invalidateAll();
     } catch (err) {
       console.error("Bulk delete failed:", err);
@@ -232,25 +178,28 @@
       {/if}
       {#if filteredEmails.length > 0}
         <div class="bulk-actions">
-          {#if selectMode}
-            <button class="btn btn-white" onclick={toggleAll}>
-              {selected.size === filteredEmails.length
+          {#if selection.active}
+            <button
+              class="btn btn-white btn-sm"
+              onclick={() => selection.toggleAll(filteredEmails.map((e) => e._id))}
+            >
+              {selection.size === filteredEmails.length
                 ? "Deselect All"
                 : "Select All"}
             </button>
-            {#if selecting}
+            {#if selection.hasAny}
               <button
-                class="btn btn-accent"
+                class="btn btn-accent btn-sm"
                 onclick={bulkDelete}
                 disabled={deleting}
               >
-                {deleting ? "Deleting…" : `Delete (${selected.size})`}
+                {deleting ? "Deleting…" : `Delete (${selection.size})`}
               </button>
             {/if}
-            <button class="btn btn-white" onclick={exitSelectMode}>Cancel</button
+            <button class="btn btn-white btn-sm" onclick={selection.exit}>Cancel</button
             >
           {:else}
-            <button class="btn btn-white" onclick={enterSelectMode}>Select</button
+            <button class="btn btn-white btn-sm" onclick={selection.enter}>Select</button
             >
           {/if}
         </div>
@@ -258,36 +207,16 @@
     </div>
   </header>
 
-  {#if filtering}
-    <ul class="active-tags" aria-label="Active tag filters">
-      {#each data.selectedTags as name (name)}
-        <li>
-          <button
-            type="button"
-            class="tag"
-            onclick={() =>
-              handleTagChange(data.selectedTags.filter((n) => n !== name))}
-            aria-label="Remove {name} filter"
-          >
-            <TagHash /><span>{tagLabel(name)}</span><span
-              class="remove"
-              aria-hidden="true"><HeroIcon name="x-mark" /></span
-            >
-          </button>
-        </li>
-      {/each}
-      <li>
-        <button
-          type="button"
-          class="clear-tags"
-          onclick={() => handleTagChange([])}>Clear</button
-        >
-      </li>
-    </ul>
-  {/if}
+  <ActiveTagChips
+    selected={data.selectedTags}
+    onremove={(name) =>
+      handleTagChange(data.selectedTags.filter((n) => n !== name))}
+    onclear={() => handleTagChange([])}
+    class="active-tags"
+  />
 
   {#if filteredEmails.length === 0}
-    <div class="empty">
+    <div class="empty-state">
       {#if filtering}
         <p>
           No emails with {data.selectedTags.length > 1 ? "these tags" : "this tag"}
@@ -317,15 +246,15 @@
           {#each group.emails as email}
             <li
               data-read={email.read}
-              class:selected={selected.has(email._id)}
+              class:selected={selection.has(email._id)}
               class:email-transitioning={$activeEmailTransitionId === email._id}
             >
-              {#if selectMode}
+              {#if selection.active}
                 <label class="checkbox">
                   <input
                     type="checkbox"
-                    checked={selected.has(email._id)}
-                    onchange={() => toggleSelect(email._id)}
+                    checked={selection.has(email._id)}
+                    onchange={() => selection.toggle(email._id)}
                   />
                 </label>
               {/if}
@@ -344,20 +273,7 @@
                 </a>
                 {#if email.scheduledFor && !email.delivered}
                   <span class="scheduled"
-                    ><svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="3"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      ><circle cx="12" cy="12" r="10" /><polyline
-                        points="12 6 12 12 16 14"
-                      /></svg
-                    >
+                    ><HeroIcon name="clock" size={14} strokeWidth={2.5} />
                     {new Date(email.scheduledFor).toLocaleString(undefined, {
                       dateStyle: "medium",
                       timeStyle: "short",
@@ -382,13 +298,11 @@
     {/each}
   {/if}
 
-  {#if hasMore}
-    <div class="load-more">
-      <button class="btn btn-black" onclick={loadMore} disabled={loadingMore}>
-        {loadingMore ? "Loading…" : "Load More"}
-      </button>
-    </div>
-  {/if}
+  <LoadMoreButton
+    hasMore={list.hasMore}
+    loading={list.loadingMore}
+    onclick={list.loadMore}
+  />
 </div>
 
 <style>
@@ -457,68 +371,9 @@
     letter-spacing: -0.025em;
   }
 
-  .active-tags {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+  .mail-list :global(.active-tags) {
     gap: 0.25rem 0.65rem;
     margin: -0.75rem 0 1.5rem;
-    padding: 0;
-    list-style: none;
-  }
-
-  .active-tags .tag {
-    font-family: inherit;
-  }
-
-  .active-tags .remove {
-    margin-left: 0.25rem;
-    color: var(--ink-subtle);
-  }
-
-  .active-tags .tag:hover .remove {
-    color: currentColor;
-  }
-
-  .clear-tags {
-    cursor: pointer;
-    border: 0;
-    background: none;
-    padding: 0.2rem 0.35rem;
-    color: var(--ink-muted);
-    font-size: var(--fs-xs);
-    font-family: inherit;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-
-    &:hover {
-      color: var(--ink);
-    }
-  }
-
-  .empty {
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--br-lg);
-    background: var(--surface-subtle);
-    padding: 2.5rem 1.5rem;
-    text-align: center;
-  }
-
-  .empty p {
-    margin: 0;
-    color: var(--ink);
-    font-weight: 600;
-  }
-
-  .empty .hint {
-    margin-top: 0.4rem;
-    color: var(--ink-muted);
-    font-weight: 400;
-    font-size: var(--fs-sm);
-  }
-
-  .empty .hint a {
-    color: var(--accent);
   }
 
   .bulk-actions {
@@ -526,11 +381,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
-  }
-
-  .bulk-actions .btn {
-    padding: 0.42rem 0.85rem;
-    font-size: 0.86rem;
   }
 
   .checkbox {
@@ -699,11 +549,5 @@
     flex-wrap: wrap;
     gap: 0.5rem;
     margin-top: 0.35rem;
-  }
-
-  .load-more {
-    display: flex;
-    justify-content: center;
-    padding: 1.5rem 0 0;
   }
 </style>

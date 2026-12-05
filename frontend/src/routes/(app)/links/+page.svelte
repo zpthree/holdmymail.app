@@ -1,11 +1,14 @@
 <script lang="ts">
   import HeroIcon from "$lib/components/HeroIcon.svelte";
   import DeleteLinksButton from "$lib/components/DeleteLinksButton.svelte";
+  import LoadMoreButton from "$lib/components/LoadMoreButton.svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { linkApi, type Link } from "$lib/api";
   import { auth } from "$lib/stores/auth";
   import { invalidateAll } from "$app/navigation";
   import { PAGE_SIZE } from "$lib/constants";
+  import { createPaginatedList } from "$lib/pagination.svelte";
+  import { createSelection } from "$lib/selection.svelte";
   import SEO from "$lib/components/SEO.svelte";
   import LinkList from "$lib/components/LinkList.svelte";
   import TagFilter from "$lib/components/TagFilter.svelte";
@@ -14,33 +17,38 @@
 
   let { data } = $props();
 
-  // Paginated state (reset from each load, then mutated by loadMore)
-  let extraLinks = $state<Link[]>([]);
-  let cursor = $derived<string | null>(data.cursor);
-  let hasMore = $derived<boolean>(data.hasMore);
-  let loadingMore = $state(false);
-  let loadMoreVersion = 0;
-
-  $effect(() => {
-    void data.links;
-    void data.selectedTags;
-    loadMoreVersion++;
-    loadingMore = false;
-    extraLinks = [];
-    linkOverrides = {};
-    favoriteOverrides = {};
-    selected = new Set();
-  });
+  const selection = createSelection();
+  let deleting = $state(false);
+  const pendingVisibility = new SvelteSet<string>();
 
   let linkOverrides = $state<
     Record<string, { hidden: boolean; publishedAt?: number }>
   >({});
 
   let favoriteOverrides = $state<Record<string, boolean>>({});
+
+  const list = createPaginatedList<Link>({
+    initialItems: () => data.links,
+    initialCursor: () => data.cursor,
+    initialHasMore: () => data.hasMore,
+    resetDeps: () => data.selectedTags,
+    onReset: () => {
+      linkOverrides = {};
+      favoriteOverrides = {};
+      selection.clear();
+    },
+    canLoadMore: () => Boolean($auth.token),
+    fetchPage: (cursor) =>
+      linkApi.listPaginated(
+        $auth.token!,
+        PAGE_SIZE,
+        cursor,
+        [...data.selectedTags],
+      ),
+  });
+
   let links = $derived.by<Link[]>(() => {
-    const seen = new Set(data.links.map((l) => l._id));
-    const unique = extraLinks.filter((l) => !seen.has(l._id));
-    const merged = [...data.links, ...unique].map((link) => {
+    const merged = list.items.map((link) => {
       const override = linkOverrides[link._id];
       if (favoriteOverrides[link._id] !== undefined) {
         link = { ...link, favorite: favoriteOverrides[link._id] };
@@ -70,65 +78,10 @@
       : null,
   );
 
-  async function loadMore() {
-    if (!$auth.token || !cursor || loadingMore) return;
-    const version = loadMoreVersion;
-    const tagsSnapshot = [...data.selectedTags];
-    loadingMore = true;
-    try {
-      const result = await linkApi.listPaginated(
-        $auth.token,
-        PAGE_SIZE,
-        cursor,
-        tagsSnapshot,
-      );
-      if (version !== loadMoreVersion) return;
-      extraLinks = [...extraLinks, ...result.items];
-      cursor = result.hasMore ? result.cursor : null;
-      hasMore = result.hasMore;
-    } catch (err) {
-      console.error("Failed to load more:", err);
-    } finally {
-      if (version === loadMoreVersion) {
-        loadingMore = false;
-      }
-    }
-  }
-
-  let selectMode = $state(false);
-  let selected = $state<Set<string>>(new Set());
-  let deleting = $state(false);
-  const pendingVisibility = new SvelteSet<string>();
-  let selecting = $derived(selected.size > 0);
-
-  function enterSelectMode() {
-    selectMode = true;
-  }
-
-  function exitSelectMode() {
-    selectMode = false;
-    selected = new Set();
-  }
-
-  function toggleSelect(id: string) {
-    const next = new Set(selected);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    selected = next;
-  }
-
-  function toggleAll() {
-    if (selected.size === links.length) {
-      selected = new Set();
-    } else {
-      selected = new Set(links.map((l) => l._id));
-    }
-  }
-
   let deleteError = $state("");
 
   async function bulkDelete() {
-    if (deleting || selected.size === 0) return;
+    if (deleting || !selection.hasAny) return;
     if (!$auth.token) {
       deleteError = "Sign in to delete links.";
       return;
@@ -136,8 +89,8 @@
     deleteError = "";
     deleting = true;
     try {
-      await linkApi.bulkDelete([...selected], $auth.token);
-      selected = new Set();
+      await linkApi.bulkDelete(selection.ids(), $auth.token);
+      selection.clear();
       await invalidateAll();
     } catch (err) {
       deleteError = err instanceof Error ? err.message : "Failed to delete links";
@@ -182,23 +135,21 @@
   }
 
   async function bulkSetHidden(hidden: boolean) {
-    if (!$auth.token || selected.size === 0) return;
+    if (!$auth.token || !selection.hasAny) return;
 
     if (pendingVisibility.size) return;
     visibilityError = "";
-    const ids = [...selected];
+    const ids = selection.ids();
     for (const id of ids) pendingVisibility.add(id);
     try {
       const token = $auth.token;
       for (let start = 0; start < ids.length; start += 200) {
         const batch = ids.slice(start, start + 200);
         await linkApi.bulkSetHidden(batch, hidden, token);
-        const remaining = new Set(selected);
         for (const id of batch) {
-          remaining.delete(id);
           linkOverrides[id] = { hidden };
         }
-        selected = remaining;
+        selection.remove(batch);
       }
       await invalidateAll();
     } catch (err) {
@@ -225,28 +176,31 @@
     <h1>Links</h1>
     {#if links.length > 0}
       <div class="bulk-actions">
-        {#if selectMode}
-          <button class="btn btn-white" onclick={toggleAll}>
-            {selected.size === links.length ? "Deselect All" : "Select All"}
+        {#if selection.active}
+          <button
+            class="btn btn-white btn-sm"
+            onclick={() => selection.toggleAll(links.map((l) => l._id))}
+          >
+            {selection.size === links.length ? "Deselect All" : "Select All"}
           </button>
-          {#if selecting}
+          {#if selection.hasAny}
             <button
-              class="btn btn-white"
+              class="btn btn-white btn-sm"
               onclick={() => bulkSetHidden(true)}
               disabled={pendingVisibility.size > 0}
               title="Hide from your public feed">Hide</button
             >
             <button
-              class="btn btn-white"
+              class="btn btn-white btn-sm"
               onclick={() => bulkSetHidden(false)}
               disabled={pendingVisibility.size > 0}
               title="Show on your public feed">Unhide</button
             >
-            <DeleteLinksButton bulk count={selected.size} {deleting} onconfirm={bulkDelete} />
+            <DeleteLinksButton bulk count={selection.size} {deleting} onconfirm={bulkDelete} />
           {/if}
-          <button class="btn btn-white" onclick={exitSelectMode}>Cancel</button>
+          <button class="btn btn-white btn-sm" onclick={selection.exit}>Cancel</button>
         {:else}
-          <button class="btn btn-white" onclick={enterSelectMode}>Select</button
+          <button class="btn btn-white btn-sm" onclick={selection.enter}>Select</button
           >
         {/if}
       </div>
@@ -282,7 +236,7 @@
   {/if}
 
   {#if links.length === 0}
-    <div class="empty">
+    <div class="empty-state">
       {#if filtering}
         <p>No links with {data.selectedTags.length > 1 ? "these tags" : "this tag"}</p>
         <p class="hint"><a href="/links">Show all links</a></p>
@@ -297,27 +251,23 @@
       <p role="alert">{visibilityError}</p>
     {/if}
     <LinkList
-      layout="grid"
-      inlineActions
       {links}
       tagHref={(tag) => tagFilterHref("/links", [tag.name])}
       detailsHref={(link) => `/links/${link._id}`}
-      {selectMode}
-      {selected}
-      onToggleSelect={toggleSelect}
+      selectMode={selection.active}
+      selected={selection.selected}
+      onToggleSelect={selection.toggle}
       onSetHidden={setHidden}
       {pendingVisibility}
       onFavorite={setFavorite}
       {pendingFavorites}
     />
 
-    {#if hasMore}
-      <div class="load-more">
-        <button class="btn btn-black" onclick={loadMore} disabled={loadingMore}>
-          {loadingMore ? "Loading…" : "Load More"}
-        </button>
-      </div>
-    {/if}
+    <LoadMoreButton
+      hasMore={list.hasMore}
+      loading={list.loadingMore}
+      onclick={list.loadMore}
+    />
   {/if}
 </div>
 
@@ -375,31 +325,6 @@
     }
   }
 
-  .empty {
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--br-lg);
-    background: var(--surface-subtle);
-    padding: 2.5rem 1.5rem;
-    text-align: center;
-  }
-
-  .empty p {
-    margin: 0;
-    color: var(--ink);
-    font-weight: 600;
-  }
-
-  .empty .hint {
-    margin-top: 0.4rem;
-    color: var(--ink-muted);
-    font-weight: 400;
-    font-size: var(--fs-sm);
-  }
-
-  .empty .hint a {
-    color: var(--accent);
-  }
-
   .bulk-actions {
     display: flex;
     flex-wrap: wrap;
@@ -407,14 +332,8 @@
     gap: 0.5rem;
   }
 
-  .bulk-actions .btn {
+  .bulk-actions :global(.btn) {
     padding: 0.42rem 0.85rem;
     font-size: 0.86rem;
-  }
-
-  .load-more {
-    display: flex;
-    justify-content: center;
-    padding: 1.5rem 0 0;
   }
 </style>

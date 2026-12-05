@@ -4,7 +4,7 @@
   import LinkActionLabel from "$lib/components/LinkActionLabel.svelte";
   import LinkDetailLayout from "$lib/components/LinkDetailLayout.svelte";
   import HeroIcon from "$lib/components/HeroIcon.svelte";
-  import { safeHttpUrl, safeScreenshotUrl } from "$lib/safeUrl";
+  import { displayHostname, safeHttpUrl, safeScreenshotUrl } from "$lib/safeUrl";
   import DeleteLinksButton from "$lib/components/DeleteLinksButton.svelte";
   import LinkComments from "$lib/components/LinkComments.svelte";
   import LinkMediaPreview from "$lib/components/LinkMediaPreview.svelte";
@@ -40,14 +40,6 @@
       day: "numeric",
       year: "numeric",
     });
-  }
-
-  function hostname(url: string) {
-    try {
-      return new URL(url).hostname.replace(/^www\./, "");
-    } catch {
-      return url;
-    }
   }
 
   let tagInput = $state<HTMLTextAreaElement>();
@@ -237,7 +229,7 @@
             rel="noopener noreferrer"
             class="url"
           >
-            {link.ogSiteName || hostname(link.url)} <HeroIcon name="arrow-top-right-on-square" />
+            {link.ogSiteName || displayHostname(link.url)} <HeroIcon name="arrow-top-right-on-square" />
           </a>
           <span class="date">{formatDate(link.publishedAt ?? link._creationTime)}</span>
         </div>
@@ -306,30 +298,6 @@
     margin: 0 auto;
     padding: clamp(1.5rem, 4vw, 2.5rem) clamp(1.25rem, 4vw, 2rem) 3.5rem;
     max-width: var(--container-width);
-  }
-
-
-  .back-nav {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: .75rem;
-    margin-bottom: 1.5rem;
-    border-bottom: 1px solid var(--border-hairline);
-    padding-bottom: 0.9rem;
-  }
-
-  .back-nav a {
-    color: var(--ink-muted);
-    font-weight: 500;
-    font-size: var(--fs-sm);
-    text-decoration: none;
-
-    &:hover {
-      color: var(--ink);
-      text-decoration: underline;
-      text-underline-offset: 2px;
-    }
   }
 
   header {

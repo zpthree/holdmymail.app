@@ -6,18 +6,21 @@
   import Footer from "$lib/components/Footer.svelte";
   import MobileMenu from "$lib/components/MobileMenu.svelte";
   import SearchModal from "$lib/components/SearchModal.svelte";
+  import { isPublicAppRoute } from "$lib/routes";
   import {
-    finishDigestTransition,
-    startDigestTransition,
+    digestSheetTransition,
     type DigestTransitionDirection,
   } from "$lib/stores/digestTransition";
   import {
-    finishEmailTransition,
-    startEmailTransition,
+    emailSheetTransition,
     type EmailTransitionDirection,
   } from "$lib/stores/emailTransition";
+  import {
+    runSheetTransition,
+    supportsViewTransition,
+  } from "$lib/stores/sheetTransition";
   import { subscribeToUnread, unsubscribeFromUnread } from "$lib/stores/inbox";
-  import { flushSync, onDestroy } from "svelte";
+  import { onDestroy } from "svelte";
 
   const DIGEST_LIST_ROUTE = "/(app)/digests";
   const DIGEST_DETAIL_ROUTE = "/(app)/digests/[uid]";
@@ -29,15 +32,7 @@
   let isMobileMenuOpen = $state(false);
   let isSearchOpen = $state(false);
   const isHomepage = $derived(page.url.pathname === "/");
-  const isInboxPreviewPage = $derived(
-    page.url.pathname === "/inbox/decluttering-your-inbox" ||
-      page.url.pathname === "/inbox/hold-my-link" ||
-      page.url.pathname === "/inbox/screenshots-from-the-app",
-  );
-  const isPublicFeed = $derived(page.url.pathname.startsWith("/feed/"));
-  const isPublicPage = $derived(
-    isHomepage || isInboxPreviewPage || isPublicFeed || page.url.pathname.startsWith("/shared/"),
-  );
+  const isPublicPage = $derived(isPublicAppRoute(page.url.pathname));
   const hasAuthToken = $derived(Boolean($auth.token || data.token));
   const activeUserId = $derived($auth.user?.id || data.user?.id || null);
   const hasSubscriptionAccess = $derived(
@@ -57,16 +52,7 @@
   });
 
   onNavigate((navigation) => {
-    if (
-      typeof document === "undefined" ||
-      typeof document.startViewTransition !== "function"
-    ) {
-      return;
-    }
-
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      return;
-    }
+    if (!supportsViewTransition()) return;
 
     const fromId = navigation.from?.route.id;
     const toId = navigation.to?.route.id;
@@ -92,33 +78,28 @@
 
     if ((!digestId || !digestDirection) && (!emailId || !emailDirection)) return;
 
-    const finish =
-      digestId && digestDirection
-        ? (() => {
-            const seq = startDigestTransition(digestId, digestDirection);
-            return () => finishDigestTransition(seq);
-          })()
-        : (() => {
-            const seq = startEmailTransition(emailId!, emailDirection!);
-            return () => finishEmailTransition(seq);
-          })();
-    flushSync();
-
     return new Promise<void>((resolve) => {
-      try {
-        const transition = document.startViewTransition(async () => {
-          resolve();
-          await navigation.complete;
-        });
-
-        transition.finished
-          .catch(() => {})
-          .finally(() => {
-            finish();
-          });
-      } catch {
-        finish();
+      const update = async () => {
         resolve();
+        await navigation.complete;
+      };
+
+      if (digestId && digestDirection) {
+        runSheetTransition(
+          digestSheetTransition,
+          digestId,
+          digestDirection,
+          update,
+          () => resolve(),
+        );
+      } else if (emailId && emailDirection) {
+        runSheetTransition(
+          emailSheetTransition,
+          emailId,
+          emailDirection,
+          update,
+          () => resolve(),
+        );
       }
     });
   });

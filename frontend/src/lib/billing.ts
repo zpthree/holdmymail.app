@@ -1,4 +1,21 @@
-import type { PlanPriceInfo, SubscriptionInfo } from "$lib/api";
+import {
+  billingApi,
+  type BillingPlansResponse,
+  type PlanPriceInfo,
+  type SubscriptionInfo,
+} from "$lib/api";
+
+export const EMPTY_BILLING_PLANS: BillingPlansResponse = {
+  configured: false,
+  trialDays: 14,
+  plans: { monthly: null, yearly: null },
+};
+
+export async function getPlansSafe(
+  fetchFn?: typeof fetch,
+): Promise<BillingPlansResponse> {
+  return billingApi.getPlans(fetchFn).catch(() => EMPTY_BILLING_PLANS);
+}
 
 export function formatPrice(unitAmount: number, currency: string): string {
   const amount = unitAmount / 100;
@@ -74,4 +91,36 @@ export function formatIntervalLabel(
   if (interval === "year") return "Yearly";
   if (interval === "month") return "Monthly";
   return "—";
+}
+
+export function formatSubscriptionSummary(
+  sub?: SubscriptionInfo | null,
+): string {
+  if (!sub) {
+    return "Choose a monthly or yearly plan to activate your Hold My Mail inbox.";
+  }
+  if (sub.isAdminBypass && sub.status === "none") {
+    return "Full access is enabled for your admin account.";
+  }
+  if (sub.status === "trialing") {
+    return `${formatIntervalLabel(sub.interval)} plan · Free trial ends ${formatBillingDate(
+      sub.trialEnd ?? sub.currentPeriodEnd,
+    )}.`;
+  }
+  if (sub.status === "active") {
+    const timing = sub.cancelAtPeriodEnd
+      ? `Access until ${formatBillingDate(sub.currentPeriodEnd)}`
+      : `Renews ${formatBillingDate(sub.currentPeriodEnd)}`;
+    return `${formatIntervalLabel(sub.interval)} plan · ${timing}.`;
+  }
+  if (sub.status === "past_due" || sub.status === "unpaid") {
+    return "Payment failed. Update your payment method to restore access.";
+  }
+  if (sub.status === "canceled") {
+    return "Your subscription has ended. Choose a plan to resubscribe.";
+  }
+  if (sub.status === "none") {
+    return "Choose a monthly or yearly plan to activate your Hold My Mail inbox.";
+  }
+  return `Status: ${getSubscriptionBadge(sub).label}`;
 }

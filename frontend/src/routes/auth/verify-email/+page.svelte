@@ -50,10 +50,6 @@
 
 <style>
   h1 {
-    margin: 0 0 1.25rem;
-    font-weight: 700;
-    font-size: 1.55rem;
-    letter-spacing: -0.025em;
     text-align: center;
   }
 
@@ -63,19 +59,7 @@
     text-align: center;
   }
 
-  .btn {
-    width: 100%;
-    padding: 0.78rem 1.25rem;
-    font-weight: 700;
-    font-size: 0.96rem;
-  }
-
   .back {
-    display: block;
-    margin-top: 1rem;
     color: var(--accent);
-    font-weight: 600;
-    font-size: var(--fs-sm);
-    text-align: center;
   }
 </style>

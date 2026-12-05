@@ -82,4 +82,54 @@
     padding: clamp(1.5rem, 4vw, 2.25rem);
     width: 100%;
   }
+
+  .auth-container :global(:where(h1)) {
+    margin: 0 0 1.25rem;
+    font-weight: 700;
+    font-size: 1.55rem;
+    letter-spacing: -0.025em;
+  }
+
+  .auth-container :global(:where(form)) {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .auth-container :global(:where(label)) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 0.88rem;
+  }
+
+  .auth-container :global(:where(input:not([type="radio"]))) {
+    padding: 0.72rem 0.85rem;
+    font-weight: 400;
+    font-size: 0.96rem;
+  }
+
+  .auth-container :global(:where(.btn)) {
+    width: 100%;
+    padding: 0.78rem 1.25rem;
+    font-weight: 700;
+    font-size: 0.96rem;
+  }
+
+  .auth-container :global(:where(.links)) {
+    margin: 1.25rem 0 0;
+    color: var(--ink-muted);
+    font-size: var(--fs-sm);
+    text-align: center;
+  }
+
+  .auth-container :global(:where(.back)) {
+    display: block;
+    margin-top: 1rem;
+    font-weight: 600;
+    font-size: var(--fs-sm);
+    text-align: center;
+  }
 </style>
