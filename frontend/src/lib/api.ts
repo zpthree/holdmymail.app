@@ -427,6 +427,7 @@ export interface Link {
   ogSiteName?: string;
   favicon?: string;
   hidden?: boolean;
+  favorite?: boolean;
   publishedAt?: number;
   _creationTime: number;
 }
@@ -435,7 +436,7 @@ export interface Link {
 export type LinkTag = Pick<Tag, "_id" | "name" | "color">;
 
 /** Link as returned by the public feed (no owner fields) */
-export type PublicLink = Omit<Link, "userId" | "hidden" | "screenshot" | "tags"> & {
+export type PublicLink = Omit<Link, "userId" | "hidden" | "favorite" | "screenshot" | "tags"> & {
   tags: LinkTag[];
 };
 
@@ -460,6 +461,9 @@ function linkListQuery(limit: number, cursor?: string, tags: string[] = []) {
 
 // Link API
 export const linkApi = {
+  createPrivateShare: (id: string, token: string) =>
+    api<{ key: string }>(`/link/${encodeURIComponent(id)}/share`, { method: "POST", token }),
+
   list: (token: string, fetch?: typeof globalThis.fetch) => api<Link[]>("/link", { token, fetch }),
 
   listPaginated: (
@@ -497,6 +501,7 @@ export const linkApi = {
       description?: string;
       tags?: string[];
       hidden?: boolean;
+      favorite?: boolean;
     },
     token: string,
   ) => api<Link>(`/link/${encodeURIComponent(id)}`, { method: "PUT", body: data, token }),

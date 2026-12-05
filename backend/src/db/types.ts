@@ -120,6 +120,7 @@ export interface DigestDoc {
 }
 
 export interface LinkDoc {
+  privateShareKey?: string;
   screenshot?: string;
   userId: string;
   url: string;
@@ -132,6 +133,7 @@ export interface LinkDoc {
   ogSiteName?: string;
   favicon?: string;
   hidden?: boolean;
+  favorite?: boolean;
   publishedAt?: number;
   _creationTime: number;
 }
