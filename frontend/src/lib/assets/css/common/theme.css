@@ -43,6 +43,7 @@
   --bg-color: var(--surface);
   --bg-color-2: var(--surface);
   --newsprint-texture: url("/newsprint-texture.svg");
+  --paper-surface: light-dark(#fbfaf6, #212125);
   --text-color: var(--ink);
 
   --font-body: "EB Garamond", serif;

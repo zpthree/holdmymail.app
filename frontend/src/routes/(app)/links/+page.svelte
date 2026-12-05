@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HeroIcon from "$lib/components/HeroIcon.svelte";
   import DeleteLinksButton from "$lib/components/DeleteLinksButton.svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { linkApi, type Link } from "$lib/api";
@@ -27,6 +28,7 @@
     loadingMore = false;
     extraLinks = [];
     linkOverrides = {};
+    favoriteOverrides = {};
     selected = new Set();
   });
 
@@ -34,11 +36,15 @@
     Record<string, { hidden: boolean; publishedAt?: number }>
   >({});
 
+  let favoriteOverrides = $state<Record<string, boolean>>({});
   let links = $derived.by<Link[]>(() => {
     const seen = new Set(data.links.map((l) => l._id));
     const unique = extraLinks.filter((l) => !seen.has(l._id));
     const merged = [...data.links, ...unique].map((link) => {
       const override = linkOverrides[link._id];
+      if (favoriteOverrides[link._id] !== undefined) {
+        link = { ...link, favorite: favoriteOverrides[link._id] };
+      }
       if (!override) return link;
       return {
         ...link,
@@ -137,6 +143,24 @@
       deleteError = err instanceof Error ? err.message : "Failed to delete links";
     } finally {
       deleting = false;
+    }
+  }
+
+  const pendingFavorites = new SvelteSet<string>();
+  let favoriteError = $state("");
+
+  async function setFavorite(id: string, favorite: boolean) {
+    if (pendingFavorites.has(id)) return;
+    favoriteError = "";
+    pendingFavorites.add(id);
+    try {
+      if (!$auth.token) throw new Error("Sign in required");
+      await linkApi.update(id, { favorite }, $auth.token);
+      favoriteOverrides[id] = favorite;
+    } catch {
+      favoriteError = "Couldn’t update your favorite. Please try again.";
+    } finally {
+      pendingFavorites.delete(id);
     }
   }
 
@@ -244,7 +268,7 @@
       {/if}
       {#if feedUrl}
         <div class="feed-actions">
-          <a href={feedUrl} class="feed-link">Public feed ↗</a>
+          <a href={feedUrl} class="feed-link">Public feed <HeroIcon name="arrow-top-right-on-square" /></a>
           <ShareButton
             path={feedUrl}
             title={filtering
@@ -268,10 +292,13 @@
       {/if}
     </div>
   {:else}
+    {#if favoriteError}<p role="alert">{favoriteError}</p>{/if}
     {#if visibilityError}
       <p role="alert">{visibilityError}</p>
     {/if}
     <LinkList
+      layout="grid"
+      inlineActions
       {links}
       tagHref={(tag) => tagFilterHref("/links", [tag.name])}
       detailsHref={(link) => `/links/${link._id}`}
@@ -280,6 +307,8 @@
       onToggleSelect={toggleSelect}
       onSetHidden={setHidden}
       {pendingVisibility}
+      onFavorite={setFavorite}
+      {pendingFavorites}
     />
 
     {#if hasMore}
@@ -295,8 +324,8 @@
 <style>
   .links-list {
     margin: 0 auto;
-    padding: clamp(1.75rem, 4vw, 2.75rem) clamp(1.25rem, 4vw, 2rem) 3.5rem;
-    max-width: var(--container-width);
+    padding: clamp(1.75rem, 4vw, 2.75rem) clamp(1.25rem, 4vw, 2.5rem) 3.5rem;
+    max-width: var(--shell-width);
   }
 
   header {

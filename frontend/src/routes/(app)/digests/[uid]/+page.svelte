@@ -1,18 +1,19 @@
 <script lang="ts">
-  import { lockDialogScroll } from "$lib/modalScrollLock";
+  import { tooltip } from "$lib/tooltip";
   import { safeHttpUrl } from "$lib/safeUrl";
   import { auth } from "$lib/stores/auth";
-  import { pushState } from "$app/navigation";
+  import { activeDigestTransitionId } from "$lib/stores/digestTransition";
+  import { activeEmailTransitionId } from "$lib/stores/emailTransition";
   import { page } from "$app/state";
   import { refreshUnread } from "$lib/stores/inbox";
   import { emailApi, type DigestDetail } from "$lib/api";
-  import { getCachedEmail, prefetchEmail, updateCachedEmail } from "$lib/stores/emailCache";
+  import { prefetchEmail, updateCachedEmail } from "$lib/stores/emailCache";
+  import EmailDialog from "$lib/components/EmailDialog.svelte";
   import SourceAvatar from "$lib/components/SourceAvatar.svelte";
   import Logo from "$lib/components/StampLogo.svelte";
   import SEO from "$lib/components/SEO.svelte";
   import { contrastInk } from "$lib/contrastInk";
   import { sourceFavicon } from "$lib/sourceFavicon";
-  import InboxUID from "../../inbox/[uid]/+page.svelte";
   import { tagFilterHref } from "$lib/tagFilter";
 
   type DigestEmail = DigestDetail["emailGroups"][number]["emails"][number];
@@ -26,23 +27,10 @@
 
   let digest = $derived(data.digest);
   const uid = $derived(page.params.uid);
-  let requestId = 0;
-  let closing = false;
-  let trigger: HTMLAnchorElement | null = null;
+  let emailDialog: EmailDialog | undefined = $state();
 
   function emailHref(emailId: string) {
     return `/inbox/${encodeURIComponent(emailId)}?from=${encodeURIComponent(`/digests/${uid}`)}`;
-  }
-
-  function showEmailDialog(dialog: HTMLDialogElement) {
-    closing = false;
-    dialog.showModal();
-    return {
-      destroy() {
-        dialog.close();
-        trigger?.focus({ preventScroll: true });
-      },
-    };
   }
 
   let overrides = $derived.by((): Record<string, boolean> => {
@@ -74,35 +62,8 @@
     }
   }
 
-  async function openEmail(event: MouseEvent, emailId: string) {
-    if (
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey ||
-      !$auth.token
-    )
-      return;
-    event.preventDefault();
-    const id = ++requestId;
-    const link = event.currentTarget as HTMLAnchorElement;
-    const currentUrl = page.url.href;
-    const token = $auth.token;
-    errors[emailId] = "";
-    try {
-      const email = await getCachedEmail(emailId, token);
-      if (id !== requestId || currentUrl !== page.url.href || token !== $auth.token) return;
-      trigger = link;
-      pushState(emailHref(emailId), { selected: { email, from: `/digests/${uid}` } });
-    } catch {
-      if (id === requestId) errors[emailId] = "Couldn’t open this email. Please try again.";
-    }
-  }
-
-  function closeEmail() {
-    if (closing || !page.state.selected) return;
-    closing = true;
-    history.back();
+  function openEmail(event: MouseEvent, emailId: string) {
+    return emailDialog?.open(event, emailId);
   }
 
   function hideMedia(img: HTMLImageElement) {
@@ -318,7 +279,7 @@
       type="button"
       class="read-toggle"
       disabled={!$auth.token || pending[email.id]}
-      title={read ? "Mark as unread" : "Mark as read"}
+      use:tooltip={read ? "Mark as unread" : "Mark as read"}
       aria-label={`Mark ${email.subject || "this email"} as ${read ? "unread" : "read"}`}
       onclick={() => setRead(email.id, !read)}
     >
@@ -382,28 +343,18 @@
   />
 {/if}
 
-{#if digest && page.state.selected}
-  <dialog
-    class="email-dialog"
-    use:showEmailDialog
-    use:lockDialogScroll
-    closedby="any"
-    aria-label={page.state.selected.email?.subject || "Email"}
-    oncancel={(event) => {
-      event.preventDefault();
-      closeEmail();
-    }}
-  >
-    <InboxUID
-      data={page.state.selected}
-      onRead={(id) => recordRead(id, true)}
-      onClose={closeEmail}
-      shallow
-    />
-  </dialog>
-{/if}
+<EmailDialog
+  bind:this={emailDialog}
+  from={`/digests/${uid}`}
+  enabled={Boolean(digest)}
+  onRead={(id) => recordRead(id, true)}
+  onError={(id, msg) => (errors[id] = msg)}
+/>
 
-  <div class="digest-container">
+  <div
+    class="digest-container"
+    class:digest-transitioning={$activeDigestTransitionId === uid}
+  >
 
     {#if digest}
       <article class="newspaper">
@@ -414,7 +365,7 @@
               <Logo />
             </div>
             <span class="edition-meta edition-counts">
-              {digest.emailCount} {digest.emailCount === 1 ? "Story" : "Stories"}{#if digest.links.length}
+              {digest.emailCount} {digest.emailCount === 1 ? "Email" : "Emails"}{#if digest.links.length}
                 · {digest.links.length} {digest.links.length === 1 ? "Link" : "Links"}{/if}
             </span>
           </div>
@@ -432,14 +383,18 @@
           {@const lead = paper.lead}
           {@const leadRead = overrides[lead.id] ?? lead.read}
           {@const leadImage = safeHttpUrl(lead.previewImage)}
-          <section class="featured-section" aria-label="Featured stories">
+          <section class="featured-section" aria-label="Featured emails">
             <div class="section-bar">
               <span class="section-kicker">Featured</span>
               <span class="section-meta">Front Page</span>
             </div>
 
             <div class="featured-grid" class:solo={!paper.secondary.length}>
-              <article class="lead-story" id={`email-${lead.id}`}>
+              <article
+                class="lead-story"
+                class:email-transitioning={$activeEmailTransitionId === lead.id && !page.state.selected}
+                id={`email-${lead.id}`}
+              >
                 <div class="story-eyebrow">
                   {@render kickerLabel(lead.tag)}
                   {@render readToggleButton(lead, leadRead)}
@@ -502,7 +457,11 @@
                       email.id === paper.railImageId
                         ? safeHttpUrl(email.previewImage)
                         : null}
-                    <article class="rail-story" id={`email-${email.id}`}>
+                    <article
+                      class="rail-story"
+                      class:email-transitioning={$activeEmailTransitionId === email.id && !page.state.selected}
+                      id={`email-${email.id}`}
+                    >
                       <div class="story-eyebrow">
                         {@render kickerLabel(email.tag)}
                         {@render readToggleButton(email, read)}
@@ -570,7 +529,7 @@
                 <div class="section-bar">
                   <h2 class="section-heading">
                     {#if !group.tag}
-                      More Stories
+                      More Emails
                     {:else if group.tag === "Other"}
                       {group.tag}
                     {:else}
@@ -579,7 +538,7 @@
                   </h2>
                   <span class="section-meta">
                     {group.emails.length}
-                    {group.emails.length === 1 ? "story" : "stories"}
+                    {group.emails.length === 1 ? "email" : "emails"}
                   </span>
                 </div>
 
@@ -593,6 +552,7 @@
                     <li
                       class="story-card"
                       class:has-media={Boolean(showImg)}
+                      class:email-transitioning={$activeEmailTransitionId === email.id && !page.state.selected}
                       id={`email-${email.id}`}
                     >
                       <div class="story-eyebrow">
@@ -735,6 +695,13 @@
     margin: 0 auto;
     padding: clamp(1.25rem, 3.5vw, 2.25rem) clamp(0.9rem, 3vw, 2rem) 3.5rem;
     max-width: var(--shell-width);
+    background-color: var(--paper-surface);
+    background-image: var(--newsprint-texture);
+    background-size: 400px 400px;
+  }
+
+  .digest-container.digest-transitioning {
+    view-transition-name: digest-sheet;
   }
 
   /* Broadsheet container */
@@ -1266,41 +1233,9 @@
     }
   }
 
-  .email-dialog {
-    position: fixed;
-    inset: 0;
-    width: min(var(--container-width), calc(100% - 1.5rem));
-    max-height: calc(100dvh - 1.5rem);
-    margin: auto;
-    border: 0;
-    padding: 0;
-    background: transparent;
-    overflow: visible;
-  }
-
-  @media (min-width: 768px) {
-    .email-dialog {
-      width: min(var(--container-width), calc(100% - 7.5rem));
-    }
-  }
-
-  .email-dialog[open] {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .email-dialog::backdrop {
-    background-color: light-dark(rgb(255 255 255 / 72%), rgb(0 0 0 / 72%));
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .email-dialog[open]::backdrop {
-      animation: fade-in 60ms ease-out;
-    }
-  }
-
-  @keyframes fade-in {
-    from { opacity: 0; }
-    to { opacity: 1; }
+  .lead-story.email-transitioning,
+  .rail-story.email-transitioning,
+  .story-card.email-transitioning {
+    view-transition-name: email-sheet;
   }
 </style>

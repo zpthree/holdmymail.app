@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tooltip } from "$lib/tooltip";
   let { hidden = false, linkTitle, disabled = false, onclick }: {
     hidden?: boolean;
     linkTitle: string;
@@ -8,7 +9,7 @@
   let action = $derived(hidden ? "Show on public feed" : "Hide from public feed");
 </script>
 
-<button type="button" class="visibility-toggle" title={action}
+<button type="button" class="btn btn-white visibility-toggle" use:tooltip={action}
   aria-label={action + " — " + linkTitle} {disabled} {onclick}>
   <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"
     fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
@@ -20,25 +21,9 @@
 
 <style>
   .visibility-toggle {
-    display: inline-grid;
-    place-items: center;
     width: 2rem;
     height: 2rem;
-    border: 0;
-    border-radius: var(--br-md);
-    background: transparent;
-    color: var(--ink-muted);
-    cursor: pointer;
-  }
-
-  .visibility-toggle:hover,
-  .visibility-toggle:focus-visible {
-    background: var(--surface-subtle);
-    color: var(--accent);
-  }
-
-  .visibility-toggle:disabled {
-    opacity: 0.5;
-    cursor: wait;
+    padding: 0;
+    border: 1px solid var(--border-strong);
   }
 </style>

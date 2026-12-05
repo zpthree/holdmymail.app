@@ -1,8 +1,14 @@
 <script lang="ts">
+  import { tooltip } from "$lib/tooltip";
+  import { tick } from "svelte";
+  import LinkActionLabel from "$lib/components/LinkActionLabel.svelte";
+  import LinkDetailLayout from "$lib/components/LinkDetailLayout.svelte";
+  import HeroIcon from "$lib/components/HeroIcon.svelte";
   import { safeHttpUrl, safeScreenshotUrl } from "$lib/safeUrl";
   import DeleteLinksButton from "$lib/components/DeleteLinksButton.svelte";
   import LinkComments from "$lib/components/LinkComments.svelte";
-  import LinkImagePreview from "$lib/components/LinkImagePreview.svelte";
+  import LinkMediaPreview from "$lib/components/LinkMediaPreview.svelte";
+  import FavoriteButton from "$lib/components/FavoriteButton.svelte";
   import LinkVisibilityButton from "$lib/components/LinkVisibilityButton.svelte";
   import { auth } from "$lib/stores/auth";
   import { linkApi, type Link } from "$lib/api";
@@ -18,6 +24,10 @@
   let image = $derived(safeScreenshotUrl(link?.screenshot) || safeHttpUrl(link?.ogImage));
   let error = $state("");
   let deleting = $state(false);
+  let editingTagsFor = $state<string | null>(null);
+  let tagDraft = $state("");
+  let tagError = $state("");
+  let savingTags = $state(false);
   let updatingVisibility = $state(false);
   let linksPublic = $derived(Boolean(data.user?.linksPublic));
 
@@ -37,6 +47,71 @@
       return new URL(url).hostname.replace(/^www\./, "");
     } catch {
       return url;
+    }
+  }
+
+  let tagInput = $state<HTMLTextAreaElement>();
+  let tagButton = $state<HTMLButtonElement>();
+
+  function closeTagEditor() {
+    editingTagsFor = null;
+    tagButton?.focus();
+  }
+
+  async function toggleTagEditor(current: Link) {
+    if (editingTagsFor === current._id) {
+      closeTagEditor();
+      return;
+    }
+    tagDraft = current.tags.map((tag) => tag.name).join("\n");
+    tagError = "";
+    editingTagsFor = current._id;
+    await tick();
+    tagInput?.focus();
+  }
+
+  async function saveTags(event: SubmitEvent) {
+    event.preventDefault();
+    const id = editingTagsFor;
+    const token = $auth.token || data.token;
+    if (!id || id !== link?._id || savingTags || savingFavorite || !token) return;
+
+    const tags = [...new Set(tagDraft.split("\n").map((name) => name.trim()).filter(Boolean))];
+    if (tags.length > 50 || tags.some((name) => name.length > 100)) {
+      tagError = "Use up to 50 tags with at most 100 characters each.";
+      return;
+    }
+    savingTags = true;
+    tagError = "";
+    try {
+      const updated = await linkApi.update(id, { tags }, token);
+      if (link?._id === id) link = updated;
+      editingTagsFor = null;
+      savingTags = false;
+      await tick();
+      tagButton?.focus();
+    } catch (err) {
+      tagError = err instanceof Error ? err.message : "Failed to save tags";
+    } finally {
+      savingTags = false;
+    }
+  }
+
+  let savingFavorite = $state(false);
+
+  async function toggleFavorite(current: Link) {
+    const token = $auth.token || data.token;
+    if (savingFavorite || !token) return;
+    savingFavorite = true;
+    error = "";
+    try {
+      const favorite = !current.favorite;
+      await linkApi.update(current._id, { favorite }, token);
+      if (link?._id === current._id) link = { ...link, favorite };
+    } catch {
+      error = "Couldn’t update your favorite. Please try again.";
+    } finally {
+      savingFavorite = false;
     }
   }
 
@@ -83,121 +158,146 @@
 
 <div class="link-detail">
   <div class="back-nav">
-    <a href="/links">← Back to Links</a>
-    {#if link}
-      <div class="header-actions">
-        {#if linksPublic && !link.hidden && data.user?.username}
-          <ShareButton path={`/feed/${encodeURIComponent(data.user.username)}/links/${link._id}`}
-            title={link.title || link.ogTitle || link.url} label="Share link" />
-        {/if}
-        <LinkVisibilityButton
-          hidden={link.hidden}
-          linkTitle={link.title || link.ogTitle || link.url}
-          disabled={updatingVisibility}
-          onclick={toggleHidden}
-        />
-      </div>
-    {/if}
+    <a href="/links"><HeroIcon name="arrow-left" /> Back to Links</a>
   </div>
 
   {#if !link}
     <p class="error">Link not found</p>
   {:else}
-    <header>
-      <h1>{link.title || link.ogTitle || link.url}</h1>
-      <div class="meta">
-        {#if safeHttpUrl(link.favicon)}
-          <img
-            src={safeHttpUrl(link.favicon) ?? undefined}
-            alt=""
-            class="favicon"
-            width="16"
-            height="16"
-            onerror={(e) => {
-              const target = e.currentTarget as HTMLImageElement;
-              target.style.display = "none";
-            }}
-          />
+    {@const current = link}
+    <LinkDetailLayout>
+      {#snippet actions()}
+        {#if linksPublic && !current.hidden && data.user?.username}
+          <ShareButton path={`/feed/${encodeURIComponent(data.user.username)}/links/${current._id}`}
+            title={current.title || current.ogTitle || current.url} label="Share link" />
+        {:else if data.token}
+          <ShareButton path={async () => {
+            const { key } = await linkApi.createPrivateShare(current._id, data.token!);
+            return `/shared/${current._id}/${key}`;
+          }} title={current.title || current.ogTitle || current.url} label="Share private link" />
         {/if}
+        <FavoriteButton favorite={current.favorite} title={current.title || current.ogTitle || current.url}
+          disabled={savingFavorite || updatingVisibility || savingTags} onclick={() => toggleFavorite(current)} />
+        <LinkVisibilityButton
+          hidden={current.hidden}
+          linkTitle={current.title || current.ogTitle || current.url}
+          disabled={updatingVisibility || savingTags || savingFavorite}
+          onclick={toggleHidden}
+        />
         <a
-          href={safeHttpUrl(link.url) ?? undefined}
+          href={safeHttpUrl(current.url) ?? undefined}
           target="_blank"
           rel="noopener noreferrer"
-          class="url"
+          class="btn btn-white" use:tooltip={"Open link"}
         >
-          {link.ogSiteName || hostname(link.url)}
+          <LinkActionLabel icon="arrow-top-right-on-square" label="Open Link" />
         </a>
-        <span class="date">{formatDate(link.publishedAt ?? link._creationTime)}</span>
-      </div>
-    </header>
-
-    {#if image}
-      <div class="link-image">
-        {#key image}
-          <LinkImagePreview
-            src={image}
-            alt={link.screenshot ? "Screenshot of the pinned spot" : link.ogTitle || link.title || "Link preview"}
-            cropped={!link.screenshot}
-          />
-        {/key}
-      </div>
-    {/if}
-
-    {#if link.tags.length > 0}
-      <div class="tags">
-        {#each link.tags as tag}
-          <a href={tagFilterHref("/links", [tag.name])} class="tag"
-            ><TagHash /><span>{tagLabel(tag.name)}</span></a
+        <div class="tag-action">
+          <button type="button" class="btn btn-white" bind:this={tagButton}
+            use:tooltip={current.tags.length ? "Edit tags" : "Add tags"}
+            aria-expanded={editingTagsFor === current._id}
+            disabled={savingTags || savingFavorite} onclick={() => toggleTagEditor(current)}>
+            <LinkActionLabel icon="tag" label={current.tags.length ? "Edit tags" : "Add tags"} />
+          </button>
+          {#if editingTagsFor === current._id}
+            <form class="tag-editor" onsubmit={saveTags}>
+              <label for="link-tags">Tags (one per line)</label>
+              <textarea id="link-tags" rows="3" bind:this={tagInput} bind:value={tagDraft} disabled={savingTags}></textarea>
+              <div class="actions">
+                <button class="btn btn-white" disabled={savingTags || updatingVisibility || savingFavorite}>
+                  {savingTags ? "Saving…" : "Save tags"}
+                </button>
+                <button type="button" class="btn btn-white" disabled={savingTags} onclick={closeTagEditor}>Cancel</button>
+              </div>
+              {#if tagError}<p class="error" role="alert">{tagError}</p>{/if}
+            </form>
+          {/if}
+        </div>
+        <DeleteLinksButton {deleting} onconfirm={handleDelete} />
+      {/snippet}
+      <header>
+        <h1>{link.title || link.ogTitle || link.url}</h1>
+        <div class="meta">
+          {#if safeHttpUrl(link.favicon)}
+            <img
+              src={safeHttpUrl(link.favicon) ?? undefined}
+              alt=""
+              class="favicon"
+              width="16"
+              height="16"
+              onerror={(e) => {
+                const target = e.currentTarget as HTMLImageElement;
+                target.style.display = "none";
+              }}
+            />
+          {/if}
+          <a
+            href={safeHttpUrl(link.url) ?? undefined}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="url"
           >
-        {/each}
+            {link.ogSiteName || hostname(link.url)} <HeroIcon name="arrow-top-right-on-square" />
+          </a>
+          <span class="date">{formatDate(link.publishedAt ?? link._creationTime)}</span>
+        </div>
+      </header>
+
+      <div class="link-media">
+        <LinkMediaPreview
+          url={link.url}
+          title={link.title || link.ogTitle || link.url}
+          {image}
+          screenshot={Boolean(safeScreenshotUrl(link.screenshot))}
+          alt={link.screenshot ? "Screenshot of the pinned spot" : link.ogTitle || link.title || "Link preview"}
+          cropped={!link.screenshot}
+        />
       </div>
-    {/if}
 
-    {#if link.description || link.ogDescription}
-      <div class="description">
-        <p>{link.description || link.ogDescription}</p>
-      </div>
-    {/if}
-
-    <div class="actions">
-      <a
-        href={safeHttpUrl(link.url) ?? undefined}
-        target="_blank"
-        rel="noopener noreferrer"
-        class="btn btn-white"
-      >
-        Open Link
-      </a>
-      <DeleteLinksButton {deleting} onconfirm={handleDelete} />
-    </div>
-
-    <p class="visibility">
-      {#if link.hidden}
-        Hidden from your public feed.
-      {:else if linksPublic}
-        Visible on your <a href="/feed/{data.user?.username}">public feed</a>.
-      {:else}
-        Your links feed is private. You can share it from your
-        <a href="/user/{data.user?.username}">account settings</a>.
+      {#if link.tags.length}
+        <div class="tags">
+          {#each link.tags as tag}
+            <a href={tagFilterHref("/links", [tag.name])} class="tag"
+              ><TagHash /><span>{tagLabel(tag.name)}</span></a
+            >
+          {/each}
+        </div>
       {/if}
-    </p>
 
-    {#if error}
-      <p class="error">{error}</p>
-    {/if}
+      {#if link.description || link.ogDescription}
+        <div class="description">
+          <p>{link.description || link.ogDescription}</p>
+        </div>
+      {/if}
 
-    {#key link._id}
-      <LinkComments
-        comments={data.comments}
-        currentUsername={data.user?.username ?? null}
-        isLinkOwner={true}
-        canComment={Boolean(data.token && data.user)}
-        onCreate={(body, parentId) =>
-          linkApi.createComment(link!._id, { body, parentId }, data.token!)}
-        onDelete={async (commentId) =>
-          (await linkApi.deleteComment(link!._id, commentId, data.token!)).deletedIds}
-      />
-    {/key}
+      <p class="visibility">
+        {#if link.hidden}
+          Hidden from your public feed.
+        {:else if linksPublic}
+          Visible on your <a href="/feed/{data.user?.username}">public feed</a>.
+        {:else}
+          Your links feed is private. You can share it from your
+          <a href="/user/{data.user?.username}">account settings</a>.
+        {/if}
+      </p>
+
+      {#if error}
+        <p class="error">{error}</p>
+      {/if}
+
+      {#key link._id}
+        <LinkComments
+          comments={data.comments}
+          currentUsername={data.user?.username ?? null}
+          isLinkOwner={true}
+          canComment={Boolean(data.token && data.user)}
+          onCreate={(body, parentId) =>
+            linkApi.createComment(link!._id, { body, parentId }, data.token!)}
+          onDelete={async (commentId) =>
+            (await linkApi.deleteComment(link!._id, commentId, data.token!)).deletedIds}
+        />
+      {/key}
+    </LinkDetailLayout>
   {/if}
 </div>
 
@@ -208,7 +308,6 @@
     max-width: var(--container-width);
   }
 
-  .header-actions { display: flex; align-items: center; gap: .4rem; }
 
   .back-nav {
     display: flex;
@@ -269,17 +368,10 @@
     }
   }
 
-  .url,
-  .btn.btn-white {
-    &::after {
-      margin-left: 0.2rem;
-      content: "↗";
-      font-weight: 700;
-      font-size: 0.8em;
-    }
-  }
 
-  .link-image:not(:empty) {
+  .link-media:not(:empty) {
+    display: grid;
+    gap: 1rem;
     margin-bottom: 1.5rem;
   }
 
@@ -287,7 +379,44 @@
     color: var(--ink-subtle);
   }
 
+  .tag-editor {
+    display: grid;
+    gap: 0.5rem;
+    position: absolute;
+    z-index: 1;
+    bottom: calc(100% + 0.5rem);
+    left: 0;
+    width: min(18rem, 100%);
+    padding: 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+  }
+
+  .tag-editor textarea {
+    width: 100%;
+    resize: vertical;
+  }
+
+  @media (min-width: 900px) {
+    .tag-action { position: relative; }
+
+    .tag-action > button {
+      width: 2.5rem;
+      height: 2.5rem;
+      padding: 0;
+      font-size: 1.125rem;
+    }
+
+    .tag-editor {
+      inset: 0 calc(100% + 0.5rem) auto auto;
+      width: 18rem;
+      max-height: 50dvh;
+      overflow-y: auto;
+    }
+  }
+
   .tags {
+    align-items: center;
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HeroIcon from "$lib/components/HeroIcon.svelte";
   import { enhance } from "$app/forms";
   import { page } from "$app/state";
   import { computeYearlySavingsPercent, formatPrice } from "$lib/billing";
@@ -85,7 +86,7 @@
     <p class="error">{form.error}</p>
   {/if}
   {#if form?.resent}
-    <p class="success centered">✓ Verification email sent!</p>
+    <p class="success centered"><HeroIcon name="check" /> Verification email sent!</p>
   {/if}
   <p class="links">
     <a href="/auth/login">Back to login</a>

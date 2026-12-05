@@ -117,6 +117,16 @@ function createLinksMock(initial: StoredLink[] = []) {
 
 afterEach(() => mock.restore());
 
+test("an existing link can be favorited and unfavorited", async () => {
+  const _id = new ObjectId();
+  createLinksMock([{ _id, userId: "owner", url: "https://example.test", _creationTime: 1000 }]);
+  const id = _id.toHexString();
+  for (const favorite of [true, false]) {
+    await linksDb.update(id, { favorite });
+    expect((await linksDb.getById(id))?.favorite).toBe(favorite);
+  }
+});
+
 describe("resolvePublishedAt", () => {
   test("sets publishedAt only on the first time a hidden link becomes public", () => {
     // Hidden link made public for the first time

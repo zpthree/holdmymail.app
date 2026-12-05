@@ -25,6 +25,13 @@ type Env = {
 
 export const linkRoutes = new Hono<Env>();
 
+linkRoutes.get("/shared/:id/:key", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const link = await links.getPrivateShare(c.req.param("id"), c.req.param("key"));
+  if (!link) return c.json({ error: "Link not found" }, 404);
+  return c.json(link);
+});
+
 linkRoutes.use("*", authMiddleware);
 linkRoutes.use("*", subscriptionMiddleware);
 
@@ -377,6 +384,13 @@ linkRoutes.delete("/:id/comments/:commentId", async (c) => {
   return c.json({ deletedIds });
 });
 
+linkRoutes.post("/:id/share", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const key = await links.createPrivateShare(c.get("userId"), c.req.param("id"));
+  if (!key) return c.json({ error: "Link not found" }, 404);
+  return c.json({ key });
+});
+
 // GET /link/:id - Get a specific link
 linkRoutes.get("/:id", async (c) => {
   const userId = c.get("userId");
@@ -414,6 +428,10 @@ linkRoutes.put("/:id", async (c) => {
     return c.json({ error: "A valid http(s) URL is required" }, 400);
   }
 
+  if (body.favorite !== undefined && typeof body.favorite !== "boolean") {
+    return c.json({ error: "favorite must be a boolean" }, 400);
+  }
+
   // Resolve tag names to IDs if provided
   if (body.tags !== undefined && !validTagNames(body.tags)) return c.json({ error: "Invalid tags" }, 400);
   const tagIds = body.tags ? await resolveTagNames(userId, body.tags) : undefined;
@@ -424,6 +442,7 @@ linkRoutes.put("/:id", async (c) => {
     description:
       typeof body.description === "string" ? body.description : undefined,
     tagIds,
+    favorite: body.favorite,
     hidden: typeof body.hidden === "boolean" ? body.hidden : undefined,
   });
 

@@ -22,6 +22,7 @@ const link = {
   userId: user._id.toHexString(),
   url: "https://example.test/article",
   screenshot,
+  favorite: true,
 };
 const publicPath = `/public/${user.username}/links/${link._id}`;
 const privatePath = `/link/${link._id}`;
@@ -30,12 +31,14 @@ function mockCollections({
   linksPublic = true,
   hidden,
 }: { linksPublic?: boolean; hidden?: boolean } = {}) {
+  let privateShareKey: string | undefined;
   const findLink = (
-    filter: { _id: ObjectId; userId?: string; hidden?: { $ne: boolean } },
+    filter: { _id: ObjectId; userId?: string; hidden?: { $ne: boolean }; privateShareKey?: string },
     options?: { projection?: { screenshot?: number } },
   ) => {
     if (
       !link._id.equals(filter._id) ||
+      (filter.privateShareKey !== undefined && filter.privateShareKey !== privateShareKey) ||
       (filter.userId && filter.userId !== link.userId) ||
       (filter.hidden && filter.hidden.$ne === hidden)
     )
@@ -54,6 +57,14 @@ function mockCollections({
       users: { findOne: () => ({ ...user, linksPublic }) },
       links: {
         findOne: findLink,
+        findOneAndUpdate: (
+          filter: { _id: ObjectId; userId: string },
+          pipeline: [{ $set: { privateShareKey: { $ifNull: [string, string] } } }],
+        ) => {
+          if (!link._id.equals(filter._id) || filter.userId !== link.userId) return null;
+          privateShareKey ??= pipeline[0].$set.privateShareKey.$ifNull[1];
+          return { privateShareKey };
+        },
         distinct: async () => [],
       },
       tokens: {
@@ -91,6 +102,7 @@ test("a logged-out visitor receives the screenshot, firstName, and proxied avata
   expect(body.firstName).toBe("Zach");
   expect(body.avatarUrl).toBe(`/public/${user.username}/avatar?s=80`);
   expect(body.link.screenshot).toBe(screenshot);
+  expect(body.link.favorite).toBeUndefined();
 });
 
 test("GET /public/:username/avatar proxies Gravatar for public feed owners without exposing email hashes", async () => {
@@ -166,4 +178,27 @@ test("only the authenticated owner can retrieve a private link screenshot", asyn
   });
   expect(otherResponse.status).toBe(404);
   expect(await otherResponse.json()).toEqual({ error: "Link not found" });
+});
+
+test("anyone with the owner's private share URL can view the link", async () => {
+  mockCollections({ hidden: true, linksPublic: false });
+  const issue = (token: string) => app.request(`${privatePath}/share`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect((await app.request(`${privatePath}/share`, { method: "POST" })).status).toBe(401);
+  expect((await issue("other")).status).toBe(404);
+  const issued = await issue("owner");
+  expect(issued.status).toBe(200);
+  const { key } = await issued.json();
+  expect(typeof key).toBe("string");
+  expect(await (await issue("owner")).json()).toEqual({ key });
+
+  const path = `/link/shared/${link._id}/`;
+  expect((await app.request(path + "incorrect")).status).toBe(404);
+  const shared = await app.request(path + key);
+  expect(shared.status).toBe(200);
+  expect(shared.headers.get("Cache-Control")).toBe("private, no-store");
+  expect((await shared.json()).screenshot).toBe(screenshot);
+  expect((await app.request(publicPath)).status).toBe(404);
 });

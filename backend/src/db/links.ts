@@ -2,7 +2,7 @@ import type { ObjectId, WithId } from "mongodb";
 import { col, serialize, serializeMany, toId } from "./mongo";
 import type { LinkCommentDoc, LinkDoc } from "./types";
 
-const withoutScreenshot = { screenshot: 0 };
+const withoutScreenshot = { screenshot: 0, privateShareKey: 0 };
 const links = () => col<LinkDoc>("links");
 
 export function linkDate(link: Pick<LinkDoc, "publishedAt" | "_creationTime">): number {
@@ -236,7 +236,7 @@ export async function paginatedListByUser(
 
   const pipeline: Record<string, unknown>[] = [
     { $match: matchFilter },
-    { $project: { screenshot: 0 } },
+    { $project: withoutScreenshot },
     {
       $addFields: {
         _sortTime: {
@@ -323,6 +323,26 @@ export async function setHidden(userId: string, ids: string[], hidden: boolean) 
   return result.matchedCount;
 }
 
+export async function createPrivateShare(userId: string, id: string) {
+  const _id = toId(id);
+  if (!_id) return null;
+  const doc = await links().findOneAndUpdate(
+    { _id, userId },
+    [{ $set: { privateShareKey: { $ifNull: ["$privateShareKey", crypto.randomUUID()] } } }],
+    { returnDocument: "after", projection: { privateShareKey: 1 } },
+  );
+  return doc?.privateShareKey ?? null;
+}
+
+export async function getPrivateShare(id: string, key: string) {
+  const _id = toId(id);
+  if (!_id) return null;
+  return serialize(await links().findOne(
+    { _id, privateShareKey: key },
+    { projection: { url: 1, title: 1, ogTitle: 1, description: 1, ogDescription: 1, ogImage: 1, screenshot: 1 } },
+  ));
+}
+
 export async function getPublicById(
   userId: string,
   id: string,
@@ -331,7 +351,7 @@ export async function getPublicById(
   const oid = toId(id);
   if (!oid) return null;
   const doc = includeScreenshot
-    ? await links().findOne({ _id: oid, userId, hidden: { $ne: true } })
+    ? await links().findOne({ _id: oid, userId, hidden: { $ne: true } }, { projection: { privateShareKey: 0 } })
     : await links().findOne<WithId<LinkDoc>>(
         { _id: oid, userId, hidden: { $ne: true } },
         { projection: withoutScreenshot },
@@ -369,6 +389,7 @@ export async function update(
       | "ogSiteName"
       | "favicon"
       | "hidden"
+      | "favorite"
     >
   >,
 ) {

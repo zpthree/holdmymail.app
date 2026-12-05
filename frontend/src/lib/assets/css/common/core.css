@@ -20,9 +20,6 @@ body {
 
 body {
   background-color: var(--bg-color);
-  background-image: var(--newsprint-texture);
-  background-repeat: repeat;
-  background-size: 400px 400px;
   color: var(--text-color);
   font-family: var(--font-body);
   line-height: 1.5;
@@ -143,5 +140,115 @@ button.tag {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
     border-radius: 2px;
+  }
+}
+
+/* Digest & email listing -> detail view transition */
+html[data-digest-transition],
+html[data-email-transition] {
+  scroll-behavior: auto;
+}
+
+html[data-digest-transition]::view-transition-old(root),
+html[data-digest-transition]::view-transition-new(root),
+html[data-email-transition]::view-transition-old(root),
+html[data-email-transition]::view-transition-new(root) {
+  animation-duration: 240ms;
+  animation-timing-function: ease;
+}
+
+::view-transition-group(site-header) {
+  z-index: 20;
+  animation: none;
+}
+
+::view-transition-old(site-header),
+::view-transition-new(site-header) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-group(digest-sheet),
+::view-transition-group(email-sheet) {
+  z-index: 10;
+  animation-duration: 340ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-email-transition^="modal-"]::view-transition-group(email-sheet),
+html[data-email-transition^="modal-"]::view-transition-group(email-modal-actions) {
+  z-index: 30;
+}
+
+::view-transition-image-pair(digest-sheet),
+::view-transition-image-pair(email-sheet) {
+  overflow: clip;
+  background-color: var(--paper-surface);
+  background-image: var(--newsprint-texture);
+  background-size: 400px 400px;
+}
+
+::view-transition-old(digest-sheet),
+::view-transition-new(digest-sheet),
+::view-transition-old(email-sheet),
+::view-transition-new(email-sheet),
+::view-transition-old(email-modal-actions),
+::view-transition-new(email-modal-actions) {
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(digest-sheet),
+::view-transition-new(digest-sheet),
+::view-transition-old(email-sheet),
+::view-transition-new(email-sheet) {
+  width: 100%;
+  height: auto;
+}
+
+::view-transition-old(digest-sheet),
+::view-transition-old(email-sheet),
+::view-transition-old(email-modal-actions) {
+  animation: digest-view-fade-out 220ms ease-out both;
+}
+
+::view-transition-new(digest-sheet),
+::view-transition-new(email-sheet),
+::view-transition-new(email-modal-actions) {
+  animation: digest-view-fade-in 260ms ease-in 40ms both;
+}
+
+@keyframes digest-view-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes digest-view-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(digest-sheet),
+  ::view-transition-old(digest-sheet),
+  ::view-transition-new(digest-sheet),
+  ::view-transition-group(email-sheet),
+  ::view-transition-old(email-sheet),
+  ::view-transition-new(email-sheet),
+  ::view-transition-group(email-modal-actions),
+  ::view-transition-old(email-modal-actions),
+  ::view-transition-new(email-modal-actions),
+  html[data-digest-transition]::view-transition-old(root),
+  html[data-digest-transition]::view-transition-new(root),
+  html[data-email-transition]::view-transition-old(root),
+  html[data-email-transition]::view-transition-new(root) {
+    animation: none;
   }
 }

@@ -57,6 +57,12 @@
               href="/inbox">Inbox</a
             >
           </li>
+          <li>
+            <a
+              class:active={$page.url.pathname.startsWith("/search")}
+              href="/search">Search</a
+            >
+          </li>
           {#if isAdmin}
             <li>
               <a

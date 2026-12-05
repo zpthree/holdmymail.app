@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from "$app/state";
   import Avatar from "$lib/components/Avatar.svelte";
+  import HeroIcon from "$lib/components/HeroIcon.svelte";
   import Logo from "$lib/components/StampLogo.svelte";
   import User from "$lib/components/User.svelte";
   import { auth } from "$lib/stores/auth";
@@ -8,9 +9,11 @@
 
   let {
     isMobileMenuOpen = $bindable(false),
+    isSearchOpen = $bindable(false),
     gravatarUrl = null,
   }: {
     isMobileMenuOpen?: boolean;
+    isSearchOpen?: boolean;
     gravatarUrl?: string | null;
   } = $props();
 
@@ -81,6 +84,18 @@
     <div class="header-right" data-logged-in={!!username}>
       {#if username}
         {#if hasAccess}
+          <button
+            type="button"
+            class="search-trigger"
+            class:selected={activeTab === "/search"}
+            title="Search (⌘K)"
+            aria-label="Search"
+            onclick={() => (isSearchOpen = true)}
+          >
+            <HeroIcon name="magnifying-glass" strokeWidth={1.9} />
+            <kbd class="search-shortcut" aria-hidden="true">⌘K</kbd>
+          </button>
+
           <a
             href="/inbox"
             class="inbox"
@@ -152,6 +167,10 @@
     border-bottom: 1px solid light-dark(var(--border-hairline), transparent);
     background: light-dark(rgb(255 255 255 / 80%), rgba(32, 32, 32, 0.94));
     backdrop-filter: blur(8px);
+  }
+
+  :global(html[data-digest-transition]) .masthead {
+    view-transition-name: site-header;
   }
 
   .masthead-inner {
@@ -260,12 +279,14 @@
     font-size: 0.94rem;
   }
 
+  .search-trigger,
   .inbox,
   .avatar {
     display: inline-flex;
     flex-shrink: 0;
     justify-content: center;
     align-items: center;
+    cursor: pointer;
     transition:
       background-color 150ms ease,
       border-color 150ms ease,
@@ -273,6 +294,7 @@
     border: 1px solid var(--border-hairline);
     border-radius: var(--br-sm);
     background-color: var(--surface-subtle);
+    padding: 0;
     width: 1.75rem;
     height: 1.75rem;
     color: var(--ink-muted);
@@ -299,6 +321,44 @@
       width: 100%;
       height: 100%;
     }
+  }
+
+  .search-trigger {
+    width: auto;
+    padding: 0 0.45rem;
+    gap: 0.35rem;
+
+    :global(svg) {
+      width: 0.8rem;
+      height: 0.8rem;
+    }
+
+    @media screen and (width <= 768px) {
+      width: 1.75rem;
+      padding: 0;
+
+      :global(svg) {
+        width: 0.9rem;
+        height: 0.9rem;
+      }
+    }
+  }
+
+  .search-shortcut {
+    font-family: inherit;
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1;
+    color: var(--ink-subtle);
+
+    @media screen and (width <= 768px) {
+      display: none;
+    }
+  }
+
+  .search-trigger:hover .search-shortcut,
+  .search-trigger.selected .search-shortcut {
+    color: var(--ink);
   }
 
   .inbox {

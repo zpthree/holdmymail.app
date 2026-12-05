@@ -250,7 +250,7 @@ publicRoutes.get("/:username/links", async (c) => {
   });
 
   const items = (await hydrateItems(result.page)).map(
-    ({ userId, hidden, ...link }) => link,
+    ({ userId, hidden, favorite, ...link }) => link,
   );
 
   return c.json({
@@ -265,7 +265,7 @@ publicRoutes.get("/:username/links/:id", async (c) => {
   const user = await getPublicUser(c.req.param("username"));
   const link = user && await links.getPublicById(user._id, c.req.param("id"));
   if (!link) return c.json({ error: "Link not found" }, 404);
-  const { userId, hidden, ...visible } = await hydrateItem(link);
+  const { userId, hidden, favorite, ...visible } = await hydrateItem(link);
   const avatarUrl = publicAvatarPath(user.username, 80);
   return c.json({
     username: user.username,

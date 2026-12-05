@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HeroIcon from "$lib/components/HeroIcon.svelte";
   import CloseIcon from "$lib/components/CloseIcon.svelte";
   import { lockDialogScroll } from "$lib/modalScrollLock";
   import { enhance } from "$app/forms";
@@ -151,9 +152,9 @@
       {/each}
     </div>
     <div class="lightbox-controls">
-      <button type="button" aria-label="Previous screenshot" onclick={() => moveSlide(-1)}>←</button>
+      <button type="button" aria-label="Previous screenshot" onclick={() => moveSlide(-1)}><HeroIcon name="arrow-left" /></button>
       <span>{activeIndex + 1} / {screenshots.length}</span>
-      <button type="button" aria-label="Next screenshot" onclick={() => moveSlide(1)}>→</button>
+      <button type="button" aria-label="Next screenshot" onclick={() => moveSlide(1)}><HeroIcon name="arrow-right" /></button>
     </div>
   </div>
 </dialog>
