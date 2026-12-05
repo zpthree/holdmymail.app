@@ -40,7 +40,7 @@ const proxy: RequestHandler = async ({ request, url, cookies, fetch }) => {
   if (!/^\/[a-zA-Z0-9/_-]+$/.test(path)) error(404);
   const account = /^\/auth\/(?:[a-f0-9]{24}|users|logout)$/i.test(path);
   const adminMail = path === "/mail/replay" || path === "/mail/deliver-digests";
-  if (!account && !adminMail && !/^\/(billing|public|sender|email|tag|digest|link)(\/|$)/.test(path)) error(404);
+  if (!account && !adminMail && !/^\/(billing|public|sender|email|tag|digest|link|search)(\/|$)/.test(path)) error(404);
   const base = INTERNAL_API_URL || PUBLIC_API_URL || (import.meta.env.DEV ? "http://localhost:3000" : "");
   if (!base) error(503);
   const logout = request.method === "POST" && path === "/auth/logout";

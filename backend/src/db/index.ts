@@ -6,3 +6,4 @@ export * as tags from "./tags";
 export * as links from "./links";
 export * as comments from "./comments";
 export * as digests from "./digests";
+export * as search from "./search";

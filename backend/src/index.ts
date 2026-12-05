@@ -13,6 +13,7 @@ import { linkRoutes } from "./routes/link";
 import { tagRoutes } from "./routes/tag";
 import { publicRoutes } from "./routes/public";
 import { billingRoutes } from "./routes/billing";
+import { searchRoutes } from "./routes/search";
 import { buildDigestSummaryHtml } from "./emails/digest";
 import { connectMongo } from "./db";
 import { deliverDueEmails, drainDigestQueue } from "./jobs/deliverDueEmails";
@@ -114,6 +115,7 @@ app.route("/link", linkRoutes);
 app.route("/tag", tagRoutes);
 app.route("/public", publicRoutes);
 app.route("/billing", billingRoutes);
+app.route("/search", searchRoutes);
 
 await connectMongo();
 

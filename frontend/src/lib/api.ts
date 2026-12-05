@@ -753,6 +753,50 @@ export const billingApi = {
     }),
 };
 
+export interface SearchEmail extends Email {
+  snippet?: string;
+  previewImage?: string;
+}
+
+export type SearchType = "all" | "links" | "emails" | "sources";
+
+export interface SearchResponse {
+  query: string;
+  links: Link[];
+  emails: SearchEmail[];
+  sources: Sender[];
+  counts: {
+    links: number;
+    emails: number;
+    sources: number;
+  };
+}
+
+export const searchApi = {
+  search: (
+    query: string,
+    token: string,
+    options: {
+      type?: SearchType;
+      limit?: number;
+      fetch?: typeof globalThis.fetch;
+    } = {},
+  ) => {
+    const params = new URLSearchParams({ q: query });
+    if (options.type && options.type !== "all") {
+      params.set("type", options.type);
+    }
+    if (options.limit) {
+      params.set("limit", String(options.limit));
+    }
+    return api<SearchResponse>(`/search?${params.toString()}`, {
+      token,
+      fetch: options.fetch,
+      cache: "no-store",
+    });
+  },
+};
+
 export const adminApi = {
   listUsers: (token: string, fetch?: typeof globalThis.fetch) => api<AdminUser[]>("/auth/users", { token, fetch }),
 
