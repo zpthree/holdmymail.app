@@ -8,10 +8,6 @@
   import SearchModal from "$lib/components/SearchModal.svelte";
   import { isPublicAppRoute } from "$lib/routes";
   import {
-    digestSheetTransition,
-    type DigestTransitionDirection,
-  } from "$lib/stores/digestTransition";
-  import {
     emailSheetTransition,
     type EmailTransitionDirection,
   } from "$lib/stores/emailTransition";
@@ -22,8 +18,6 @@
   import { subscribeToUnread, unsubscribeFromUnread } from "$lib/stores/inbox";
   import { onDestroy } from "svelte";
 
-  const DIGEST_LIST_ROUTE = "/(app)/digests";
-  const DIGEST_DETAIL_ROUTE = "/(app)/digests/[uid]";
   const INBOX_LIST_ROUTE = "/(app)/inbox";
   const EMAIL_DETAIL_ROUTE = "/(app)/inbox/[uid]";
 
@@ -57,18 +51,10 @@
     const fromId = navigation.from?.route.id;
     const toId = navigation.to?.route.id;
 
-    let digestId: string | null = null;
-    let digestDirection: DigestTransitionDirection | null = null;
     let emailId: string | null = null;
     let emailDirection: EmailTransitionDirection | null = null;
 
-    if (fromId === DIGEST_LIST_ROUTE && toId === DIGEST_DETAIL_ROUTE) {
-      digestId = navigation.to?.params?.uid ?? null;
-      digestDirection = "open";
-    } else if (fromId === DIGEST_DETAIL_ROUTE && toId === DIGEST_LIST_ROUTE) {
-      digestId = navigation.from?.params?.uid ?? null;
-      digestDirection = "close";
-    } else if (fromId === INBOX_LIST_ROUTE && toId === EMAIL_DETAIL_ROUTE) {
+    if (fromId === INBOX_LIST_ROUTE && toId === EMAIL_DETAIL_ROUTE) {
       emailId = navigation.to?.params?.uid ?? null;
       emailDirection = "open";
     } else if (fromId === EMAIL_DETAIL_ROUTE && toId === INBOX_LIST_ROUTE) {
@@ -76,7 +62,7 @@
       emailDirection = "close";
     }
 
-    if ((!digestId || !digestDirection) && (!emailId || !emailDirection)) return;
+    if (!emailId || !emailDirection) return;
 
     return new Promise<void>((resolve) => {
       const update = async () => {
@@ -84,23 +70,13 @@
         await navigation.complete;
       };
 
-      if (digestId && digestDirection) {
-        runSheetTransition(
-          digestSheetTransition,
-          digestId,
-          digestDirection,
-          update,
-          () => resolve(),
-        );
-      } else if (emailId && emailDirection) {
-        runSheetTransition(
-          emailSheetTransition,
-          emailId,
-          emailDirection,
-          update,
-          () => resolve(),
-        );
-      }
+      runSheetTransition(
+        emailSheetTransition,
+        emailId,
+        emailDirection,
+        update,
+        () => resolve(),
+      );
     });
   });
 

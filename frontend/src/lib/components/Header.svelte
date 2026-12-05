@@ -140,10 +140,6 @@
     backdrop-filter: blur(8px);
   }
 
-  :global(html[data-digest-transition]) .masthead {
-    view-transition-name: site-header;
-  }
-
   .masthead-inner {
     display: flex;
     justify-content: space-between;

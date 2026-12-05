@@ -2,7 +2,6 @@
   import { tooltip } from "$lib/tooltip";
   import { safeHttpUrl } from "$lib/safeUrl";
   import { auth } from "$lib/stores/auth";
-  import { activeDigestTransitionId } from "$lib/stores/digestTransition";
   import { activeEmailTransitionId } from "$lib/stores/emailTransition";
   import { page } from "$app/state";
   import { refreshUnread } from "$lib/stores/inbox";
@@ -326,10 +325,7 @@
   onError={(id, msg) => (errors[id] = msg)}
 />
 
-  <div
-    class="digest-container"
-    class:digest-transitioning={$activeDigestTransitionId === uid}
-  >
+  <div class="digest-container">
 
     {#if digest}
       <article class="newspaper">
@@ -671,10 +667,6 @@
     background-color: var(--paper-surface);
     background-image: var(--newsprint-texture);
     background-size: 400px 400px;
-  }
-
-  .digest-container.digest-transitioning {
-    view-transition-name: digest-sheet;
   }
 
   /* Broadsheet container */
