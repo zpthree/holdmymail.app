@@ -83,20 +83,20 @@
     width: 100%;
   }
 
-  .auth-container :global(:where(h1)) {
+  :where(.auth-container) :global(:where(h1)) {
     margin: 0 0 1.25rem;
     font-weight: 700;
     font-size: 1.55rem;
     letter-spacing: -0.025em;
   }
 
-  .auth-container :global(:where(form)) {
+  :where(.auth-container) :global(:where(form)) {
     display: flex;
     flex-direction: column;
     gap: 1rem;
   }
 
-  .auth-container :global(:where(label)) {
+  :where(.auth-container) :global(:where(label)) {
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
@@ -105,7 +105,7 @@
     font-size: 0.88rem;
   }
 
-  .auth-container :global(:where(input:not([type="radio"]))) {
+  :where(.auth-container) :global(:where(input:not([type="radio"]))) {
     padding: 0.72rem 0.85rem;
     font-weight: 400;
     font-size: 0.96rem;
@@ -118,14 +118,14 @@
     font-size: 0.96rem;
   }
 
-  .auth-container :global(:where(.links)) {
+  :where(.auth-container) :global(:where(.links)) {
     margin: 1.25rem 0 0;
     color: var(--ink-muted);
     font-size: var(--fs-sm);
     text-align: center;
   }
 
-  .auth-container :global(:where(.back)) {
+  :where(.auth-container) :global(:where(.back)) {
     display: block;
     margin-top: 1rem;
     font-weight: 600;

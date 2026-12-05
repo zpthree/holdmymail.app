@@ -500,6 +500,7 @@
     flex: 1;
     min-width: 0;
     border: none;
+    border-radius: 0;
     background: transparent;
     padding: 0.2rem 0;
     color: var(--ink);
@@ -508,6 +509,7 @@
 
     &:focus {
       outline: none;
+      box-shadow: none;
     }
   }
 

@@ -541,6 +541,7 @@
       outline: 2px solid var(--accent);
       outline-offset: -1px;
       border-color: var(--accent);
+      box-shadow: none;
     }
   }
 

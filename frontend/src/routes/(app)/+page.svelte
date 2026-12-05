@@ -622,6 +622,7 @@
   .signup-bar input {
     flex: 1;
     border: none;
+    border-radius: 0;
     background: transparent;
     padding: 0.95rem 0.5rem 0.95rem 1rem;
     min-width: 6.5rem;
@@ -631,6 +632,7 @@
 
   .signup-bar input:focus {
     outline: none;
+    box-shadow: none;
   }
 
   .signup-bar input::placeholder {

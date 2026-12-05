@@ -186,7 +186,10 @@ pinBtn.addEventListener("click", async () => {
 
 // ── View toggling ──
 
+let authViewSeq = 0;
+
 function showLogin() {
+  authViewSeq++;
   loginView.classList.remove("hidden");
   saveView.classList.add("hidden");
   loginError.textContent = "";
@@ -197,23 +200,32 @@ function showLogin() {
 }
 
 async function showSave({ token, userId }) {
+  const seq = ++authViewSeq;
   loginView.classList.add("hidden");
   try {
     const user = await apiRequest(`/auth/${encodeURIComponent(userId)}`, { token });
+    if (seq !== authViewSeq) return;
     defaultFeedHidden = user.newLinksPublic === false;
   } catch (err) {
+    if (seq !== authViewSeq) return;
     if (await handleAuthError(err)) return;
     defaultFeedHidden = true;
   }
   setFeedHidden(defaultFeedHidden);
   hideBanner();
   const cached = await getSavedUrlsCache().catch(() => ({ urls: [], syncedAt: 0 }));
+  if (seq !== authViewSeq) return;
+  savedUrls.clear();
   for (const url of cached.urls) savedUrls.add(url);
   await prefillFromActiveTab();
+  if (seq !== authViewSeq) return;
   saveView.classList.remove("hidden");
   renderSavedStatus();
   try {
     const links = await apiRequest("/link", { token });
+    if (seq !== authViewSeq) return;
+    savedUrls.clear();
+    tagUsage.clear();
     const urls = [];
     for (const link of links) {
       if (link.url) {
@@ -223,20 +235,27 @@ async function showSave({ token, userId }) {
       countTags((link.tags ?? []).map(tag => typeof tag === "string" ? tag : tag.name));
     }
     await setSavedUrlsCache(urls).catch(() => {});
+    if (seq !== authViewSeq) return;
     renderTagOptions();
     lookupState = "ready";
   } catch (err) {
+    if (seq !== authViewSeq) return;
     if (await handleAuthError(err)) return;
     try {
       const urls = await fetchSavedUrls(token);
+      if (seq !== authViewSeq) return;
+      savedUrls.clear();
       for (const url of urls) savedUrls.add(normalizeUrl(url));
       await setSavedUrlsCache(urls).catch(() => {});
+      if (seq !== authViewSeq) return;
       lookupState = "ready";
     } catch (fallbackErr) {
+      if (seq !== authViewSeq) return;
       if (await handleAuthError(fallbackErr)) return;
       lookupState = "failed";
     }
   }
+  if (seq !== authViewSeq) return;
   renderSavedStatus();
 }
 
