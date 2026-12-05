@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { tooltip } from "$lib/tooltip";
+  import LinkActionLabel from "$lib/components/LinkActionLabel.svelte";
   import { lockDialogScroll } from "$lib/modalScrollLock";
 
   let { count = 1, bulk = false, deleting, onconfirm }: {
@@ -16,8 +18,8 @@
   }
 </script>
 
-<button type="button" class="btn btn-accent" disabled={deleting} onclick={() => dialog.showModal()}>
-  {deleting ? "Deleting…" : bulk ? `Delete (${count})` : "Delete"}
+<button type="button" class="btn btn-accent" use:tooltip={bulk ? `Delete ${count} links` : "Delete link"} disabled={deleting} onclick={() => dialog.showModal()}>
+  <LinkActionLabel icon="trash" label={deleting ? "Deleting…" : bulk ? `Delete (${count})` : "Delete"} />
 </button>
 
 <dialog bind:this={dialog} use:lockDialogScroll aria-label="Confirm link deletion">

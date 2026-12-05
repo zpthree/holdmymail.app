@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HeroIcon from "$lib/components/HeroIcon.svelte";
   import type { LinkTag } from "$lib/api";
   import TagHash from "$lib/components/TagHash.svelte";
   import { tagLabel } from "$lib/tagFilter";
@@ -55,6 +56,7 @@
   <details bind:this={details}>
     <summary class="btn btn-white">
       Tags{selected.length > 0 ? ` (${selected.length})` : ""}
+      <HeroIcon name="chevron-down" />
     </summary>
     <div
       class="menu"
@@ -93,7 +95,7 @@
           >
             <TagHash /><span>{tagLabel(name)}</span><span
               class="remove"
-              aria-hidden="true">×</span
+              aria-hidden="true"><HeroIcon name="x-mark" /></span
             >
           </button>
         </li>
@@ -129,11 +131,6 @@
       display: none;
     }
 
-    &::after {
-      margin-left: 0.35rem;
-      content: "▾";
-      font-size: 0.75em;
-    }
   }
 
   .menu {

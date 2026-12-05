@@ -8,24 +8,25 @@ const NON_AUTH_ROUTES = [
   "/inbox/screenshots-from-the-app",
 ];
 
+function isPublicRoute(pathname: string): boolean {
+  return NON_AUTH_ROUTES.includes(pathname) || pathname.startsWith("/feed/") || pathname.startsWith("/shared/");
+}
+
 function isSubscriptionExemptRoute(pathname: string): boolean {
   return (
     pathname === "/billing" ||
     pathname.startsWith("/billing/") ||
     pathname === "/user" ||
     pathname.startsWith("/user/") ||
-    pathname.startsWith("/feed/") ||
-    NON_AUTH_ROUTES.includes(pathname)
+    isPublicRoute(pathname)
   );
 }
 
 export const load: LayoutServerLoad = async ({ url, parent }) => {
   const { token, user } = await parent();
 
-  const isPublicFeed = url.pathname.startsWith("/feed/");
-
   // If not logged in, redirect to login
-  if (!token && !isPublicFeed && !NON_AUTH_ROUTES.includes(url.pathname)) {
+  if (!token && !isPublicRoute(url.pathname)) {
     throw redirect(303, `/auth/login?next=${encodeURIComponent(url.pathname)}`);
   }
 
