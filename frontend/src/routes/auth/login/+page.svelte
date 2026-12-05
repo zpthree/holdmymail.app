@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HeroIcon from "$lib/components/HeroIcon.svelte";
   import { applyAction, enhance } from "$app/forms";
   import { page } from "$app/state";
   import SEO from "$lib/components/SEO.svelte";
@@ -44,7 +45,7 @@
         >
       {/if}
       {#if form?.resent}
-        <span class="resent">✓ Verification email sent!</span>
+        <span class="resent"><HeroIcon name="check" /> Verification email sent!</span>
       {/if}
     </p>
   {/if}

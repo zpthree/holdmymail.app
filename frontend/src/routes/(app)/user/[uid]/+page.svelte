@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HeroIcon from "$lib/components/HeroIcon.svelte";
   import { onMount, untrack } from "svelte";
   import { auth, clearAuth } from "$lib/stores/auth";
   import { authApi, billingApi, type ThemePreference } from "$lib/api";
@@ -388,7 +389,7 @@
     <span role="status">{message}</span>
     <span role="alert">{error}</span>
     {#if error}
-      <button type="button" aria-label="Dismiss notification" onclick={() => (error = "")}>×</button>
+      <button type="button" aria-label="Dismiss notification" onclick={() => (error = "")}><HeroIcon name="x-mark" /></button>
     {/if}
   </div>
 
