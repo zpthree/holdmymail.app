@@ -99,6 +99,18 @@
     background: var(--surface);
   }
 
+  @media (max-width: 767px) {
+    #modal-children {
+      left: 0;
+      border-left: 0;
+      box-shadow: none;
+      width: 100%;
+      height: 100%;
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+  }
+
   .modal-close {
     display: grid;
     place-items: center;

@@ -134,9 +134,11 @@
   .email-dialog {
     position: fixed;
     inset: 0;
-    width: min(var(--container-width), calc(100% - 1.5rem));
-    max-height: calc(100dvh - 1.5rem);
-    margin: auto;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
     border: 0;
     padding: 0;
     background: transparent;
@@ -146,6 +148,9 @@
   @media (min-width: 768px) {
     .email-dialog {
       width: min(var(--container-width), calc(100% - 7.5rem));
+      height: auto;
+      max-height: calc(100dvh - 1.5rem);
+      margin: auto;
     }
   }
 

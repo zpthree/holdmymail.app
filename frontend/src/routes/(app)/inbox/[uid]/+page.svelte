@@ -433,7 +433,14 @@
     }
 
     .email-container.email-panel {
-      padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+      flex: 1;
+      min-height: 0;
+      max-width: none;
+      padding:
+        max(clamp(1.5rem, 4vw, 2.5rem), env(safe-area-inset-top))
+        max(clamp(1rem, 4vw, 2rem), env(safe-area-inset-right))
+        calc(4rem + env(safe-area-inset-bottom))
+        max(clamp(1rem, 4vw, 2rem), env(safe-area-inset-left));
     }
   }
 

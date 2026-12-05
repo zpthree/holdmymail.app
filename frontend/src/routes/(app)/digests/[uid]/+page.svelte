@@ -684,7 +684,7 @@
 
   .masthead-top {
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
     gap: 0.75rem;
     border-top: 3px solid var(--rule-heavy);
@@ -790,8 +790,12 @@
 
   .featured-grid {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.5rem;
+  }
+
+  .lead-story {
+    min-width: 0;
   }
 
   @media (min-width: 860px) {
@@ -832,11 +836,13 @@
   .featured-rail {
     display: flex;
     flex-direction: column;
+    min-width: 0;
     border-top: 1px solid var(--rule-dark);
     padding-top: 1.25rem;
   }
 
   .rail-story {
+    min-width: 0;
     padding: 1rem 0;
     border-top: 1px solid var(--rule-dark);
 
@@ -977,7 +983,7 @@
 
   .story-grid {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -986,6 +992,7 @@
   .story-card {
     display: flex;
     flex-direction: column;
+    min-width: 0;
     padding: 1.1rem 0;
     border-top: 1px solid var(--rule-dark);
 
@@ -1062,6 +1069,7 @@
 
   .story-link {
     display: block;
+    min-width: 0;
     color: inherit;
     text-decoration: none;
   }
@@ -1169,7 +1177,7 @@
 
   @media (max-width: 520px) {
     .masthead-top {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       justify-items: center;
       gap: 0.35rem;
     }

@@ -551,6 +551,7 @@
 
   .palette-body {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 0.5rem 0;
@@ -696,6 +697,30 @@
 
     &:hover {
       text-decoration: underline;
+    }
+  }
+
+  @media (max-width: 767px) {
+    .search-dialog {
+      align-items: stretch;
+      padding: 0;
+    }
+
+    .search-panel {
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      max-width: none;
+      height: 100%;
+      max-height: none;
+    }
+
+    .palette-header {
+      padding-top: max(0.7rem, env(safe-area-inset-top));
+    }
+
+    .palette-footer {
+      padding-bottom: max(0.55rem, env(safe-area-inset-bottom));
     }
   }
 </style>

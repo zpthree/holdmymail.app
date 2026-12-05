@@ -1092,6 +1092,52 @@
   }
 
   @media (width < 768px) {
+    .lightbox[open] {
+      padding: 0;
+    }
+
+    .lightbox-dialog {
+      box-shadow: none;
+      border-radius: 0;
+      max-width: none;
+      height: 100%;
+      max-height: none;
+    }
+
+    .lightbox-bar {
+      padding-top: max(1rem, env(safe-area-inset-top));
+    }
+
+    .lightbox-media {
+      flex: 1;
+      min-height: 0;
+    }
+
+    .lightbox-slide {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100%;
+    }
+
+    .lightbox-slide picture {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+      height: 100%;
+    }
+
+    .lightbox-media img {
+      max-height: 100%;
+      width: auto;
+      object-fit: contain;
+    }
+
+    .lightbox-controls {
+      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    }
+
     .gallery-screenshot {
       display: flex;
       align-items: center;

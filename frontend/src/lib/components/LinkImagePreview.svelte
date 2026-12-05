@@ -163,4 +163,14 @@
     background: transparent;
     cursor: zoom-out;
   }
+
+  @media (max-width: 767px) {
+    .image-preview {
+      padding:
+        max(0.75rem, env(safe-area-inset-top))
+        max(0.75rem, env(safe-area-inset-right))
+        max(0.75rem, env(safe-area-inset-bottom))
+        max(0.75rem, env(safe-area-inset-left));
+    }
+  }
 </style>
