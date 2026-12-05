@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HeroIcon from "$lib/components/HeroIcon.svelte";
   import SEO from "$lib/components/SEO.svelte";
   import headshot from "$lib/images/zachpatrick-headshot.png";
   let { shallow = false }: { shallow?: boolean } = $props();
@@ -16,7 +17,7 @@
 <div class="email-container">
   <nav>
     {#if !shallow}
-      <a href="/" class="back">← Back to Inbox</a>
+      <a href="/" class="back"><HeroIcon name="arrow-left" /> Back to Inbox</a>
     {/if}
   </nav>
 
@@ -126,6 +127,9 @@
     margin: 0 auto;
     padding: clamp(1.5rem, 4vw, 2.5rem) clamp(1rem, 4vw, 2rem) 3.5rem;
     max-width: var(--container-width);
+    background-color: var(--paper-surface);
+    background-image: var(--newsprint-texture);
+    background-size: 400px 400px;
   }
 
   nav {
@@ -162,13 +166,13 @@
   article {
     border: 1px solid var(--border-hairline);
     border-radius: var(--br-lg);
-    background: var(--surface);
+    background: transparent;
     overflow: hidden;
   }
 
   article header {
     border-bottom: 1px solid var(--border-hairline);
-    background-color: var(--surface-subtle);
+    background-color: color-mix(in srgb, var(--ink) 3%, var(--paper-surface));
     padding: 1.15rem 1.35rem;
   }
 

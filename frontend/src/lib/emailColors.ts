@@ -16,7 +16,7 @@ export function adaptEmailColors(doc: Document): () => void {
       (background === null ? inherited === true : background > 0.45);
     lightBackdrop.set(el, light);
     if (light && (el === doc.documentElement || background !== null)) {
-      edits.push([el, "background-color", background !== null && background < 0.9 ? "#303034" : "#19191b"]);
+      edits.push([el, "background-color", background !== null && background < 0.9 ? "#303034" : "#212125"]);
     }
     if (light) {
       const ink = brightness(css.color);

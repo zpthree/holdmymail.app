@@ -1,10 +1,13 @@
 <script lang="ts">
+  import { tooltip } from "$lib/tooltip";
+  import HeroIcon from "$lib/components/HeroIcon.svelte";
   import SourceAvatar from "$lib/components/SourceAvatar.svelte";
   import { sourceFavicon } from "$lib/sourceFavicon";
   import { tick } from "svelte";
   import { contrastInk } from "$lib/contrastInk";
   import CloseIcon from "$lib/components/CloseIcon.svelte";
   import { auth } from "$lib/stores/auth";
+  import { activeEmailTransitionId } from "$lib/stores/emailTransition";
   import { emailApi, type Email } from "$lib/api";
   import {
     invalidateCachedEmail,
@@ -54,7 +57,9 @@
       ? "Back to Source"
       : backHref.startsWith("/digests")
         ? "Back to Digest"
-        : "Back to Inbox",
+        : backHref.startsWith("/search")
+          ? "Back to Search"
+          : "Back to Inbox",
   );
 
   // mark email as read when page actually loads (not during preload)
@@ -130,7 +135,7 @@
       updateCachedEmail(uid, { scheduledFor: scheduledMs });
       showSchedule = false;
     } catch (err) {
-      error = err instanceof Error ? err.message : "Failed to schedule email";
+      error = err instanceof Error ? err.message : "Failed to snooze email";
     } finally {
       scheduling = false;
     }
@@ -188,7 +193,7 @@
     aria-labelledby="schedule-email-heading"
     onsubmit={handleSchedule}
   >
-    <h2 id="schedule-email-heading">Schedule email</h2>
+    <h2 id="schedule-email-heading">Snooze email</h2>
     <div class="schedule-fields">
       <label>
         Date
@@ -199,12 +204,12 @@
         <input type="time" bind:value={scheduleTime} required />
       </label>
       <button type="submit" disabled={scheduling}>
-        {scheduling ? "Scheduling..." : "Confirm"}
+        {scheduling ? "Snoozing..." : "Confirm"}
       </button>
     </div>
     {#if email?.scheduledFor}
       <p class="scheduled-info">
-        Currently scheduled for {formatDate(
+        Snoozed until {formatDate(
           new Date(email.scheduledFor).toISOString(),
         )}
       </p>
@@ -219,20 +224,22 @@
       class="btn btn-white"
       onclick={toggleSchedule}
       aria-expanded={showSchedule}
-      title={showSchedule ? "Cancel scheduling" : "Schedule"}
+      use:tooltip={showSchedule ? "Cancel snooze" : "Snooze"}
     >
       {#if onClose}
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <rect x="3" y="5" width="18" height="16" rx="2" />
-          <path d="M7 3v5m10-5v5M3 11h18" />
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="13" r="8" />
+          <path d="M12 9v4l2.5 2.5" />
+          <path d="M5 3 2 6" />
+          <path d="m22 6-3-3" />
         </svg>
       {/if}
-      <span>{showSchedule ? "Cancel" : "Schedule"}</span>
+      <span>{showSchedule ? "Cancel" : "Snooze"}</span>
     </button>
     {#if showSchedule && onClose}
       {@render scheduler()}
     {/if}
-    <button type="button" class="btn btn-accent" onclick={handleDelete} disabled={deleting} title="Delete">
+    <button type="button" class="btn btn-accent" onclick={handleDelete} disabled={deleting} use:tooltip={"Delete email"}>
       {#if onClose}
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
@@ -244,20 +251,30 @@
 {/snippet}
 
 {#if onClose}
-  <div class="modal-actions" bind:this={modalActions} role="group" aria-label="Email actions">
-    {@render emailActions()}
-    <button type="button" class="btn btn-black close-email" onclick={onClose} title="Close email">
+  <div
+    class="modal-actions"
+    class:email-transitioning={$activeEmailTransitionId === uid}
+    bind:this={modalActions}
+    role="group"
+    aria-label="Email actions"
+  >
+    <button type="button" class="btn btn-black close-email" onclick={onClose} use:tooltip={"Close email"}>
       <CloseIcon />
       <span>Close</span>
     </button>
+    {@render emailActions()}
   </div>
 {/if}
 
-<div class="email-container" class:email-panel={!!onClose}>
+<div
+  class="email-container"
+  class:email-panel={!!onClose}
+  class:email-transitioning={$activeEmailTransitionId === uid}
+>
   {#if !onClose}
     <nav>
       {#if !shallow}
-        <a href={backHref} class="back">← {backLabel}</a>
+        <a href={backHref} class="back"><HeroIcon name="arrow-left" /> {backLabel}</a>
       {/if}
       <div class="actions">{@render emailActions()}</div>
     </nav>
@@ -323,12 +340,17 @@
 <style>
   .modal-actions {
     position: absolute;
-    top: 0;
+    top: 50%;
     left: calc(100% + 0.5rem);
+    transform: translateY(-50%);
     z-index: 1;
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
+  }
+
+  .modal-actions.email-transitioning {
+    view-transition-name: email-modal-actions;
   }
 
   .modal-actions .schedule-form {
@@ -376,12 +398,15 @@
       position: fixed;
       flex-direction: row;
       inset: auto 0 0;
+      transform: none;
       justify-content: center;
       gap: 0.75rem;
       padding: 0.25rem;
       padding-bottom: calc(0.25rem + env(safe-area-inset-bottom));
       border-top: 1px solid var(--border-hairline);
-      background: var(--surface);
+      background-color: var(--paper-surface);
+      background-image: var(--newsprint-texture);
+      background-size: 400px 400px;
     }
 
     .modal-actions .schedule-form,
@@ -396,6 +421,10 @@
       height: 2rem;
       padding-inline: 0.65rem;
       font-size: var(--fs-sm);
+    }
+
+    .modal-actions .close-email {
+      order: 1;
     }
 
     .modal-actions :global(svg) {
@@ -416,17 +445,18 @@
 
   .email-panel {
     width: 100%;
-    background-color: var(--bg-color);
     color: var(--ink);
     overflow: auto;
     overscroll-behavior: contain;
   }
 
-  @media (prefers-reduced-motion: no-preference) {
-    .email-panel {
-      animation:
-        email-rise-in 235ms cubic-bezier(0.22, 1, 0.36, 1),
-        fade-in 170ms ease-in-out;
+  @supports not (view-transition-name: none) {
+    @media (prefers-reduced-motion: no-preference) {
+      .email-panel {
+        animation:
+          email-rise-in 235ms cubic-bezier(0.22, 1, 0.36, 1),
+          fade-in 170ms ease-in-out;
+      }
     }
   }
 
@@ -448,6 +478,14 @@
     margin: 0 auto;
     padding: clamp(1.5rem, 4vw, 2.5rem) clamp(1rem, 4vw, 2rem) 3.5rem;
     max-width: var(--container-width);
+    background-color: var(--paper-surface);
+    background-image: var(--newsprint-texture);
+    background-attachment: local;
+    background-size: 400px 400px;
+  }
+
+  .email-container.email-transitioning {
+    view-transition-name: email-sheet;
   }
 
   nav {
@@ -501,7 +539,6 @@
     font-size: 1rem;
   }
 
-  .email-panel,
   .modal-actions .schedule-form {
     border: 1px solid light-dark(#2b2b2b, #8a8a94);
     border-radius: 1px;
@@ -593,13 +630,13 @@
   article {
     border: 1px solid var(--border-hairline);
     border-radius: var(--br-lg);
-    background: var(--surface);
+    background: transparent;
     overflow: hidden;
   }
 
   article header {
     border-bottom: 1px solid var(--border-hairline);
-    background-color: var(--surface-subtle);
+    background-color: color-mix(in srgb, var(--ink) 3%, var(--paper-surface));
     padding: 1.15rem 1.35rem;
   }
 

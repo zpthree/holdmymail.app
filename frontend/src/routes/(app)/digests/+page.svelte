@@ -1,5 +1,6 @@
 <script lang="ts">
   import { auth } from "$lib/stores/auth";
+  import { activeDigestTransitionId } from "$lib/stores/digestTransition";
   import { digestApi, type Digest } from "$lib/api";
   import { PAGE_SIZE } from "$lib/constants";
   import SEO from "$lib/components/SEO.svelte";
@@ -130,7 +131,12 @@
         <ul class="digests">
           {#each group.digests as digest (digest._id)}
             <li class="digest-card">
-              <a href="/digests/{digest._id}" class="digest-item">
+              <a
+                href="/digests/{digest._id}"
+                class="digest-item"
+                class:digest-transitioning={$activeDigestTransitionId ===
+                  digest._id}
+              >
                 <div class="paper-head">
                   <div class="paper-masthead">
                     <span class="edition-label">{editionLabel(digest.subject)}</span>
@@ -357,6 +363,10 @@
     &:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 3px;
+    }
+
+    &.digest-transitioning {
+      view-transition-name: digest-sheet;
     }
   }
 

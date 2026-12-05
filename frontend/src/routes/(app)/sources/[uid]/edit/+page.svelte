@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HeroIcon from "$lib/components/HeroIcon.svelte";
   import SourceAvatar from "$lib/components/SourceAvatar.svelte";
   import { sourceFavicon } from "$lib/sourceFavicon";
   import { onDestroy, untrack } from "svelte";
@@ -146,7 +147,7 @@
 
 <div class="edit-source">
   <nav>
-    <a href="/sources/{uid}" class="back">← Back</a>
+    <a href="/sources/{uid}" class="back"><HeroIcon name="arrow-left" /> Back</a>
   </nav>
 
   {#if error}

@@ -1,8 +1,13 @@
 <script lang="ts">
+  import EmailDialog from "$lib/components/EmailDialog.svelte";
+  import HeroIcon from "$lib/components/HeroIcon.svelte";
   import SourceAvatar from "$lib/components/SourceAvatar.svelte";
   import { auth } from "$lib/stores/auth";
+  import { activeEmailTransitionId } from "$lib/stores/emailTransition";
+  import { prefetchEmail, updateCachedEmail } from "$lib/stores/emailCache";
+  import { refreshUnread } from "$lib/stores/inbox";
   import { senderApi, type Sender, type EmailSummary } from "$lib/api";
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import SEO from "$lib/components/SEO.svelte";
   import TagHash from "$lib/components/TagHash.svelte";
@@ -13,9 +18,20 @@
   let sender = $derived<Sender | null>(data.sender);
   let emails = $derived<EmailSummary[]>(data.emails);
   let error = $state("");
+  let errors = $state<Record<string, string>>({});
   let deleting = $state(false);
+  let emailDialog: EmailDialog | undefined = $state();
 
-  const uid = $derived($page.params.uid);
+  const uid = $derived(page.params.uid);
+
+  function emailHref(emailId: string) {
+    return `/inbox/${encodeURIComponent(emailId)}?from=${encodeURIComponent(`/sources/${uid}`)}`;
+  }
+
+  function recordRead(id: string, read: boolean) {
+    updateCachedEmail(id, { read });
+    void refreshUnread();
+  }
 
   async function handleDelete() {
     if (!$auth.token || !uid || !confirm("Remove this source?")) return;
@@ -41,16 +57,26 @@
   }
 </script>
 
-<SEO
-  path={`/sources/${uid}`}
-  data={{
-    meta_title: sender?.name ? `${sender.name}` : "",
-  }}
+{#if !page.state.selected}
+  <SEO
+    path={`/sources/${uid}`}
+    data={{
+      meta_title: sender?.name ? `${sender.name}` : "",
+    }}
+  />
+{/if}
+
+<EmailDialog
+  bind:this={emailDialog}
+  from={`/sources/${uid}`}
+  enabled={Boolean(sender)}
+  onRead={(id) => recordRead(id, true)}
+  onError={(id, msg) => (errors[id] = msg)}
 />
 
 <div class="source-detail">
   <nav>
-    <a href="/sources" class="back">← Sources</a>
+    <a href="/sources" class="back"><HeroIcon name="arrow-left" /> Sources</a>
     {#if sender}
       <div class="actions">
         <a href="/sources/{uid}/edit" class="btn btn-white">Edit</a>
@@ -103,17 +129,27 @@
         </div>
       {:else}
         <ul class="emails">
-          {#each emails as email}
+          {#each emails as email (email._id)}
             <li>
               <a
-                href="/inbox/{email._id}?from=/sources/{uid}"
+                href={emailHref(email._id)}
                 class="email-item"
+                class:email-transitioning={$activeEmailTransitionId === email._id && !page.state.selected}
+                aria-haspopup="dialog"
+                onclick={(event) => emailDialog?.open(event, email._id)}
+                onpointerenter={() =>
+                  $auth.token && prefetchEmail(email._id, $auth.token)}
+                onfocus={() =>
+                  $auth.token && prefetchEmail(email._id, $auth.token)}
               >
                 <div class="email-header">
-                  <span class="subject">{email.subject}</span>
+                  <span class="subject">{email.subject || "(No subject)"}</span>
                   <span class="date">{formatDate(email.date)}</span>
                 </div>
               </a>
+              {#if errors[email._id]}
+                <span class="row-error" role="alert">{errors[email._id]}</span>
+              {/if}
             </li>
           {/each}
         </ul>
@@ -293,6 +329,17 @@
     color: var(--ink);
     font-weight: 600;
     font-size: 0.96rem;
+  }
+
+  .email-item.email-transitioning {
+    view-transition-name: email-sheet;
+  }
+
+  .row-error {
+    display: block;
+    margin-top: 0.35rem;
+    color: var(--accent);
+    font-size: 0.78rem;
   }
 
   .date {

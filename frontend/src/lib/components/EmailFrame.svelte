@@ -296,6 +296,6 @@
     border: none;
     width: 100%;
     overflow: hidden;
-    background: var(--surface);
+    background: transparent;
   }
 </style>

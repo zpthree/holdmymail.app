@@ -1,6 +1,8 @@
 <script lang="ts">
+  import HeroIcon from "$lib/components/HeroIcon.svelte";
   import { emailApi, type Email } from "$lib/api";
   import { auth } from "$lib/stores/auth";
+  import { activeEmailTransitionId } from "$lib/stores/emailTransition";
   import { invalidateCachedEmails } from "$lib/stores/emailCache";
   import { page } from "$app/state";
   import { goto, invalidateAll } from "$app/navigation";
@@ -269,7 +271,7 @@
           >
             <TagHash /><span>{tagLabel(name)}</span><span
               class="remove"
-              aria-hidden="true">×</span
+              aria-hidden="true"><HeroIcon name="x-mark" /></span
             >
           </button>
         </li>
@@ -313,7 +315,11 @@
         </h2>
         <ul class="emails">
           {#each group.emails as email}
-            <li data-read={email.read} class:selected={selected.has(email._id)}>
+            <li
+              data-read={email.read}
+              class:selected={selected.has(email._id)}
+              class:email-transitioning={$activeEmailTransitionId === email._id}
+            >
               {#if selectMode}
                 <label class="checkbox">
                   <input
@@ -610,6 +616,10 @@
     padding: 0;
     min-width: 0;
     list-style: none;
+  }
+
+  .emails li.email-transitioning {
+    view-transition-name: email-sheet;
   }
 
   .emails li:not(:last-child) {
