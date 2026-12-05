@@ -414,7 +414,7 @@
               <Logo />
             </div>
             <span class="edition-meta edition-counts">
-              {digest.emailCount} {digest.emailCount === 1 ? "Story" : "Stories"}{#if digest.links.length}
+              {digest.emailCount} {digest.emailCount === 1 ? "Email" : "Emails"}{#if digest.links.length}
                 · {digest.links.length} {digest.links.length === 1 ? "Link" : "Links"}{/if}
             </span>
           </div>
@@ -432,7 +432,7 @@
           {@const lead = paper.lead}
           {@const leadRead = overrides[lead.id] ?? lead.read}
           {@const leadImage = safeHttpUrl(lead.previewImage)}
-          <section class="featured-section" aria-label="Featured stories">
+          <section class="featured-section" aria-label="Featured emails">
             <div class="section-bar">
               <span class="section-kicker">Featured</span>
               <span class="section-meta">Front Page</span>
@@ -570,7 +570,7 @@
                 <div class="section-bar">
                   <h2 class="section-heading">
                     {#if !group.tag}
-                      More Stories
+                      More Emails
                     {:else if group.tag === "Other"}
                       {group.tag}
                     {:else}
@@ -579,7 +579,7 @@
                   </h2>
                   <span class="section-meta">
                     {group.emails.length}
-                    {group.emails.length === 1 ? "story" : "stories"}
+                    {group.emails.length === 1 ? "email" : "emails"}
                   </span>
                 </div>
 
@@ -735,6 +735,9 @@
     margin: 0 auto;
     padding: clamp(1.25rem, 3.5vw, 2.25rem) clamp(0.9rem, 3vw, 2rem) 3.5rem;
     max-width: var(--shell-width);
+    background-color: var(--paper-surface);
+    background-image: var(--newsprint-texture);
+    background-size: 400px 400px;
   }
 
   /* Broadsheet container */

@@ -20,7 +20,7 @@ export function sourceFavicon(email: string, override?: string): string | null {
 const MAX_ICON_BYTES = 512 * 1024;
 const MAX_HTML_BYTES = 128 * 1024;
 const ATTEMPT_TIMEOUT_MS = 5000;
-const TOTAL_BUDGET_MS = 15000;
+export const FAVICON_DISCOVERY_BUDGET_MS = 15000;
 const FAVICON_UA =
   "Mozilla/5.0 (compatible; HoldMyMail/1.0; +https://holdmymail.app)";
 const IMAGE_ACCEPT =
@@ -198,7 +198,7 @@ async function discoverIconsFromHomepage(
 export async function downloadFavicon(
   url: string,
 ): Promise<{ image: string; url: string } | null> {
-  const deadline = Date.now() + TOTAL_BUDGET_MS;
+  const deadline = Date.now() + FAVICON_DISCOVERY_BUDGET_MS;
   const remainingTimeout = () =>
     Math.min(ATTEMPT_TIMEOUT_MS, Math.max(0, deadline - Date.now()));
 

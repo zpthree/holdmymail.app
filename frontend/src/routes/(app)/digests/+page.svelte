@@ -108,12 +108,6 @@
 <div class="digest-list">
   <header class="archive-header">
     <h1>Digests</h1>
-    {#if digests.length > 0}
-      <span class="archive-meta">
-        {digests.length}{hasMore ? "+" : ""}
-        {digests.length === 1 && !hasMore ? "Edition" : "Editions"}
-      </span>
-    {/if}
   </header>
 
   {#if digests.length === 0}
@@ -142,7 +136,7 @@
                     <span class="edition-label">{editionLabel(digest.subject)}</span>
                     <span class="story-count">
                       {digest.emailCount}
-                      {digest.emailCount === 1 ? "story" : "stories"}
+                      {digest.emailCount === 1 ? "email" : "emails"}
                     </span>
                   </div>
                   <div class="paper-dateline">
@@ -208,7 +202,6 @@
     --rule-heavy: var(--ink);
     --rule-dark: light-dark(#2b2b2b, #8a8a94);
     --rule-soft: light-dark(#b0ada4, #4c4c54);
-    --paper-surface: light-dark(#fbfaf6, #212125);
     margin: 0 auto;
     padding: clamp(1.75rem, 4vw, 2.75rem) clamp(1.25rem, 4vw, 2.5rem) 3.5rem;
     max-width: var(--shell-width);
@@ -230,15 +223,6 @@
     font-weight: 700;
     font-size: var(--fs-xl);
     letter-spacing: -0.025em;
-  }
-
-  .archive-meta {
-    color: var(--ink-muted);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.72rem;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
   }
 
   .empty {

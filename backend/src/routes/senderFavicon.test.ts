@@ -26,15 +26,19 @@ test("source avatars are downloaded once, replaced on refresh, and preserved on 
     .mockResolvedValueOnce({ image: "first", url: "https://news.example/assets/icon.png" })
     .mockResolvedValueOnce({ image: "second", url: "https://news.example/assets/icon.png" })
     .mockResolvedValueOnce(null);
+  const timeout = mock((_request: Request, _seconds: number) => {});
   const request = (method = "GET") => senderRoutes.request(`/${id}/favicon`, {
     method, headers: { Authorization: "Bearer owner" },
-  });
+  }, { timeout });
   expect(await (await request()).json()).toEqual({ image: "first", faviconUrl: "https://news.example/assets/icon.png" });
   expect(await (await request()).json()).toEqual({ image: "first", faviconUrl: "https://news.example/assets/icon.png" });
   expect(download).toHaveBeenCalledTimes(1);
   expect(download).toHaveBeenCalledWith("https://news.example/favicon.ico");
   expect((source as { faviconUrl?: string }).faviconUrl).toBe("https://news.example/assets/icon.png");
   expect(await (await request("POST")).json()).toEqual({ image: "second", faviconUrl: "https://news.example/assets/icon.png" });
+  const [refreshRequest, idleSeconds] = timeout.mock.calls.at(-1)!;
+  expect(refreshRequest.method).toBe("POST");
+  expect(idleSeconds * 1000).toBeGreaterThan(favicons.FAVICON_DISCOVERY_BUDGET_MS);
   expect((await request("POST")).status).toBe(422);
   expect(await (await request()).json()).toEqual({ image: "second", faviconUrl: "https://news.example/assets/icon.png" });
   expect(download).toHaveBeenCalledTimes(3);

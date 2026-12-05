@@ -416,7 +416,7 @@
 
   .email-panel {
     width: 100%;
-    background: var(--bg-color) url("/newsprint-texture.svg") repeat;
+    background-color: var(--bg-color);
     color: var(--ink);
     overflow: auto;
     overscroll-behavior: contain;
