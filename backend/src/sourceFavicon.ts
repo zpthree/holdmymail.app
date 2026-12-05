@@ -1,11 +1,19 @@
 import { parseHTML } from "linkedom";
-import { fetchPublicUrl } from "./fetchPublicUrl";
+import type { ObjectId } from "mongodb";
+import { senders } from "./db";
+import {
+  fetchPublicUrl,
+  isHtmlContentType,
+  parseHttpUrl,
+  readResponseBytes,
+  readResponseText,
+} from "./fetchPublicUrl";
 
 export function sourceFavicon(email: string, override?: string): string | null {
   try {
     if (override) {
-      const url = new URL(override);
-      if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) return null;
+      const url = parseHttpUrl(override, { rejectCredentials: true });
+      if (!url) return null;
       if (url.pathname === "/") url.pathname = "/favicon.ico";
       return url.href;
     }
@@ -60,42 +68,15 @@ export function candidateFaviconHosts(hostname: string): string[] {
   return hosts;
 }
 
-async function readLimitedBytes(
-  res: Response,
-  maxBytes: number,
-): Promise<Buffer | null> {
-  const reader = res.body?.getReader();
-  if (!reader) return null;
-  try {
-    if (!res.ok) return null;
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > maxBytes) return null;
-      chunks.push(value);
-    }
-    return Buffer.concat(chunks);
-  } finally {
-    await reader.cancel().catch(() => {});
-  }
-}
-
 async function fetchImageDataUrl(
   url: string,
   timeoutMs: number,
 ): Promise<{ image: string; url: string } | null> {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return null;
-  }
+  const parsed = parseHttpUrl(url);
+  if (!parsed) return null;
   const result = await fetchPublicUrl(parsed, IMAGE_ACCEPT, FAVICON_UA, timeoutMs).catch(() => null);
   if (!result) return null;
-  const bytes = await readLimitedBytes(result.res, MAX_ICON_BYTES);
+  const bytes = await readResponseBytes(result.res, MAX_ICON_BYTES, "reject");
   if (!bytes || bytes.length === 0) return null;
   const type = faviconType(bytes);
   return type
@@ -157,34 +138,12 @@ async function discoverIconsFromHomepage(
   const result = await fetchPublicUrl(parsed, HTML_ACCEPT, FAVICON_UA, timeoutMs).catch(() => null);
   if (!result) return [];
   const { res, url: finalUrl } = result;
-  const contentType = (res.headers.get("content-type") || "").toLowerCase();
-  if (
-    !res.ok ||
-    (contentType &&
-      !contentType.includes("text/html") &&
-      !contentType.includes("application/xhtml+xml"))
-  ) {
+  if (!res.ok || !isHtmlContentType(res)) {
     await res.body?.cancel().catch(() => {});
     return [];
   }
 
-  const reader = res.body?.getReader();
-  if (!reader) return [];
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (size < MAX_HTML_BYTES) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      const remaining = MAX_HTML_BYTES - size;
-      chunks.push(value.length > remaining ? value.subarray(0, remaining) : value);
-      size += value.length;
-    }
-  } finally {
-    await reader.cancel().catch(() => {});
-  }
-
-  const html = Buffer.concat(chunks).toString("utf8");
+  const html = await readResponseText(res, MAX_HTML_BYTES);
   const icons = extractIconLinksFromHtml(html, finalUrl);
   if (finalUrl.origin !== parsed.origin) {
     const redirectedFavicon = new URL("/favicon.ico", finalUrl.origin).href;
@@ -267,4 +226,37 @@ export function faviconType(bytes: Buffer): string | null {
     .replace(/^(?:\s|<!--[\s\S]*?-->|<\?xml[^>]*\?>|<!DOCTYPE[^>]*>)+/i, "");
   if (/^<svg[\s>]/i.test(headText)) return "image/svg+xml";
   return null;
+}
+
+export interface FaviconSourceRecord {
+  _id: ObjectId;
+  email: string;
+  faviconUrl?: string;
+  faviconCache?: { url: string; image: string | null; timestamp: number };
+}
+
+export async function refreshSourceFavicon(
+  source: FaviconSourceRecord,
+  url: string,
+  options: { saveIfUnchanged?: boolean; download?: typeof downloadFavicon } = {},
+): Promise<{ image: string | null; resolvedUrl: string; saved: boolean }> {
+  const downloadFn = options.download ?? downloadFavicon;
+  const downloaded = await downloadFn(url).catch(() => null);
+  const image = downloaded?.image ?? null;
+  const resolvedUrl = downloaded?.url ?? (source.faviconUrl?.trim() || url);
+  const cached = source.faviconCache;
+  const shouldSave =
+    options.saveIfUnchanged ||
+    Boolean(image) ||
+    cached?.url !== url ||
+    !cached?.image ||
+    !source.faviconUrl;
+
+  if (!shouldSave) {
+    return { image, resolvedUrl, saved: true };
+  }
+
+  const cacheImage = image ?? (cached?.url === url ? cached.image : null);
+  const saved = await senders.saveFavicon(source, url, cacheImage, resolvedUrl);
+  return { image, resolvedUrl, saved };
 }

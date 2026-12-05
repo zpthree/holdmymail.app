@@ -1,3 +1,4 @@
+import { getFrontendUrl } from "./config";
 import { closeMongo } from "./db/mongo";
 import { rateLimit } from "./middleware/rateLimit";
 import { Hono } from "hono";
@@ -22,7 +23,7 @@ const app = new Hono();
 
 const ALLOWED_ORIGINS = new Set<string>(
   [
-    process.env.FRONTEND_URL || "https://holdmymail.app",
+    getFrontendUrl("https://holdmymail.app"),
     "https://holdmymail.app",
     `chrome-extension://${process.env.CHROME_EXTENSION_ID || "afnocnphhpklmalefkmocoofjpkmfdca"}`,
     ...(process.env.NODE_ENV !== "production"

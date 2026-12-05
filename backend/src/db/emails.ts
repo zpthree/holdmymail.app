@@ -1,4 +1,4 @@
-import { col, paginateByUser, serialize, serializeMany, toId } from "./mongo";
+import { col, paginateByUser, serialize, serializeMany, toId, toIds } from "./mongo";
 import { extractEmailExcerpt, extractEmailPreviewImage } from "../emails/digestItems";
 import type { EmailDoc } from "./types";
 
@@ -96,9 +96,7 @@ export async function schedule(
   scheduledFor: number,
   userId: string,
 ) {
-  const oids = emailIds
-    .map(toId)
-    .filter((id): id is NonNullable<typeof id> => !!id);
+  const oids = toIds(emailIds);
   if (oids.length === 0) return [];
 
   const filter = {
@@ -120,9 +118,7 @@ export async function remove(id: string) {
 }
 
 export async function removeMany(ids: string[], userId: string): Promise<number> {
-  const oids = ids
-    .map(toId)
-    .filter((id): id is NonNullable<typeof id> => !!id);
+  const oids = toIds(ids);
   if (oids.length === 0) return 0;
   const result = await emails().deleteMany({ _id: { $in: oids }, userId });
   return result.deletedCount;
@@ -154,13 +150,13 @@ export async function markUnread(id: string, userId: string) {
 }
 
 export async function getReadStates(ids: string[], userId: string) {
-  const oids = ids.map(toId).filter((id) => id !== null);
+  const oids = toIds(ids);
   const docs = await emails().find({ _id: { $in: oids }, userId }, { projection: { read: 1 } }).toArray();
   return new Map(docs.map(doc => [doc._id.toString(), Boolean(doc.read)]));
 }
 
 export async function getDigestMeta(ids: string[], userId: string) {
-  const oids = ids.map(toId).filter((id) => id !== null);
+  const oids = toIds(ids);
   if (oids.length === 0) {
     return new Map<
       string,
@@ -215,9 +211,7 @@ export async function setScheduledFor(
   emailIds: string[],
   scheduledFor: number | undefined,
 ) {
-  const oids = emailIds
-    .map(toId)
-    .filter((id): id is NonNullable<typeof id> => !!id);
+  const oids = toIds(emailIds);
   if (oids.length === 0) return;
   const filter = { _id: { $in: oids }, delivered: { $ne: true } };
   if (scheduledFor === undefined) {
@@ -228,7 +222,7 @@ export async function setScheduledFor(
 }
 
 export async function markEmailsDelivered(emailIds: string[]) {
-  const oids = emailIds.map(toId).filter((id): id is NonNullable<typeof id> => !!id);
+  const oids = toIds(emailIds);
   if (oids.length === 0) return;
   await emails().updateMany({ _id: { $in: oids } }, { $set: { delivered: true } });
 }

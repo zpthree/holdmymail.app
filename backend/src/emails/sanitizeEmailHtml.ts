@@ -1,4 +1,5 @@
 import { DOMParser as ServerDOMParser } from "linkedom";
+import { isLikelyTrackingUrl, stripTrackingParams } from "./tracking";
 
 const parser = new ServerDOMParser();
 
@@ -14,14 +15,6 @@ const REDIRECT_PARAM_KEYS = [
   "r",
   "redir",
 ];
-
-const TRACKING_PARAM_RE =
-  /^(?:utm_|mc_(?:cid|eid)$|mkt_tok$|_hsenc$|_hsmi$|hsCtaTracking$|vero_(?:conv|id)$|pk_(?:campaign|kwd|source|medium|content)$|ga_(?:source|medium|campaign|content|term)$|fbclid$|gclid$|msclkid$|igshid$|rb_clickid$|wickedid$)/i;
-
-const TRACKING_HOST_RE =
-  /(?:^|\.)(?:eventtracking\.|tracking\.|trk\.|hubapi\.com$|mandrillapp\.com$|mailtrack\.)/i;
-
-const TRACKING_PATH_RE = /\b(?:track|tracking|open|pixel|click)\b/i;
 
 const HTTP_URL_RE = /^https?:\/\//i;
 const DANGEROUS_PROTOCOL_RE = /^(?:javascript|vbscript|data):/i;
@@ -54,22 +47,6 @@ function isHttpUrl(value: string): boolean {
   return HTTP_URL_RE.test(value);
 }
 
-function isTrackingHost(hostname: string): boolean {
-  return TRACKING_HOST_RE.test(hostname);
-}
-
-function stripTrackingParams(url: URL): URL {
-  if (!url.search) return url;
-  let mutated = false;
-  for (const key of [...url.searchParams.keys()]) {
-    if (TRACKING_PARAM_RE.test(key)) {
-      url.searchParams.delete(key);
-      mutated = true;
-    }
-  }
-  return mutated ? url : url;
-}
-
 function unwrapRedirect(url: URL): URL {
   if (!url.search) return url;
   for (const key of REDIRECT_PARAM_KEYS) {
@@ -82,11 +59,6 @@ function unwrapRedirect(url: URL): URL {
     }
   }
   return url;
-}
-
-function isLikelyTrackingUrl(url: URL): boolean {
-  if (isTrackingHost(url.hostname)) return true;
-  return TRACKING_PATH_RE.test(url.pathname);
 }
 
 function sanitizeStyleUrls(style: string): string {

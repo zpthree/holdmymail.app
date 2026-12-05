@@ -1,4 +1,4 @@
-import { col, serialize, serializeMany, toId } from "./mongo";
+import { col, serialize, serializeMany, stripUndefined, toId, toIds } from "./mongo";
 import type { TagDoc } from "./types";
 
 const tags = () => col<TagDoc>("tags");
@@ -34,9 +34,7 @@ export async function update(
 ) {
   const oid = toId(id);
   if (!oid) return null;
-  const filtered = Object.fromEntries(
-    Object.entries(updates).filter(([, v]) => v !== undefined),
-  );
+  const filtered = stripUndefined(updates);
   if (Object.keys(filtered).length > 0) {
     await tags().updateOne({ _id: oid }, { $set: filtered });
   }
@@ -73,9 +71,7 @@ export async function resolveNames(
 }
 
 export async function getByIds(ids: string[]) {
-  const oids = ids
-    .map(toId)
-    .filter((id): id is NonNullable<typeof id> => !!id);
+  const oids = toIds(ids);
   if (oids.length === 0) return [];
   return serializeMany(await tags().find({ _id: { $in: oids } }).toArray());
 }

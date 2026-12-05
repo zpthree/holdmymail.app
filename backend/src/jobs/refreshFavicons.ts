@@ -1,6 +1,6 @@
 import { connectMongo, closeMongo } from "../db/mongo";
 import { senders } from "../db";
-import { downloadFavicon, sourceFavicon } from "../sourceFavicon";
+import { refreshSourceFavicon, sourceFavicon } from "../sourceFavicon";
 
 export interface RefreshFaviconsSummary {
   total: number;
@@ -30,13 +30,9 @@ export async function refreshAllFavicons(): Promise<RefreshFaviconsSummary> {
         continue;
       }
 
-      const downloaded = await downloadFavicon(url).catch(() => null);
-      const image = downloaded?.image ?? null;
-      const resolvedUrl = downloaded?.url ?? (source.faviconUrl?.trim() || url);
-      const cacheImage =
-        image ?? (source.faviconCache?.url === url ? source.faviconCache.image : null);
-
-      await senders.saveFavicon(source, url, cacheImage, resolvedUrl);
+      const { image, resolvedUrl } = await refreshSourceFavicon(source, url, {
+        saveIfUnchanged: true,
+      });
 
       if (image) {
         summary.refreshed++;

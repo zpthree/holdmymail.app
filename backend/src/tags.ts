@@ -39,6 +39,13 @@ export async function hydrateTags(
     .map((t) => ({ _id: t._id, name: t.name, color: t.color }));
 }
 
+export async function hydrateSortedTags(
+  tagIds: string[] | undefined,
+): Promise<HydratedTag[]> {
+  const hydrated = await hydrateTags(tagIds);
+  return hydrated.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /**
  * Take a raw sender/link doc and replace tagIds with hydrated tags array.
  */

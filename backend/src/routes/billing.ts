@@ -1,6 +1,5 @@
 import { Hono } from "hono";
-import { users } from "../db";
-import { authMiddleware } from "../middleware/auth";
+import { authMiddleware, type AuthEnv } from "../middleware/auth";
 import {
   createCheckoutSession,
   createPortalSession,
@@ -11,13 +10,7 @@ import {
 } from "../billing/stripe";
 import { serializeSubscription } from "../billing/subscription";
 
-type Env = {
-  Variables: {
-    userId: string;
-  };
-};
-
-export const billingRoutes = new Hono<Env>();
+export const billingRoutes = new Hono<AuthEnv>();
 
 // GET /billing/plans — Publicly available plan & pricing metadata
 billingRoutes.get("/plans", async (c) => {
@@ -54,10 +47,7 @@ billingRoutes.post("/webhook", async (c) => {
 
 // GET /billing/status — Current authenticated user's subscription state
 billingRoutes.get("/status", authMiddleware, async (c) => {
-  const user = await users.getById(c.get("userId"));
-  if (!user) {
-    return c.json({ error: "User not found" }, 404);
-  }
+  const user = c.get("user");
 
   return c.json({
     configured: isStripeConfigured(),
@@ -71,10 +61,7 @@ billingRoutes.post("/checkout", authMiddleware, async (c) => {
     return c.json({ error: "Billing is not configured yet" }, 503);
   }
 
-  const user = await users.getById(c.get("userId"));
-  if (!user) {
-    return c.json({ error: "User not found" }, 404);
-  }
+  const user = c.get("user");
 
   let interval: unknown;
   try {
@@ -108,10 +95,7 @@ billingRoutes.post("/portal", authMiddleware, async (c) => {
     return c.json({ error: "Billing is not configured yet" }, 503);
   }
 
-  const user = await users.getById(c.get("userId"));
-  if (!user) {
-    return c.json({ error: "User not found" }, 404);
-  }
+  const user = c.get("user");
 
   let returnPath: string | undefined;
   try {
@@ -135,10 +119,7 @@ billingRoutes.post("/portal", authMiddleware, async (c) => {
 
 // POST /billing/sync — Reconcile subscription state immediately after Checkout or Portal return
 billingRoutes.post("/sync", authMiddleware, async (c) => {
-  const user = await users.getById(c.get("userId"));
-  if (!user) {
-    return c.json({ error: "User not found" }, 404);
-  }
+  const user = c.get("user");
 
   let sessionId: string | undefined;
   try {

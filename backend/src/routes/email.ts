@@ -1,57 +1,12 @@
 import { isDuplicateKey } from "../db/mongo";
 import { Hono } from "hono";
 import { emails, senders, tags } from "../db";
-import { authMiddleware } from "../middleware/auth";
+import { hydrateEmailsWithSourceAndTags } from "../emails/hydrate";
+import { authMiddleware, type AuthEnv } from "../middleware/auth";
 import { subscriptionMiddleware } from "../middleware/subscription";
 import { sanitizeEmailHtml } from "../emails/sanitizeEmailHtml";
-import { hydrateTags, type HydratedTag } from "../tags";
-
-type Env = {
-  Variables: {
-    userId: string;
-  };
-};
-
-async function hydrateEmailsWithTags<
-  T extends { senderId?: string; fromEmail: string },
->(userId: string, items: T[]) {
-  if (items.length === 0) return [];
-
-  const senderIds = [
-    ...new Set(items.map((e) => e.senderId).filter((id): id is string => !!id)),
-  ];
-  const fromEmails = [
-    ...new Set(items.map((e) => e.fromEmail).filter(Boolean)),
-  ];
-
-  const matchedSenders = await senders.findForEmails(
-    userId,
-    senderIds,
-    fromEmails,
-  );
-  const byId = new Map(matchedSenders.map((s) => [s._id, s]));
-  const byEmail = new Map(matchedSenders.map((s) => [s.email, s]));
-
-  const allTagIds = [
-    ...new Set(matchedSenders.flatMap((s) => s.tagIds ?? [])),
-  ];
-  const hydrated = allTagIds.length > 0 ? await hydrateTags(allTagIds) : [];
-  const tagById = new Map(hydrated.map((t) => [t._id, t]));
-
-  return items.map((email) => {
-    const sender =
-      (email.senderId ? byId.get(email.senderId) : undefined) ??
-      byEmail.get(email.fromEmail);
-    const emailTags = (sender?.tagIds ?? [])
-      .map((id) => tagById.get(id))
-      .filter((t): t is HydratedTag => t !== undefined);
-    return {
-      ...email,
-      tags: emailTags,
-      source: sender ? { id: sender._id, name: sender.name, color: sender.color, email: sender.email, faviconUrl: sender.faviconUrl } : null,
-    };
-  });
-}
+import { hydrateSortedTags } from "../tags";
+import { formatPageResponse, parsePagination } from "./http";
 
 async function resolveEmailTagFilter(
   userId: string,
@@ -63,21 +18,13 @@ async function resolveEmailTagFilter(
   if (tagIds.length === 0) return { empty: true };
 
   const matchedSenders = await senders.findByUserAndTagIds(userId, tagIds);
-  if (matchedSenders.length === 0) return { empty: true };
-
-  const senderIds = matchedSenders.map((s) => s._id);
-  const senderEmails = matchedSenders.map((s) => s.email).filter(Boolean);
-  const orConditions: Record<string, unknown>[] = [
-    { senderId: { $in: senderIds } },
-  ];
-  if (senderEmails.length > 0) {
-    orConditions.push({ fromEmail: { $in: senderEmails } });
-  }
+  const orConditions = senders.buildSenderEmailOrFilter(matchedSenders);
+  if (orConditions.length === 0) return { empty: true };
 
   return { empty: false, filter: { $or: orConditions } };
 }
 
-export const emailRoutes = new Hono<Env>();
+export const emailRoutes = new Hono<AuthEnv>();
 
 emailRoutes.use("*", authMiddleware);
 emailRoutes.use("*", subscriptionMiddleware);
@@ -149,26 +96,25 @@ emailRoutes.post("/", async (c) => {
 // Optional `?tag=name` (repeatable) filters to emails whose sender has any of those tags.
 emailRoutes.get("/", async (c) => {
   const userId = c.get("userId");
-  const limitParam = c.req.query("limit");
   const tagFilter = await resolveEmailTagFilter(userId, c.req.queries("tag"));
 
-  if (limitParam) {
+  if (c.req.query("limit")) {
     if (tagFilter.empty) {
       return c.json({ items: [], cursor: "", hasMore: false });
     }
-    const numItems = Math.max(1, Math.min(parseInt(limitParam, 10) || 25, 100));
-    const cursor = c.req.query("cursor") || null;
+    const { limit, cursor } = parsePagination(c);
     const result = await emails.paginatedListByUser(
       userId,
-      numItems,
+      limit,
       cursor,
       tagFilter.filter,
     );
-    return c.json({
-      items: await hydrateEmailsWithTags(userId, result.page),
-      cursor: result.continueCursor,
-      hasMore: !result.isDone,
-    });
+    return c.json(
+      formatPageResponse(
+        result,
+        await hydrateEmailsWithSourceAndTags(userId, result.page),
+      ),
+    );
   }
 
   if (tagFilter.empty) {
@@ -176,15 +122,14 @@ emailRoutes.get("/", async (c) => {
   }
 
   const allEmails = await emails.listByUser(userId, tagFilter.filter);
-  return c.json(await hydrateEmailsWithTags(userId, allEmails));
+  return c.json(await hydrateEmailsWithSourceAndTags(userId, allEmails));
 });
 
 // GET /email/tags - Tags used across the user's email sources
 emailRoutes.get("/tags", async (c) => {
   const userId = c.get("userId");
   const tagIds = await senders.distinctTagIds(userId);
-  const used = await hydrateTags(tagIds);
-  return c.json(used.sort((a, b) => a.name.localeCompare(b.name)));
+  return c.json(await hydrateSortedTags(tagIds));
 });
 
 emailRoutes.get("/unread-count", async (c) => {
@@ -228,7 +173,7 @@ emailRoutes.get("/:id", async (c) => {
     return c.json({ error: "Email not found" }, 404);
   }
 
-  const [hydrated] = await hydrateEmailsWithTags(userId, [email]);
+  const [hydrated] = await hydrateEmailsWithSourceAndTags(userId, [email]);
   const metadataHash = Bun.hash(JSON.stringify([hydrated.tags, hydrated.source])).toString(16);
   const etag = `W/"${email._id}-${email.read ? 1 : 0}-${email.delivered ? 1 : 0}-${email.scheduledFor ?? 0}-${metadataHash}"`;
   c.header("ETag", etag);

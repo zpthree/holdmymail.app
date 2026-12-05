@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { Hono } from "hono";
 import { ObjectId } from "mongodb";
-import * as mongo from "../db/mongo";
-import type { FollowedFeed, LinkDoc, TagDoc, UserDoc } from "../db/types";
+import type { LinkDoc, TagDoc, UserDoc } from "../db/types";
 import { normalizeFollowTags, sameFollowTags } from "../db/users";
 import { collectFollowedLinks } from "../jobs/deliverDueEmails";
+import { createMockMongo } from "../test/mockMongo";
 import { publicRoutes } from "./public";
 
 const app = new Hono().route("/public", publicRoutes);
@@ -13,42 +13,9 @@ type StoredUser = UserDoc & { _id: ObjectId };
 type StoredTag = TagDoc & { _id: ObjectId };
 type StoredLink = LinkDoc & { _id: ObjectId };
 
-function matchesFollowCondition(
-  entry: FollowedFeed,
-  cond: {
-    userId?: string;
-    tags?: string[];
-    $or?: Array<{ tags?: { $exists?: boolean; $size?: number } }>;
-  },
-): boolean {
-  if (cond.userId !== undefined && entry.userId !== cond.userId) return false;
-  if (cond.tags !== undefined) {
-    if (
-      !Array.isArray(entry.tags) ||
-      entry.tags.length !== cond.tags.length ||
-      !entry.tags.every((t, i) => t === cond.tags![i])
-    ) {
-      return false;
-    }
-  }
-  if (cond.$or) {
-    const matchedOr = cond.$or.some((branch) => {
-      if (branch.tags?.$exists === false) return entry.tags === undefined;
-      if (branch.tags?.$size === 0) {
-        return Array.isArray(entry.tags) && entry.tags.length === 0;
-      }
-      return false;
-    });
-    if (!matchedOr) return false;
-  }
-  return true;
-}
-
 function createInMemoryDb() {
-  const userStore = new Map<string, StoredUser>();
   const tagStore: StoredTag[] = [];
   const linkStore: StoredLink[] = [];
-  const tokenStore = new Map<string, { userId: string; expiresAt: number }>();
 
   const owner: StoredUser = {
     _id: new ObjectId(),
@@ -69,167 +36,20 @@ function createInMemoryDb() {
     followedFeeds: [],
     _creationTime: 1_000,
   };
-  userStore.set(owner._id.toHexString(), owner);
-  userStore.set(viewer._id.toHexString(), viewer);
 
-  tokenStore.set("bob-token", {
-    userId: viewer._id.toHexString(),
-    expiresAt: Date.now() + 60_000,
-  });
-  tokenStore.set("alice-token", {
-    userId: owner._id.toHexString(),
-    expiresAt: Date.now() + 60_000,
-  });
-
-  spyOn(mongo, "col").mockImplementation(((name: string) => {
-    if (name === "users") {
-      return {
-        findOne: async (filter: { _id?: ObjectId; username?: string }) => {
-          if (filter._id) {
-            return userStore.get(filter._id.toHexString()) ?? null;
-          }
-          if (filter.username) {
-            return (
-              [...userStore.values()].find(
-                (u) => u.username === filter.username,
-              ) ?? null
-            );
-          }
-          return null;
-        },
-        updateOne: async (
-          filter: {
-            _id: ObjectId;
-            followedFeeds?: {
-              $not?: {
-                $elemMatch: Parameters<typeof matchesFollowCondition>[1];
-              };
-            };
-          },
-          update: {
-            $push?: { followedFeeds: FollowedFeed };
-            $pull?: {
-              followedFeeds: Parameters<typeof matchesFollowCondition>[1];
-            };
-          },
-        ) => {
-          const doc = userStore.get(filter._id.toHexString());
-          if (!doc) return { matchedCount: 0, modifiedCount: 0 };
-          const list = doc.followedFeeds ?? [];
-
-          if (filter.followedFeeds?.$not?.$elemMatch) {
-            const exists = list.some((entry) =>
-              matchesFollowCondition(
-                entry,
-                filter.followedFeeds!.$not!.$elemMatch,
-              ),
-            );
-            if (exists) return { matchedCount: 0, modifiedCount: 0 };
-          }
-
-          if (update.$push?.followedFeeds) {
-            doc.followedFeeds = [...list, update.$push.followedFeeds];
-            return { matchedCount: 1, modifiedCount: 1 };
-          }
-
-          if (update.$pull?.followedFeeds) {
-            const cond = update.$pull.followedFeeds;
-            doc.followedFeeds = list.filter(
-              (entry) => !matchesFollowCondition(entry, cond),
-            );
-            return { matchedCount: 1, modifiedCount: 1 };
-          }
-
-          return { matchedCount: 1, modifiedCount: 0 };
-        },
-      } as unknown as ReturnType<typeof mongo.col>;
-    }
-
-    if (name === "tokens") {
-      return {
-        findOne: async ({ token }: { token: string }) => {
-          const found = tokenStore.get(token);
-          return found ? { _id: new ObjectId(), token, ...found } : null;
-        },
-      } as unknown as ReturnType<typeof mongo.col>;
-    }
-
-    if (name === "tags") {
-      return {
-        find: (filter: { userId?: string; name?: { $in: string[] } }) => ({
-          toArray: async () =>
-            tagStore.filter(
-              (t) =>
-                (!filter.userId || t.userId === filter.userId) &&
-                (!filter.name?.$in || filter.name.$in.includes(t.name)),
-            ),
-        }),
-      } as unknown as ReturnType<typeof mongo.col>;
-    }
-
-    if (name === "links") {
-      type TimeRange = { $gt?: number; $lte?: number };
-      type DateBranch = {
-        publishedAt?: TimeRange | { $exists: boolean };
-        _creationTime?: TimeRange;
-      };
-      const matchesRange = (value: number | undefined, range?: TimeRange) => {
-        if (!range) return true;
-        if (value === undefined) return false;
-        if (range.$gt !== undefined && !(value > range.$gt)) return false;
-        if (range.$lte !== undefined && !(value <= range.$lte)) return false;
-        return true;
-      };
-      return {
-        find: (filter: {
-          userId?: string;
-          tagIds?: { $in: string[] };
-          hidden?: { $ne: boolean };
-          _creationTime?: TimeRange;
-          $or?: DateBranch[];
-        }) => ({
-          sort: () => ({
-            toArray: async () =>
-              linkStore.filter((l) => {
-                if (filter.userId && l.userId !== filter.userId) return false;
-                if (filter.hidden && l.hidden === filter.hidden.$ne)
-                  return false;
-                if (filter.tagIds) {
-                  const ids = l.tagIds ?? [];
-                  if (!ids.some((id) => filter.tagIds!.$in.includes(id))) {
-                    return false;
-                  }
-                }
-                if (filter.$or) {
-                  const matched = filter.$or.some((branch) => {
-                    if (
-                      branch.publishedAt &&
-                      "$exists" in branch.publishedAt &&
-                      branch.publishedAt.$exists === false
-                    ) {
-                      return (
-                        l.publishedAt === undefined &&
-                        matchesRange(l._creationTime, branch._creationTime)
-                      );
-                    }
-                    return matchesRange(
-                      l.publishedAt,
-                      branch.publishedAt as TimeRange | undefined,
-                    );
-                  });
-                  if (!matched) return false;
-                } else if (!matchesRange(l._creationTime, filter._creationTime)) {
-                  return false;
-                }
-                return true;
-              }),
-          }),
-        }),
-      } as unknown as ReturnType<typeof mongo.col>;
-    }
-
-    throw new Error(`Unexpected collection: ${name}`);
-  }) as unknown as typeof mongo.col);
+  createMockMongo(
+    {
+      users: [owner, viewer] as unknown as Record<string, unknown>[],
+      tags: tagStore as unknown as Record<string, unknown>[],
+      links: linkStore as unknown as Record<string, unknown>[],
+    },
+    {
+      tokens: {
+        "bob-token": viewer._id.toHexString(),
+        "alice-token": owner._id.toHexString(),
+      },
+    },
+  );
 
   return { owner, viewer, tagStore, linkStore };
 }

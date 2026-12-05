@@ -1,7 +1,7 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { Hono } from "hono";
 import { ObjectId } from "mongodb";
-import * as mongo from "../db/mongo";
+import { createMockMongo } from "../test/mockMongo";
 import { linkRoutes } from "./link";
 import { publicRoutes } from "./public";
 
@@ -14,6 +14,13 @@ const user = {
   name: "Zach Patrick",
   email: "share-test@example.test",
   linksPublic: true,
+  subscriptionStatus: "active",
+};
+const otherUser = {
+  _id: new ObjectId(),
+  username: "other-user",
+  email: "other-user@example.test",
+  linksPublic: false,
   subscriptionStatus: "active",
 };
 const screenshot = "data:image/jpeg;base64,/9j//9k=";
@@ -31,57 +38,19 @@ function mockCollections({
   linksPublic = true,
   hidden,
 }: { linksPublic?: boolean; hidden?: boolean } = {}) {
-  let privateShareKey: string | undefined;
-  const findLink = (
-    filter: { _id: ObjectId; userId?: string; hidden?: { $ne: boolean }; privateShareKey?: string },
-    options?: { projection?: { screenshot?: number } },
-  ) => {
-    if (
-      !link._id.equals(filter._id) ||
-      (filter.privateShareKey !== undefined && filter.privateShareKey !== privateShareKey) ||
-      (filter.userId && filter.userId !== link.userId) ||
-      (filter.hidden && filter.hidden.$ne === hidden)
-    )
-      return null;
-
-    const doc = { ...link, hidden };
-    if (options?.projection?.screenshot === 0) {
-      const { screenshot, ...projected } = doc;
-      return projected;
-    }
-    return doc;
-  };
-
-  spyOn(mongo, "col").mockImplementation(((name: string) => {
-    const collections = {
-      users: { findOne: () => ({ ...user, linksPublic }) },
-      links: {
-        findOne: findLink,
-        findOneAndUpdate: (
-          filter: { _id: ObjectId; userId: string },
-          pipeline: [{ $set: { privateShareKey: { $ifNull: [string, string] } } }],
-        ) => {
-          if (!link._id.equals(filter._id) || filter.userId !== link.userId) return null;
-          privateShareKey ??= pipeline[0].$set.privateShareKey.$ifNull[1];
-          return { privateShareKey };
-        },
-        distinct: async () => [],
-      },
+  createMockMongo(
+    {
+      users: [{ ...user, linksPublic }, { ...otherUser }],
+      links: [{ ...link, ...(hidden !== undefined ? { hidden } : {}) }],
+      linkComments: [],
+    },
+    {
       tokens: {
-        findOne: ({ token }: { token: string }) => ({
-          _id: new ObjectId(),
-          userId:
-            token === "owner" ? link.userId : new ObjectId().toHexString(),
-          expiresAt: Date.now() + 60_000,
-        }),
+        owner: user._id.toHexString(),
+        other: otherUser._id.toHexString(),
       },
-    };
-    if (!(name in collections))
-      throw new Error(`Unexpected collection: ${name}`);
-    return collections[
-      name as keyof typeof collections
-    ] as unknown as ReturnType<typeof mongo.col>;
-  }) as unknown as typeof mongo.col);
+    },
+  );
 }
 
 afterEach(() => mock.restore());
@@ -128,20 +97,7 @@ test("GET /public/:username/avatar proxies Gravatar for public feed owners witho
 
 test("GET /public/:username/avatar returns 404 without hitting Gravatar for private non-commenters", async () => {
   const fetchSpy = spyOn(globalThis, "fetch");
-  spyOn(mongo, "col").mockImplementation(((name: string) => {
-    const collections = {
-      users: {
-        findOne: () => ({ ...user, linksPublic: false }),
-      },
-      linkComments: {
-        findOne: () => null,
-      },
-    };
-    if (!(name in collections)) throw new Error(`Unexpected collection: ${name}`);
-    return collections[name as keyof typeof collections] as unknown as ReturnType<
-      typeof mongo.col
-    >;
-  }) as unknown as typeof mongo.col);
+  mockCollections({ linksPublic: false });
 
   const res = await app.request(`/public/${user.username}/avatar?s=80`);
   expect(res.status).toBe(404);

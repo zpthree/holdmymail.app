@@ -1,13 +1,8 @@
 import { parseHTML } from "linkedom";
+import { isLikelyTrackingUrl, stripTrackingParams } from "./tracking";
 
-const TRACKING_HOST_RE =
-  /(?:^|\.)(?:eventtracking\.|tracking\.|trk\.|open\.|hubapi\.com$|mandrillapp\.com$|mailtrack\.|list-manage\.com$|buttondown-\d+\.com$)/i;
-const TRACKING_PATH_RE =
-  /(?:\b(?:track|tracking|open|pixel|click|beacon|unsubscribe)\b|^\/o\/[a-z0-9_-]{12,})/i;
 const NON_EDITORIAL_IMG_RE =
   /(?:logo|signature|avatar|icon|badge|button|spacer|pixel|arrow|divider|social|twitter|facebook|instagram|linkedin|footer|header-bg|gravatar|emoji|twemoji|1x1|playbutton)/i;
-const TRACKING_PARAM_RE =
-  /^(?:utm_|mc_(?:cid|eid)$|mkt_tok$|_hsenc$|_hsmi$|hsCtaTracking$|fbclid$|gclid$|msclkid$)/i;
 
 /**
  * Pick the first editorial hero image from an email's HTML body, filtering out
@@ -28,7 +23,7 @@ export function extractEmailPreviewImage(html?: string): string | undefined {
       continue;
     }
 
-    if (TRACKING_HOST_RE.test(url.hostname) || TRACKING_PATH_RE.test(url.pathname)) {
+    if (isLikelyTrackingUrl(url, { strict: true })) {
       continue;
     }
 
@@ -60,11 +55,7 @@ export function extractEmailPreviewImage(html?: string): string | undefined {
       continue;
     }
 
-    for (const key of [...url.searchParams.keys()]) {
-      if (TRACKING_PARAM_RE.test(key)) url.searchParams.delete(key);
-    }
-
-    return url.toString();
+    return stripTrackingParams(url).toString();
   }
 
   return undefined;

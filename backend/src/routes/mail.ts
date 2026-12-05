@@ -3,9 +3,7 @@ import { Hono, type Context } from "hono";
 import { ingestInboundEmail } from "../inbound/ingest";
 import { replayInboundFromPostmark } from "../jobs/replayInbound";
 import { deliverDueEmails } from "../jobs/deliverDueEmails";
-import { authMiddleware } from "../middleware/auth";
-import { users } from "../db";
-import { isAdmin } from "../admin";
+import { adminMiddleware, authMiddleware, type AuthEnv } from "../middleware/auth";
 
 function safeCompare(a: string, b: string): boolean {
   const bufA = Buffer.from(a, "utf8");
@@ -53,24 +51,13 @@ function isAuthorizedInboundRequest(c: Context): boolean {
   return false;
 }
 
-type Env = {
-  Variables: {
-    userId: string;
-  };
-};
-
-export const mailRoutes = new Hono<Env>();
+export const mailRoutes = new Hono<AuthEnv>();
 
 mailRoutes.get("/", (c) => {
   return c.json({ status: "ok", endpoint: "mail" });
 });
 
-mailRoutes.post("/replay", authMiddleware, async (c) => {
-  const user = await users.getById(c.get("userId"));
-  if (!user || !isAdmin(user.username, user.email)) {
-    return c.json({ error: "Forbidden" }, 403);
-  }
-
+mailRoutes.post("/replay", authMiddleware, adminMiddleware, async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const summary = await replayInboundFromPostmark({
     fromdate: body.fromdate,
@@ -80,12 +67,7 @@ mailRoutes.post("/replay", authMiddleware, async (c) => {
   return c.json(summary);
 });
 
-mailRoutes.post("/deliver-digests", authMiddleware, async (c) => {
-  const user = await users.getById(c.get("userId"));
-  if (!user || !isAdmin(user.username, user.email)) {
-    return c.json({ error: "Forbidden" }, 403);
-  }
-
+mailRoutes.post("/deliver-digests", authMiddleware, adminMiddleware, async (c) => {
   try {
     const result = await deliverDueEmails();
     return c.json(result);

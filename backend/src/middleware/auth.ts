@@ -1,20 +1,29 @@
 import { createMiddleware } from "hono/factory";
+import { isAdminUser } from "../admin";
 import { users } from "../db";
+import type { Serialized } from "../db/mongo";
+import type { UserDoc } from "../db/types";
 
-type Env = {
+export type AuthEnv = {
   Variables: {
     userId: string;
+    user: Serialized<UserDoc>;
+    authToken: string;
   };
 };
 
-export const authMiddleware = createMiddleware<Env>(async (c, next) => {
-  const authHeader = c.req.header("Authorization");
-  const match = authHeader?.match(/^Bearer\s+(\S+)$/i);
-  if (!match) {
+export function extractBearerToken(header?: string): string | null {
+  if (!header) return null;
+  const match = header.match(/^Bearer\s+(\S+)$/i);
+  return match ? match[1] : null;
+}
+
+export const authMiddleware = createMiddleware<AuthEnv>(async (c, next) => {
+  const token = extractBearerToken(c.req.header("Authorization"));
+  if (!token) {
     return c.json({ error: "Unauthorized" }, 401);
   }
 
-  const token = match[1];
   const authToken = await users.getToken(token);
 
   if (!authToken) {
@@ -36,5 +45,15 @@ export const authMiddleware = createMiddleware<Env>(async (c, next) => {
   }
 
   c.set("userId", authToken.userId);
+  c.set("user", user);
+  c.set("authToken", token);
+  await next();
+});
+
+export const adminMiddleware = createMiddleware<AuthEnv>(async (c, next) => {
+  const user = c.get("user") ?? (await users.getById(c.get("userId")));
+  if (!isAdminUser(user)) {
+    return c.json({ error: "Forbidden" }, 403);
+  }
   await next();
 });

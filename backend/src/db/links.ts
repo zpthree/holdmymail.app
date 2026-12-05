@@ -1,8 +1,8 @@
-import type { ObjectId, WithId } from "mongodb";
-import { col, serialize, serializeMany, toId } from "./mongo";
+import type { Document, Filter, ObjectId, WithId } from "mongodb";
+import { col, serialize, serializeMany, stripUndefined, toId, toIds } from "./mongo";
 import type { LinkCommentDoc, LinkDoc } from "./types";
 
-const withoutScreenshot = { screenshot: 0, privateShareKey: 0 };
+export const LINK_LIST_PROJECTION = { screenshot: 0, privateShareKey: 0 } as const;
 const links = () => col<LinkDoc>("links");
 
 export function linkDate(link: Pick<LinkDoc, "publishedAt" | "_creationTime">): number {
@@ -135,7 +135,7 @@ export async function findByUserAndUrl(userId: string, url: string) {
   if (candidates.length === 0) return null;
 
   const doc = await links()
-    .find({ userId, url: { $in: candidates } }, { projection: withoutScreenshot })
+    .find({ userId, url: { $in: candidates } }, { projection: LINK_LIST_PROJECTION })
     .sort({ _id: -1 })
     .limit(1)
     .next();
@@ -185,7 +185,7 @@ export async function listByUserSince(
         ...buildFilter(listFilter),
         ...timeFilter,
       },
-      { projection: withoutScreenshot },
+      { projection: LINK_LIST_PROJECTION },
     )
     .sort({ _id: -1 })
     .toArray();
@@ -199,11 +199,11 @@ export async function create(args: Omit<LinkDoc, "_creationTime">) {
     _creationTime: now,
     ...(args.hidden ? {} : { publishedAt: args.publishedAt ?? now }),
   });
-  return serialize(await links().findOne({ _id: result.insertedId }, { projection: withoutScreenshot }));
+  return serialize(await links().findOne({ _id: result.insertedId }, { projection: LINK_LIST_PROJECTION }));
 }
 
 export async function listByUser(userId: string) {
-  const docs = await links().find({ userId }, { projection: withoutScreenshot }).sort({ _id: -1 }).toArray();
+  const docs = await links().find({ userId }, { projection: LINK_LIST_PROJECTION }).sort({ _id: -1 }).toArray();
   return serializeMany(docs).sort(compareLinksByDateDesc);
 }
 
@@ -236,7 +236,7 @@ export async function paginatedListByUser(
 
   const pipeline: Record<string, unknown>[] = [
     { $match: matchFilter },
-    { $project: withoutScreenshot },
+    { $project: LINK_LIST_PROJECTION },
     {
       $addFields: {
         _sortTime: {
@@ -293,9 +293,7 @@ export async function distinctTagIds(
 }
 
 export async function setHidden(userId: string, ids: string[], hidden: boolean) {
-  const oids = ids
-    .map(toId)
-    .filter((id): id is NonNullable<typeof id> => !!id);
+  const oids = toIds(ids);
   if (oids.length === 0) return 0;
   const now = Date.now();
   const result = await links().updateMany(
@@ -343,6 +341,20 @@ export async function getPrivateShare(id: string, key: string) {
   ));
 }
 
+async function findOneLink(
+  filter: Filter<LinkDoc>,
+  includeScreenshot: boolean,
+  whenIncludingScreenshot?: Document,
+) {
+  const projection = includeScreenshot ? whenIncludingScreenshot : LINK_LIST_PROJECTION;
+  return serialize(
+    await links().findOne<WithId<LinkDoc>>(
+      filter,
+      projection ? { projection } : undefined,
+    ),
+  );
+}
+
 export async function getPublicById(
   userId: string,
   id: string,
@@ -350,13 +362,11 @@ export async function getPublicById(
 ) {
   const oid = toId(id);
   if (!oid) return null;
-  const doc = includeScreenshot
-    ? await links().findOne({ _id: oid, userId, hidden: { $ne: true } }, { projection: { privateShareKey: 0 } })
-    : await links().findOne<WithId<LinkDoc>>(
-        { _id: oid, userId, hidden: { $ne: true } },
-        { projection: withoutScreenshot },
-      );
-  return serialize(doc);
+  return findOneLink(
+    { _id: oid, userId, hidden: { $ne: true } },
+    includeScreenshot,
+    { privateShareKey: 0 },
+  );
 }
 
 export async function getById(
@@ -365,13 +375,7 @@ export async function getById(
 ) {
   const oid = toId(id);
   if (!oid) return null;
-  const doc = includeScreenshot
-    ? await links().findOne({ _id: oid })
-    : await links().findOne<WithId<LinkDoc>>(
-        { _id: oid },
-        { projection: withoutScreenshot },
-      );
-  return serialize(doc);
+  return findOneLink({ _id: oid }, includeScreenshot);
 }
 
 export async function update(
@@ -395,9 +399,7 @@ export async function update(
 ) {
   const oid = toId(id);
   if (!oid) return null;
-  const filtered: Record<string, unknown> = Object.fromEntries(
-    Object.entries(updates).filter(([, v]) => v !== undefined),
-  );
+  const filtered: Record<string, unknown> = stripUndefined(updates);
   if (typeof updates.hidden === "boolean") {
     const existing = await links().findOne(
       { _id: oid },
