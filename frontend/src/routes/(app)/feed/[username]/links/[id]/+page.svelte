@@ -1,7 +1,7 @@
 <script lang="ts">
   import Avatar from "$lib/components/Avatar.svelte";
   import LinkComments from "$lib/components/LinkComments.svelte";
-  import LinkImagePreview from "$lib/components/LinkImagePreview.svelte";
+  import LinkMediaPreview from "$lib/components/LinkMediaPreview.svelte";
   import SEO from "$lib/components/SEO.svelte";
   import ShareButton from "$lib/components/ShareButton.svelte";
   import TagHash from "$lib/components/TagHash.svelte";
@@ -27,14 +27,13 @@
     <ShareButton path={data.path} title={data.title} label="Share link" />
   </header>
   <h1>{data.title}</h1>
-  {#if previewImage}
-    {#key previewImage}
-      <LinkImagePreview
-        src={previewImage}
-        alt={data.screenshot ? "Screenshot of the marked page" : ""}
-      />
-    {/key}
-  {/if}
+  <LinkMediaPreview
+    url={data.url}
+    title={data.title}
+    image={previewImage}
+    screenshot={Boolean(data.screenshot)}
+    alt={data.screenshot ? "Screenshot of the marked page" : ""}
+  />
   {#if data.tags.length}
     <nav aria-label="Tags">
       {#each data.tags as tag}

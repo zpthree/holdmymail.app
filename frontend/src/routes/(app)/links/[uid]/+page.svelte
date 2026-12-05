@@ -2,7 +2,7 @@
   import { safeHttpUrl, safeScreenshotUrl } from "$lib/safeUrl";
   import DeleteLinksButton from "$lib/components/DeleteLinksButton.svelte";
   import LinkComments from "$lib/components/LinkComments.svelte";
-  import LinkImagePreview from "$lib/components/LinkImagePreview.svelte";
+  import LinkMediaPreview from "$lib/components/LinkMediaPreview.svelte";
   import LinkVisibilityButton from "$lib/components/LinkVisibilityButton.svelte";
   import { auth } from "$lib/stores/auth";
   import { linkApi, type Link } from "$lib/api";
@@ -131,17 +131,16 @@
       </div>
     </header>
 
-    {#if image}
-      <div class="link-image">
-        {#key image}
-          <LinkImagePreview
-            src={image}
-            alt={link.screenshot ? "Screenshot of the pinned spot" : link.ogTitle || link.title || "Link preview"}
-            cropped={!link.screenshot}
-          />
-        {/key}
-      </div>
-    {/if}
+    <div class="link-media">
+      <LinkMediaPreview
+        url={link.url}
+        title={link.title || link.ogTitle || link.url}
+        {image}
+        screenshot={Boolean(safeScreenshotUrl(link.screenshot))}
+        alt={link.screenshot ? "Screenshot of the pinned spot" : link.ogTitle || link.title || "Link preview"}
+        cropped={!link.screenshot}
+      />
+    </div>
 
     {#if link.tags.length > 0}
       <div class="tags">
@@ -279,7 +278,9 @@
     }
   }
 
-  .link-image:not(:empty) {
+  .link-media:not(:empty) {
+    display: grid;
+    gap: 1rem;
     margin-bottom: 1.5rem;
   }
 
