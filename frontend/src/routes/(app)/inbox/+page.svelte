@@ -395,7 +395,7 @@
     cursor: pointer;
     width: 1rem;
     height: 1rem;
-    accent-color: var(--accent);
+    accent-color: var(--accent-fill);
   }
 
   .date-group {

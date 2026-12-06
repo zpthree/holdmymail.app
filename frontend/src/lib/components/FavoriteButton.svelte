@@ -29,6 +29,6 @@
   }
 
   .favorite[aria-pressed="true"] {
-    color: var(--accent);
+    color: var(--accent-fill);
   }
 </style>
