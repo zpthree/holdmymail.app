@@ -159,23 +159,6 @@
     {@const current = link}
     <LinkDetailLayout>
       {#snippet actions()}
-        {#if linksPublic && !current.hidden && data.user?.username}
-          <ShareButton path={`/feed/${encodeURIComponent(data.user.username)}/links/${current._id}`}
-            title={current.title || current.ogTitle || current.url} label="Share link" />
-        {:else if data.token}
-          <ShareButton path={async () => {
-            const { key } = await linkApi.createPrivateShare(current._id, data.token!);
-            return `/shared/${current._id}/${key}`;
-          }} title={current.title || current.ogTitle || current.url} label="Share private link" />
-        {/if}
-        <FavoriteButton favorite={current.favorite} title={current.title || current.ogTitle || current.url}
-          disabled={savingFavorite || updatingVisibility || savingTags} onclick={() => toggleFavorite(current)} />
-        <LinkVisibilityButton
-          hidden={current.hidden}
-          linkTitle={current.title || current.ogTitle || current.url}
-          disabled={updatingVisibility || savingTags || savingFavorite}
-          onclick={toggleHidden}
-        />
         <a
           href={safeHttpUrl(current.url) ?? undefined}
           target="_blank"
@@ -184,6 +167,14 @@
         >
           <LinkActionLabel icon="arrow-top-right-on-square" label="Open Link" />
         </a>
+        <FavoriteButton favorite={current.favorite} title={current.title || current.ogTitle || current.url}
+          disabled={savingFavorite || updatingVisibility || savingTags} onclick={() => toggleFavorite(current)} />
+        <LinkVisibilityButton
+          hidden={current.hidden}
+          linkTitle={current.title || current.ogTitle || current.url}
+          disabled={updatingVisibility || savingTags || savingFavorite}
+          onclick={toggleHidden}
+        />
         <div class="tag-action">
           <button type="button" class="btn btn-white" bind:this={tagButton}
             use:tooltip={current.tags.length ? "Edit tags" : "Add tags"}
@@ -205,6 +196,15 @@
             </form>
           {/if}
         </div>
+        {#if linksPublic && !current.hidden && data.user?.username}
+          <ShareButton path={`/feed/${encodeURIComponent(data.user.username)}/links/${current._id}`}
+            title={current.title || current.ogTitle || current.url} label="Share link" />
+        {:else if data.token}
+          <ShareButton path={async () => {
+            const { key } = await linkApi.createPrivateShare(current._id, data.token!);
+            return `/shared/${current._id}/${key}`;
+          }} title={current.title || current.ogTitle || current.url} label="Share private link" />
+        {/if}
         <DeleteLinksButton {deleting} onconfirm={handleDelete} />
       {/snippet}
       <header>
