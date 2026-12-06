@@ -154,7 +154,7 @@
   }
 
   .menu input {
-    accent-color: var(--accent);
+    accent-color: var(--accent-fill);
   }
 
   .empty {

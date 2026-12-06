@@ -275,9 +275,9 @@
     }
 
     &.selected {
-      border-color: var(--accent);
+      border-color: var(--accent-fill);
       background: var(--accent-tint);
-      box-shadow: 0 0 0 1px var(--accent);
+      box-shadow: 0 0 0 1px var(--accent-fill);
     }
 
     &.is-hidden .card-media {
@@ -306,7 +306,7 @@
       width: 1rem;
       height: 1rem;
       cursor: pointer;
-      accent-color: var(--accent);
+      accent-color: var(--accent-fill);
     }
   }
 
