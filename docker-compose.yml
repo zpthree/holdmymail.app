@@ -1,4 +1,25 @@
 services:
+  mongodb:
+    image: mongo:8
+    restart: unless-stopped
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - holdmymail
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mongosh",
+          "--quiet",
+          "mongodb://127.0.0.1:27017/admin",
+          "--eval",
+          "quit(db.runCommand({ ping: 1 }).ok ? 0 : 1)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   holdmymail-api:
     build: ./backend
     restart: unless-stopped
@@ -24,6 +45,9 @@ services:
       PORT: "2910"
     networks:
       - holdmymail
+    depends_on:
+      mongodb:
+        condition: service_healthy
     healthcheck:
       test:
         [
@@ -67,6 +91,9 @@ services:
     depends_on:
       - holdmymail
       - holdmymail-api
+
+volumes:
+  mongodb_data:
 
 networks:
   holdmymail:
