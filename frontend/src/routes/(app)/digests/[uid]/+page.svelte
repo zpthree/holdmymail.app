@@ -352,10 +352,9 @@
           {@const lead = paper.lead}
           {@const leadRead = overrides[lead.id] ?? lead.read}
           {@const leadImage = safeHttpUrl(lead.previewImage)}
-          <section class="featured-section" aria-label="Featured emails">
+          <section class="featured-section" aria-labelledby="front-page-heading">
             <div class="section-bar">
-              <span class="section-kicker">Featured</span>
-              <span class="section-meta">Front Page</span>
+              <h2 id="front-page-heading" class="section-heading">Front Page</h2>
             </div>
 
             <div class="featured-grid" class:solo={!paper.secondary.length}>
@@ -752,7 +751,6 @@
     padding-bottom: 0.4rem;
   }
 
-  .section-kicker,
   .section-heading {
     margin: 0;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
