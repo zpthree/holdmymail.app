@@ -4,3 +4,4 @@
 node_modules/
 .DS_Store
 promo-video/
+mongodb_data/

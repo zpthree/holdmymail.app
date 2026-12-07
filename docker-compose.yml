@@ -3,7 +3,7 @@ services:
     image: mongo:8
     restart: unless-stopped
     volumes:
-      - mongodb_data:/data/db
+      - ./mongodb_data:/data/db
     networks:
       - holdmymail
     healthcheck:
@@ -91,9 +91,6 @@ services:
     depends_on:
       - holdmymail
       - holdmymail-api
-
-volumes:
-  mongodb_data:
 
 networks:
   holdmymail:

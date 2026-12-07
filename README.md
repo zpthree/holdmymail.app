@@ -114,7 +114,7 @@ Other frontend scripts:
 
 ### Self-hosting with Docker
 
-`docker-compose.yml` builds and runs `mongodb`, `holdmymail-api` (port `2910`), `holdmymail` (port `2911`), and a `cloudflared` tunnel on a shared `holdmymail` network (with persistent MongoDB data in a named `mongodb_data` volume). Make sure your `.env` is filled out, then run:
+`docker-compose.yml` builds and runs `mongodb`, `holdmymail-api` (port `2910`), `holdmymail` (port `2911`), and a `cloudflared` tunnel on a shared `holdmymail` network (persisting MongoDB data in `./mongodb_data`). Make sure your `.env` is filled out, then run:
 
 ```bash
 docker compose up -d --build
