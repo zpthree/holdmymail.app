@@ -8,10 +8,9 @@
   let { isMobileMenuOpen = $bindable(false) }: { isMobileMenuOpen?: boolean } =
     $props();
   const currentUser = $derived($auth.user ?? page.data.user);
-  const isAdmin = $derived(Boolean(currentUser?.isAdmin));
   const hasAccess = $derived(Boolean(currentUser?.subscription?.hasAccess));
   const navLinks = $derived(
-    getNavLinks({ hasAccess, isAdmin, includeSecondary: true }),
+    getNavLinks({ hasAccess, includeSecondary: true }),
   );
 
   $effect(() => {

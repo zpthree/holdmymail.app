@@ -7,6 +7,7 @@
   import type { LinkTag, PublicLink } from "$lib/api";
   import { tagLabel } from "$lib/tagFilter";
   import { displayHostname, safeHttpUrl } from "$lib/safeUrl";
+  import { linkCardImageUrl } from "$lib/youtube";
 
   type ListLink = PublicLink & { hidden?: boolean; favorite?: boolean };
 
@@ -58,11 +59,11 @@
     {@const detailUrl = detailsHref?.(link)}
     {@const primaryHref = detailUrl ?? safeUrl}
     {@const primaryExternal = !detailUrl && Boolean(safeUrl)}
-    {@const safeOgImage = safeHttpUrl(link.ogImage)}
+    {@const cardImage = linkCardImageUrl(link)}
     {@const safeFavicon = safeHttpUrl(link.favicon)}
     {@const titleText = link.title || link.ogTitle || link.url}
     {@const hostText = link.ogSiteName || displayHostname(link.url)}
-    {@const showImage = Boolean(safeOgImage && !failedImages.has(link._id))}
+    {@const showImage = Boolean(cardImage && !failedImages.has(link._id))}
     <li
       class="link-card"
       class:selected={selected.has(link._id)}
@@ -89,7 +90,7 @@
             tabindex="-1"
           >
             <img
-              src={safeOgImage}
+              src={cardImage}
               alt=""
               loading="lazy"
               onerror={() => failedImages.add(link._id)}
@@ -98,7 +99,7 @@
         {:else if showImage}
           <div class="card-thumb">
             <img
-              src={safeOgImage}
+              src={cardImage}
               alt=""
               loading="lazy"
               onerror={() => failedImages.add(link._id)}

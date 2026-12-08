@@ -20,7 +20,6 @@ export interface NavLink {
 
 export function getNavLinks(options: {
   hasAccess: boolean;
-  isAdmin: boolean;
   includeSecondary?: boolean;
 }): NavLink[] {
   if (!options.hasAccess) {
@@ -38,10 +37,6 @@ export function getNavLinks(options: {
       { href: "/inbox", label: "Inbox" },
       { href: "/search", label: "Search" },
     );
-  }
-
-  if (options.isAdmin) {
-    links.push({ href: "/admin", label: "Admin" });
   }
 
   return links;

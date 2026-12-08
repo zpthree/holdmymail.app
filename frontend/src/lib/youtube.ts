@@ -1,6 +1,6 @@
 import { safeHttpUrl } from "./safeUrl";
 
-export function youtubeEmbedUrl(raw: string): string | null {
+function parseYoutubeVideo(raw: string) {
   const href = safeHttpUrl(raw);
   if (!href) return null;
 
@@ -19,6 +19,18 @@ export function youtubeEmbedUrl(raw: string): string | null {
   }
 
   if (!id || !/^[\w-]{11}$/.test(id)) return null;
+  return { id, url };
+}
+
+export function linkCardImageUrl(link: { url: string; ogImage?: string | null }): string | null {
+  const video = parseYoutubeVideo(link.url);
+  return video ? `https://i.ytimg.com/vi/${video.id}/hqdefault.jpg` : safeHttpUrl(link.ogImage);
+}
+
+export function youtubeEmbedUrl(raw: string): string | null {
+  const video = parseYoutubeVideo(raw);
+  if (!video) return null;
+  const { id, url } = video;
   const embed = new URL(`https://www.youtube-nocookie.com/embed/${id}`);
   const time = url.searchParams.get("t") || url.searchParams.get("start") || "";
   const duration = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(time);

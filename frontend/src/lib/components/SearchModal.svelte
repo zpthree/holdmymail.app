@@ -10,6 +10,7 @@
   import SourceAvatar from "$lib/components/SourceAvatar.svelte";
   import { isTopScrollLockedModal, lockModalScroll } from "$lib/modalScrollLock";
   import { displayHostname, safeHttpUrl } from "$lib/safeUrl";
+  import { linkCardImageUrl } from "$lib/youtube";
   import {
     searchEmailSenderName,
     searchLinkTitle,
@@ -328,7 +329,7 @@
               <ul>
                 {#each results.links as link (link._id)}
                   {@const idx = itemIndex(`link:${link._id}`)}
-                  {@const safeThumb = safeHttpUrl(link.ogImage)}
+                  {@const safeThumb = linkCardImageUrl(link)}
                   {@const showThumb = Boolean(safeThumb && !failedImages.has(`link:${link._id}`))}
                   <li>
                     <a

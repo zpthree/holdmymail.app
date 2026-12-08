@@ -27,16 +27,13 @@
   const username = $derived(
     $auth.user?.username ?? page.data.user?.username ?? null,
   );
-  const isAdmin = $derived(
-    Boolean($auth.user?.isAdmin ?? page.data.user?.isAdmin),
-  );
   const hasAccess = $derived(
     Boolean(
       $auth.user?.subscription?.hasAccess ??
         page.data.user?.subscription?.hasAccess,
     ),
   );
-  const navLinks = $derived(getNavLinks({ hasAccess, isAdmin }));
+  const navLinks = $derived(getNavLinks({ hasAccess }));
 </script>
 
 <header class="masthead">

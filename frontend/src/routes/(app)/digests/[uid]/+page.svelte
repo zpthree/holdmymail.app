@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tooltip } from "$lib/tooltip";
   import { safeHttpUrl } from "$lib/safeUrl";
+  import { linkCardImageUrl } from "$lib/youtube";
   import { auth } from "$lib/stores/auth";
   import { activeEmailTransitionId } from "$lib/stores/emailTransition";
   import { page } from "$app/state";
@@ -603,7 +604,7 @@
 
               <ul class="story-grid links-grid">
                 {#each linkSection.items as link}
-                  {@const ogImg = safeHttpUrl(link.ogImage)}
+                  {@const cardImage = linkCardImageUrl(link)}
                   <li class="story-card link-card">
                     <a
                       class="story-link"
@@ -611,10 +612,10 @@
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      {#if ogImg}
+                      {#if cardImage}
                         <figure class="story-media link-media">
                           <img
-                            src={ogImg}
+                            src={cardImage}
                             alt=""
                             loading="lazy"
                             decoding="async"

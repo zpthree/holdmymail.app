@@ -12,6 +12,7 @@
   import SourceAvatar from "$lib/components/SourceAvatar.svelte";
   import TagHash from "$lib/components/TagHash.svelte";
   import { displayHostname, safeHttpUrl } from "$lib/safeUrl";
+  import { linkCardImageUrl } from "$lib/youtube";
   import {
     searchEmailSenderName,
     searchLinkDescription,
@@ -329,7 +330,7 @@
           <ul class="result-list">
             {#each results.links as link (link._id)}
               {@const safeHref = safeHttpUrl(link.url)}
-              {@const safeThumb = safeHttpUrl(link.ogImage)}
+              {@const safeThumb = linkCardImageUrl(link)}
               {@const showThumb = Boolean(safeThumb && !failedImages.has(`link:${link._id}`))}
               {@const desc = searchLinkDescription(link)}
               <li class="result-card link-card">
