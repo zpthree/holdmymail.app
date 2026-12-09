@@ -283,17 +283,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   }
 });
 
-async function capturePin(sender) {
-  if (!isTopFrameCheckableSender(sender)) return null;
-  const tab = sender.tab;
-  const epoch = activationEpoch;
-  async function stillActive() {
-    const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    return epoch === activationEpoch && active?.id === tab.id && active.url === sender.url;
-  }
-  if (!await stillActive()) return null;
-  const image = await chrome.tabs.captureVisibleTab(tab.windowId, {format: "jpeg", quality: 80});
-  if (!await stillActive()) return null;
+async function compressCapturedScreenshot(image) {
   const bitmap = await createImageBitmap(await (await fetch(image)).blob());
   try {
     let blob = null;
@@ -323,6 +313,67 @@ async function capturePin(sender) {
   } finally {
     bitmap.close();
   }
+}
+
+async function capturePin(sender) {
+  if (!isTopFrameCheckableSender(sender)) return null;
+  const tab = sender.tab;
+  const epoch = activationEpoch;
+  async function stillActive() {
+    const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    return epoch === activationEpoch && active?.id === tab.id && active.url === sender.url;
+  }
+  if (!await stillActive()) return null;
+  const image = await chrome.tabs.captureVisibleTab(tab.windowId, {format: "jpeg", quality: 80});
+  if (!await stillActive()) return null;
+  return compressCapturedScreenshot(image);
+}
+
+async function captureTabScreenshot(tabId, expectedUrl) {
+  if (!isValidTabId(tabId) || !isCheckableUrl(expectedUrl)) {
+    return { ok: false, reason: "url-mismatch" };
+  }
+  const epoch = activationEpoch;
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (!tab) return { ok: false, reason: "capture-failed" };
+  if (tab.status === "loading") return { ok: false, reason: "loading" };
+  if (!isCheckableUrl(tab.url) || tab.url !== expectedUrl) {
+    return { ok: false, reason: "url-mismatch" };
+  }
+  if (!tab.active) return { ok: false, reason: "capture-failed" };
+
+  let image;
+  try {
+    image = await chrome.tabs.captureVisibleTab(tab.windowId, {
+      format: "jpeg",
+      quality: 80,
+    });
+  } catch {
+    return { ok: false, reason: "capture-failed" };
+  }
+
+  const after = await chrome.tabs.get(tab.id).catch(() => null);
+  if (
+    epoch !== activationEpoch ||
+    !isStableTab(after, expectedUrl) ||
+    !after.active ||
+    after.windowId !== tab.windowId
+  ) {
+    if (after?.status === "loading") return { ok: false, reason: "loading" };
+    if (after && (!isCheckableUrl(after.url) || after.url !== expectedUrl)) {
+      return { ok: false, reason: "url-mismatch" };
+    }
+    return { ok: false, reason: "capture-failed" };
+  }
+
+  let screenshot;
+  try {
+    screenshot = await compressCapturedScreenshot(image);
+  } catch {
+    return { ok: false, reason: "capture-failed" };
+  }
+  if (!screenshot) return { ok: false, reason: "too-large" };
+  return { ok: true, screenshot };
 }
 
 const FALLBACK_POPUP_WIDTH = 380;
@@ -456,6 +507,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     hasActivePinSession(sender, message.attempt)
       .then((allowed) => (allowed ? capturePin(sender) : null))
       .then(sendResponse, () => sendResponse(null));
+    return true;
+  }
+
+  if (message.type === "CAPTURE_TAB_SCREENSHOT") {
+    if (!isPopupSender(sender) || !isValidTabId(message.tabId) || !isCheckableUrl(message.url)) return;
+    captureTabScreenshot(message.tabId, message.url)
+      .then(sendResponse, () => sendResponse({ ok: false, reason: "capture-failed" }));
     return true;
   }
 

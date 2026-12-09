@@ -91,8 +91,15 @@ function renderSavedStatus() {
 }
 
 const pinBtn = document.getElementById("pin-btn");
+const screenshotBtn = document.getElementById("screenshot-btn");
 const pinHint = document.getElementById("pin-hint");
 const pinPreview = document.getElementById("pin-preview");
+const imageField = document.getElementById("image-field");
+const imagePickerToggle = document.getElementById("image-picker-toggle");
+const imageClearBtn = document.getElementById("image-clear-btn");
+const selectedImageCard = document.getElementById("selected-image-card");
+const selectedImagePreview = document.getElementById("selected-image-preview");
+const imagePicker = document.getElementById("image-picker");
 if (new URLSearchParams(location.search).has("sourceTab")) {
   document.documentElement.classList.add("save-window");
 }
@@ -113,19 +120,253 @@ feedVisibility.addEventListener("click", () => setFeedHidden(!hideFromFeed));
 let activeTabId;
 let originalUrl;
 let pinScreenshot;
+let pageImages = [];
+let selectedOgImage;
+let imagePickerRendered = false;
+
+function isValidScreenshotDataUrl(value) {
+  return typeof value === "string" && value.startsWith("data:image/jpeg;base64,");
+}
+
+function renderPinState() {
+  if (originalUrl !== undefined) {
+    pinBtn.textContent = "Remove marking";
+    screenshotBtn.classList.add("hidden");
+    pinPreview.alt = "Screenshot of the marked page";
+    if (pinScreenshot) {
+      pinPreview.src = pinScreenshot;
+      pinPreview.classList.remove("hidden");
+      pinHint.textContent = "Marking and screenshot ready to save.";
+    } else {
+      pinPreview.removeAttribute("src");
+      pinPreview.classList.add("hidden");
+      pinHint.textContent = "Screenshot failed. Remove the marking and place it again.";
+    }
+    return;
+  }
+
+  screenshotBtn.classList.remove("hidden");
+  pinBtn.textContent = "Add marking";
+  if (pinScreenshot) {
+    screenshotBtn.textContent = "Remove screenshot";
+    pinPreview.alt = "Screenshot of the page";
+    pinPreview.src = pinScreenshot;
+    pinPreview.classList.remove("hidden");
+    pinHint.textContent = "Screenshot ready to save.";
+  } else {
+    screenshotBtn.textContent = "Take screenshot";
+    pinPreview.removeAttribute("src");
+    pinPreview.classList.add("hidden");
+    pinHint.textContent = pinHelp;
+  }
+}
 
 function resetPin() {
   originalUrl = undefined;
   pinScreenshot = undefined;
-  pinPreview.removeAttribute("src");
-  pinPreview.classList.add("hidden");
-  pinBtn.textContent = "Add marking";
-  pinHint.textContent = pinHelp;
+  renderPinState();
+}
+
+function resetPageImages() {
+  pageImages = [];
+  selectedOgImage = undefined;
+  imagePickerRendered = false;
+  imagePicker.replaceChildren();
+  imagePicker.classList.add("hidden");
+  imagePickerToggle.setAttribute("aria-expanded", "false");
+  selectedImagePreview.removeAttribute("src");
+  selectedImageCard.classList.add("hidden");
+  imageClearBtn.classList.add("hidden");
+  imageField.classList.add("hidden");
+}
+
+function renderSelectedImage() {
+  if (selectedOgImage) {
+    selectedImagePreview.src = selectedOgImage;
+    selectedImageCard.classList.remove("hidden");
+    imageClearBtn.classList.remove("hidden");
+  } else {
+    selectedImagePreview.removeAttribute("src");
+    selectedImageCard.classList.add("hidden");
+    imageClearBtn.classList.add("hidden");
+  }
+
+  const isOpen = !imagePicker.classList.contains("hidden");
+  imagePickerToggle.setAttribute("aria-expanded", String(isOpen));
+  if (pageImages.length === 0) {
+    imagePickerToggle.classList.add("hidden");
+  } else {
+    imagePickerToggle.classList.remove("hidden");
+    imagePickerToggle.textContent = isOpen
+      ? "Hide images"
+      : selectedOgImage
+        ? "Change image"
+        : `Choose from page (${pageImages.length})`;
+  }
+
+  for (const btn of imagePicker.querySelectorAll(".image-option")) {
+    btn.setAttribute("aria-pressed", String(btn.dataset.url === selectedOgImage));
+  }
+
+  imageField.classList.toggle("hidden", pageImages.length === 0 && !selectedOgImage);
+}
+
+function renderImagePickerGrid() {
+  imagePicker.replaceChildren();
+  for (const [index, item] of pageImages.entries()) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "image-option";
+    btn.dataset.url = item.url;
+    btn.setAttribute("aria-pressed", String(item.url === selectedOgImage));
+    btn.title = item.alt || item.url;
+
+    const img = document.createElement("img");
+    img.src = item.url;
+    img.alt = item.alt || `Page image ${index + 1}`;
+    img.loading = "lazy";
+    img.referrerPolicy = "no-referrer";
+    img.addEventListener("error", () => {
+      btn.remove();
+      pageImages = pageImages.filter((entry) => entry.url !== item.url);
+      if (selectedOgImage === item.url) selectedOgImage = undefined;
+      if (pageImages.length === 0) imagePicker.classList.add("hidden");
+      renderSelectedImage();
+    });
+    btn.append(img);
+
+    if (item.isDefault) {
+      const badge = document.createElement("span");
+      badge.className = "image-option-badge";
+      badge.textContent = "Default";
+      btn.append(badge);
+    }
+
+    btn.addEventListener("click", () => {
+      selectedOgImage = selectedOgImage === item.url ? undefined : item.url;
+      imagePicker.classList.add("hidden");
+      renderSelectedImage();
+      imagePickerToggle.focus();
+    });
+    imagePicker.append(btn);
+  }
+  imagePickerRendered = true;
+}
+
+selectedImagePreview.addEventListener("error", () => {
+  if (!selectedOgImage) return;
+  selectedOgImage = undefined;
+  renderSelectedImage();
+});
+
+imagePickerToggle.addEventListener("click", () => {
+  if (imagePicker.classList.contains("hidden")) {
+    if (!imagePickerRendered) renderImagePickerGrid();
+    imagePicker.classList.remove("hidden");
+  } else {
+    imagePicker.classList.add("hidden");
+  }
+  renderSelectedImage();
+});
+
+imageClearBtn.addEventListener("click", () => {
+  selectedOgImage = undefined;
+  renderSelectedImage();
+});
+
+function collectPageImages() {
+  const candidates = new Map();
+  const baseUri = document.baseURI || location.href;
+
+  function normalizeImageUrl(raw) {
+    if (!raw || typeof raw !== "string") return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    try {
+      const parsed = new URL(trimmed, baseUri);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+      if (parsed.username || parsed.password) return null;
+      const href = parsed.href;
+      return href.length <= 2048 ? href : null;
+    } catch {
+      return null;
+    }
+  }
+
+  let defaultImageUrl = null;
+  for (const meta of document.querySelectorAll(
+    'meta[property="og:image"], meta[name="og:image"]',
+  )) {
+    const url = normalizeImageUrl(meta.getAttribute("content"));
+    if (url) defaultImageUrl = url;
+  }
+
+  for (const meta of document.querySelectorAll(
+    'meta[property="og:image"], meta[name="og:image"], meta[property="og:image:url"], meta[name="twitter:image"], meta[property="twitter:image"]',
+  )) {
+    const url = normalizeImageUrl(meta.getAttribute("content"));
+    if (url && !candidates.has(url)) {
+      candidates.set(url, {
+        url,
+        alt: "",
+        width: 0,
+        height: 0,
+        area: 0,
+        isMeta: true,
+        isDefault: url === defaultImageUrl,
+      });
+    }
+  }
+
+  for (const img of document.querySelectorAll("img")) {
+    const loadedUrl =
+      normalizeImageUrl(img.currentSrc) || normalizeImageUrl(img.getAttribute("src"));
+    if (loadedUrl && img.complete && img.naturalWidth === 0) continue;
+    const url = loadedUrl || normalizeImageUrl(img.dataset?.src);
+    if (!url) continue;
+
+    const rect = img.getBoundingClientRect();
+    const width = Math.round(loadedUrl ? img.naturalWidth || rect.width || 0 : rect.width || 0);
+    const height = Math.round(loadedUrl ? img.naturalHeight || rect.height || 0 : rect.height || 0);
+    if (Math.min(width, height) < 32 || width * height < 4096) {
+      continue;
+    }
+
+    const style = getComputedStyle(img);
+    if (style.display === "none" || style.visibility === "hidden" || Number.parseFloat(style.opacity) === 0) {
+      continue;
+    }
+
+    const area = width * height;
+    const alt = (img.alt || "").trim().slice(0, 120);
+    const existing = candidates.get(url);
+    if (existing) {
+      if (area > existing.area) {
+        existing.width = width;
+        existing.height = height;
+        existing.area = area;
+      }
+      if (!existing.alt && alt) existing.alt = alt;
+    } else {
+      candidates.set(url, { url, alt, width, height, area, isMeta: false, isDefault: false });
+    }
+  }
+
+  return [...candidates.values()]
+    .sort(
+      (a, b) =>
+        Number(b.isDefault) - Number(a.isDefault) ||
+        Number(b.isMeta) - Number(a.isMeta) ||
+        b.area - a.area,
+    )
+    .slice(0, 24)
+    .map(({ url, alt, width, height, isDefault }) => ({ url, alt, width, height, isDefault }));
 }
 
 linkUrl.addEventListener("input", () => {
   if (originalUrl !== undefined) clearPagePin();
   resetPin();
+  resetPageImages();
   renderSavedStatus();
 });
 
@@ -148,6 +389,7 @@ async function handleAuthError(err) {
 
 pinBtn.addEventListener("click", async () => {
   pinBtn.disabled = true;
+  screenshotBtn.disabled = true;
   const attempt = crypto.randomUUID();
   let pickerStarted = false;
   try {
@@ -168,7 +410,13 @@ pinBtn.addEventListener("click", async () => {
     if (!started) throw new Error("Page changed");
     await chrome.scripting.executeScript({target: {tabId: activeTabId}, files: ["page-pin.js"]});
     const [frame] = await runInTab(fields => globalThis.hmlPagePin.start(fields), [{
-      attempt, url, title: linkTitle.value, description: linkDescription.value, tags: linkTags.value, hidden: hideFromFeed,
+      attempt,
+      url,
+      title: linkTitle.value,
+      description: linkDescription.value,
+      tags: linkTags.value,
+      hidden: hideFromFeed,
+      ogImage: selectedOgImage,
     }]);
     if (!frame?.result) {
       pinHint.textContent = "Use the current page’s URL to add a marking.";
@@ -180,6 +428,54 @@ pinBtn.addEventListener("click", async () => {
     pinHint.textContent = "Chrome couldn’t start marking on this page.";
   } finally {
     if (!pickerStarted) await chrome.runtime.sendMessage({ type: "CANCEL_PIN", tabId: activeTabId, attempt }).catch(() => {});
+    pinBtn.disabled = false;
+    screenshotBtn.disabled = false;
+  }
+});
+
+screenshotBtn.addEventListener("click", async () => {
+  if (originalUrl === undefined && pinScreenshot) {
+    pinScreenshot = undefined;
+    renderPinState();
+    return;
+  }
+  const seq = authViewSeq;
+  const url = linkUrl.value.trim();
+  screenshotBtn.disabled = true;
+  pinBtn.disabled = true;
+  try {
+    if (!isCheckableUrl(url) || activeTabId == null) {
+      pinHint.textContent = "Use the current page’s URL to take a screenshot.";
+      return;
+    }
+    const captured = await chrome.runtime.sendMessage({
+      type: "CAPTURE_TAB_SCREENSHOT",
+      tabId: activeTabId,
+      url,
+    });
+    if (seq !== authViewSeq || linkUrl.value.trim() !== url || originalUrl !== undefined) {
+      return;
+    }
+    if (!captured?.ok || !isValidScreenshotDataUrl(captured.screenshot)) {
+      const messages = {
+        "url-mismatch": "Use the current page’s URL to take a screenshot.",
+        loading: "Wait for the page to finish loading before taking a screenshot.",
+        "too-large": "This screenshot is too large to save.",
+        "capture-failed": "Chrome couldn’t take a screenshot on this page.",
+      };
+      pinHint.textContent =
+        messages[captured?.reason] || "Chrome couldn’t take a screenshot on this page.";
+      return;
+    }
+    pinScreenshot = captured.screenshot;
+    renderPinState();
+  } catch {
+    if (seq !== authViewSeq || linkUrl.value.trim() !== url || originalUrl !== undefined) {
+      return;
+    }
+    pinHint.textContent = "Chrome couldn’t take a screenshot on this page.";
+  } finally {
+    screenshotBtn.disabled = false;
     pinBtn.disabled = false;
   }
 });
@@ -197,6 +493,7 @@ function showLogin() {
   tagUsage.clear();
   lookupState = "loading";
   resetPin();
+  resetPageImages();
 }
 
 async function showSave({ token, userId }) {
@@ -289,32 +586,39 @@ async function prefillFromActiveTab() {
       const [frame] = await runInTab(() => globalThis.hmlPagePin?.read() ?? null);
       const draft = frame?.result;
       if (sourceTab && !draft?.pinnedUrl) throw new Error("Pin draft unavailable");
+      resetPageImages();
       if (draft) {
         linkTitle.value = draft.title;
         linkDescription.value = draft.description;
         linkTags.value = draft.tags;
         if (typeof draft.hidden === "boolean") setFeedHidden(draft.hidden);
+        if (typeof draft.ogImage === "string" && isCheckableUrl(draft.ogImage)) {
+          selectedOgImage = draft.ogImage;
+        }
         if (draft.pinnedUrl) {
           originalUrl = draft.url;
-          pinScreenshot =
-            typeof draft.screenshot === "string" &&
-            draft.screenshot.startsWith("data:image/jpeg;base64,")
-              ? draft.screenshot
-              : undefined;
-          if (pinScreenshot) {
-            pinPreview.src = pinScreenshot;
-            pinPreview.classList.remove("hidden");
-          }
+          pinScreenshot = isValidScreenshotDataUrl(draft.screenshot)
+            ? draft.screenshot
+            : undefined;
           linkUrl.value = draft.pinnedUrl;
-          pinBtn.textContent = "Remove marking";
-          pinHint.textContent = pinScreenshot ? "Marking and screenshot ready to save." : "Screenshot failed. Remove the marking and place it again.";
+          renderPinState();
         }
       }
+      try {
+        const [imgFrame] = await runInTab(collectPageImages);
+        if (Array.isArray(imgFrame?.result)) {
+          pageImages = imgFrame.result;
+        }
+      } catch {
+        // Ignore image discovery errors on restricted pages
+      }
+      renderSelectedImage();
     }
   } catch {
     if (sourceTab) {
       saveBtn.disabled = true;
       pinBtn.disabled = true;
+      screenshotBtn.disabled = true;
       showBanner("The marked page changed or closed. Add a new marking to continue.", "error");
     }
   }
@@ -353,6 +657,10 @@ saveForm.addEventListener("submit", async (e) => {
   saveBtn.disabled = true;
   saveBtn.textContent = "Saving…";
   feedVisibility.disabled = true;
+  pinBtn.disabled = true;
+  screenshotBtn.disabled = true;
+  imagePickerToggle.disabled = true;
+  imageClearBtn.disabled = true;
 
   try {
     const auth = await getAuth();
@@ -376,7 +684,8 @@ saveForm.addEventListener("submit", async (e) => {
       body: {
         url,
         hidden: hideFromFeed,
-        screenshot: originalUrl ? pinScreenshot : undefined,
+        screenshot: pinScreenshot || undefined,
+        ogImage: selectedOgImage || undefined,
         title: linkTitle.value.trim() || undefined,
         description: linkDescription.value.trim() || undefined,
         tags,
@@ -406,6 +715,10 @@ saveForm.addEventListener("submit", async (e) => {
     }
   } finally {
     feedVisibility.disabled = false;
+    pinBtn.disabled = false;
+    screenshotBtn.disabled = false;
+    imagePickerToggle.disabled = false;
+    imageClearBtn.disabled = false;
     saveBtn.disabled = false;
     saveBtn.textContent = "Save Link";
   }

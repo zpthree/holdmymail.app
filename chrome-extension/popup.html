@@ -55,9 +55,27 @@
         <textarea id="link-description" rows="2"></textarea>
       </div>
       <div class="pin-field">
-        <button type="button" id="pin-btn" aria-describedby="pin-hint">Add marking</button>
-        <img id="pin-preview" class="hidden" alt="Screenshot of the marked page" />
-        <span class="hint" id="pin-hint" role="status">Marking captures the entire visible tab. Save Link uploads the screenshot to your Hold My Mail account.</span>
+        <div class="pin-actions">
+          <button type="button" id="pin-btn" class="secondary-btn" aria-describedby="pin-hint">Add marking</button>
+          <span class="hint pin-or" aria-hidden="true">or</span>
+          <button type="button" id="screenshot-btn" class="secondary-btn" aria-describedby="pin-hint">Take screenshot</button>
+        </div>
+        <img id="pin-preview" class="hidden" alt="Screenshot of the page" />
+        <span class="hint" id="pin-hint" role="status"></span>
+      </div>
+      <div class="image-field hidden" id="image-field">
+        <div class="image-header">
+          <span class="field-label">Featured image</span>
+          <div class="image-header-actions">
+            <button type="button" id="image-picker-toggle" class="link-btn" aria-expanded="false" aria-controls="image-picker">Choose from page</button>
+            <button type="button" id="image-clear-btn" class="link-btn hidden">Use default</button>
+          </div>
+        </div>
+        <div id="selected-image-card" class="selected-image-card hidden">
+          <img id="selected-image-preview" alt="Selected featured image" referrerpolicy="no-referrer" />
+          <span class="hint">Selected as featured image</span>
+        </div>
+        <div id="image-picker" class="image-picker hidden" role="group" aria-label="Choose a featured image from this page"></div>
       </div>
       <div class="field">
         <label for="link-tags">Tags <span class="hint">comma-separated</span></label>

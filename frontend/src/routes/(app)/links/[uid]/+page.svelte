@@ -25,6 +25,10 @@
   let image = $derived(safeScreenshotUrl(link?.screenshot) || safeHttpUrl(link?.ogImage));
   let error = $state("");
   let deleting = $state(false);
+  let editingUrlFor = $state<string | null>(null);
+  let urlDraft = $state("");
+  let urlError = $state("");
+  let savingUrl = $state(false);
   let editingTagsFor = $state<string | null>(null);
   let tagDraft = $state("");
   let tagError = $state("");
@@ -43,8 +47,61 @@
     });
   }
 
+  let urlInput = $state<HTMLInputElement>();
+  let urlButton = $state<HTMLButtonElement>();
   let tagInput = $state<HTMLTextAreaElement>();
   let tagButton = $state<HTMLButtonElement>();
+
+  function closeUrlEditor() {
+    editingUrlFor = null;
+    urlButton?.focus();
+  }
+
+  async function toggleUrlEditor(current: Link) {
+    if (editingUrlFor === current._id) {
+      closeUrlEditor();
+      return;
+    }
+    editingTagsFor = null;
+    urlDraft = current.url;
+    urlError = "";
+    editingUrlFor = current._id;
+    await tick();
+    urlInput?.focus();
+    urlInput?.select();
+  }
+
+  async function saveUrl(event: SubmitEvent) {
+    event.preventDefault();
+    const id = editingUrlFor;
+    const token = $auth.token || data.token;
+    if (!id || id !== link?._id || savingUrl || savingTags || savingFavorite || updatingVisibility || !token) return;
+
+    const trimmed = urlDraft.trim();
+    if (!safeHttpUrl(trimmed)) {
+      urlError = "A valid http(s) URL is required.";
+      return;
+    }
+    if (trimmed === link.url) {
+      closeUrlEditor();
+      return;
+    }
+
+    savingUrl = true;
+    urlError = "";
+    try {
+      const updated = await linkApi.update(id, { url: trimmed }, token);
+      if (link?._id === id) link = updated;
+      editingUrlFor = null;
+      savingUrl = false;
+      await tick();
+      urlButton?.focus();
+    } catch (err) {
+      urlError = err instanceof Error ? err.message : "Failed to save URL";
+    } finally {
+      savingUrl = false;
+    }
+  }
 
   function closeTagEditor() {
     editingTagsFor = null;
@@ -56,6 +113,7 @@
       closeTagEditor();
       return;
     }
+    editingUrlFor = null;
     tagDraft = current.tags.map((tag) => tag.name).join("\n");
     tagError = "";
     editingTagsFor = current._id;
@@ -67,7 +125,7 @@
     event.preventDefault();
     const id = editingTagsFor;
     const token = $auth.token || data.token;
-    if (!id || id !== link?._id || savingTags || savingFavorite || !token) return;
+    if (!id || id !== link?._id || savingTags || savingUrl || savingFavorite || updatingVisibility || !token) return;
 
     const tags = [...new Set(tagDraft.split("\n").map((name) => name.trim()).filter(Boolean))];
     if (tags.length > 50 || tags.some((name) => name.length > 100)) {
@@ -141,6 +199,14 @@
   }
 </script>
 
+<svelte:window
+  onkeydown={(e) => {
+    if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+    if (editingUrlFor === link?._id && !savingUrl) closeUrlEditor();
+    else if (editingTagsFor === link?._id && !savingTags) closeTagEditor();
+  }}
+/>
+
 <SEO
   path={`/links/${uid}`}
   data={{
@@ -169,26 +235,48 @@
           <LinkActionLabel icon="arrow-top-right-on-square" label="Open Link" />
         </a>
         <FavoriteButton favorite={current.favorite} title={current.title || current.ogTitle || current.url}
-          disabled={savingFavorite || updatingVisibility || savingTags} onclick={() => toggleFavorite(current)} />
+          disabled={savingFavorite || updatingVisibility || savingTags || savingUrl} onclick={() => toggleFavorite(current)} />
         <LinkVisibilityButton
           hidden={current.hidden}
           linkTitle={current.title || current.ogTitle || current.url}
-          disabled={updatingVisibility || savingTags || savingFavorite}
+          disabled={updatingVisibility || savingTags || savingUrl || savingFavorite}
           onclick={toggleHidden}
         />
-        <div class="tag-action">
+        <div class="popover-action">
+          <button type="button" class="btn btn-white" bind:this={urlButton}
+            use:tooltip={"Edit URL"}
+            aria-expanded={editingUrlFor === current._id}
+            disabled={savingUrl || savingTags || savingFavorite || updatingVisibility}
+            onclick={() => toggleUrlEditor(current)}>
+            <LinkActionLabel icon="link" label="Edit URL" />
+          </button>
+          {#if editingUrlFor === current._id}
+            <form class="popover-editor url-editor" novalidate onsubmit={saveUrl}>
+              <label for="link-url">URL</label>
+              <input id="link-url" type="url" required bind:this={urlInput} bind:value={urlDraft} disabled={savingUrl} />
+              <div class="actions">
+                <button class="btn btn-white" disabled={savingUrl || updatingVisibility || savingTags || savingFavorite}>
+                  {savingUrl ? "Saving…" : "Save URL"}
+                </button>
+                <button type="button" class="btn btn-white" disabled={savingUrl} onclick={closeUrlEditor}>Cancel</button>
+              </div>
+              {#if urlError}<p class="error" role="alert">{urlError}</p>{/if}
+            </form>
+          {/if}
+        </div>
+        <div class="popover-action">
           <button type="button" class="btn btn-white" bind:this={tagButton}
             use:tooltip={current.tags.length ? "Edit tags" : "Add tags"}
             aria-expanded={editingTagsFor === current._id}
-            disabled={savingTags || savingFavorite} onclick={() => toggleTagEditor(current)}>
+            disabled={savingTags || savingUrl || savingFavorite || updatingVisibility} onclick={() => toggleTagEditor(current)}>
             <LinkActionLabel icon="tag" label={current.tags.length ? "Edit tags" : "Add tags"} />
           </button>
           {#if editingTagsFor === current._id}
-            <form class="tag-editor" onsubmit={saveTags}>
+            <form class="popover-editor" onsubmit={saveTags}>
               <label for="link-tags">Tags (one per line)</label>
               <textarea id="link-tags" rows="3" bind:this={tagInput} bind:value={tagDraft} disabled={savingTags}></textarea>
               <div class="actions">
-                <button class="btn btn-white" disabled={savingTags || updatingVisibility || savingFavorite}>
+                <button class="btn btn-white" disabled={savingTags || savingUrl || updatingVisibility || savingFavorite}>
                   {savingTags ? "Saving…" : "Save tags"}
                 </button>
                 <button type="button" class="btn btn-white" disabled={savingTags} onclick={closeTagEditor}>Cancel</button>
@@ -222,7 +310,7 @@
           title={link.title || link.ogTitle || link.url}
           {image}
           screenshot={Boolean(safeScreenshotUrl(link.screenshot))}
-          alt={link.screenshot ? "Screenshot of the pinned spot" : link.ogTitle || link.title || "Link preview"}
+          alt={link.screenshot ? "Screenshot of the saved page" : link.ogTitle || link.title || "Link preview"}
           cropped={!link.screenshot}
         />
       </div>
@@ -311,7 +399,7 @@
     color: var(--ink-subtle);
   }
 
-  .tag-editor {
+  .popover-editor {
     display: grid;
     gap: 0.5rem;
     position: absolute;
@@ -324,26 +412,38 @@
     border: 1px solid var(--border-strong);
   }
 
-  .tag-editor textarea {
+  .url-editor {
+    width: min(24rem, 100%);
+  }
+
+  .popover-editor input,
+  .popover-editor textarea {
     width: 100%;
+  }
+
+  .popover-editor textarea {
     resize: vertical;
   }
 
   @media (min-width: 900px) {
-    .tag-action { position: relative; }
+    .popover-action { position: relative; }
 
-    .tag-action > button {
+    .popover-action > button {
       width: 2.5rem;
       height: 2.5rem;
       padding: 0;
       font-size: 1.125rem;
     }
 
-    .tag-editor {
+    .popover-editor {
       inset: 0 calc(100% + 0.5rem) auto auto;
       width: 18rem;
       max-height: 50dvh;
       overflow-y: auto;
+    }
+
+    .url-editor {
+      width: 24rem;
     }
   }
 

@@ -156,6 +156,7 @@ export async function createLinkForUser(
     tags?: string[];
     hidden?: boolean;
     screenshot?: string;
+    ogImage?: string;
   },
 ) {
   const safeUrl = input.url.trim();
@@ -170,6 +171,7 @@ export async function createLinkForUser(
       (input.description && input.description.trim()) || metadata.ogDescription,
     tagIds,
     ...metadata,
+    ...(input.ogImage ? { ogImage: input.ogImage } : {}),
     ...(input.hidden ? { hidden: true } : {}),
     ...(input.screenshot ? { screenshot: input.screenshot } : {}),
   });
@@ -184,7 +186,7 @@ linkRoutes.on("POST", ["/", "/pinned", "/hidden"], async (c) => {
   if (!body || typeof body !== "object") {
     return c.json({ error: "Invalid request body" }, 400);
   }
-  const { url, title, description, screenshot, hidden, tags: rawTags = [] } =
+  const { url, title, description, screenshot, ogImage, hidden, tags: rawTags = [] } =
     body as Record<string, unknown>;
 
   const parsedUrl = parseHttpUrl(url);
@@ -197,6 +199,24 @@ linkRoutes.on("POST", ["/", "/pinned", "/hidden"], async (c) => {
     typeof screenshot !== "string" || screenshot.length > 1_000_000 ||
     !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(screenshot)
   )) return c.json({ error: "Invalid or oversized screenshot" }, 400);
+
+  let validatedOgImage: string | undefined;
+  if (ogImage !== undefined) {
+    if (typeof ogImage !== "string" || ogImage.length > 2048) {
+      return c.json({ error: "ogImage must be a valid http(s) URL" }, 400);
+    }
+    const trimmedOgImage = ogImage.trim();
+    if (trimmedOgImage) {
+      const parsedOgImage = parseHttpUrl(trimmedOgImage, { rejectCredentials: true });
+      if (!parsedOgImage) {
+        return c.json({ error: "ogImage must be a valid http(s) URL" }, 400);
+      }
+      validatedOgImage = parsedOgImage.toString();
+      if (validatedOgImage.length > 2048) {
+        return c.json({ error: "ogImage must be a valid http(s) URL" }, 400);
+      }
+    }
+  }
 
   if (hidden !== undefined && typeof hidden !== "boolean")
     return c.json({ error: "hidden must be a boolean" }, 400);
@@ -213,6 +233,7 @@ linkRoutes.on("POST", ["/", "/pinned", "/hidden"], async (c) => {
     tags: rawTags,
     hidden: hideFromFeed,
     screenshot: typeof screenshot === "string" && screenshot ? screenshot : undefined,
+    ogImage: validatedOgImage,
   });
 
   return c.json(saved, 201);

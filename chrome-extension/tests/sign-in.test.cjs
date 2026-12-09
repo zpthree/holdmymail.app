@@ -335,3 +335,290 @@ test("shared.js updateSavedUrlsCache adds, deduplicates, and removes normalized 
     globalThis.chrome = prevChrome;
   }
 });
+
+test("CAPTURE_TAB_SCREENSHOT captures active stable tab and reports discriminated errors", async () => {
+  const events = {};
+  const event = name => ({ addListener(fn) { events[name] = fn; } });
+  const url = "https://example.org/article";
+  const popup = { id: "extension", url: "chrome-extension://extension/popup.html" };
+  const page = { id: "extension", frameId: 0, tab: { id: 7, url }, url };
+
+  let currentTab = { id: 7, windowId: 3, url, status: "complete", active: true };
+  let afterCaptureTab = null;
+  let onCaptureHook = null;
+  let blobSize = 128;
+  const captureCalls = [];
+
+  class MockOffscreenCanvas {
+    constructor(width, height) {
+      this.width = width;
+      this.height = height;
+    }
+    getContext() {
+      return { drawImage() {} };
+    }
+    async convertToBlob() {
+      return { size: blobSize, type: "image/jpeg" };
+    }
+  }
+
+  class MockFileReader {
+    readAsDataURL() {
+      this.result = "data:image/jpeg;base64,/9j/test";
+      this.onload();
+    }
+  }
+
+  const chrome = {
+    tabs: {
+      onUpdated: event("updated"),
+      onRemoved: event("removed"),
+      onActivated: event("activated"),
+      get: async id => {
+        if (id !== 7) throw new Error("not found");
+        return currentTab;
+      },
+      captureVisibleTab: async (windowId, opts) => {
+        captureCalls.push({ windowId, opts: { ...opts } });
+        if (onCaptureHook) onCaptureHook();
+        if (afterCaptureTab) currentTab = afterCaptureTab;
+        return "data:image/jpeg;base64,/9j/raw";
+      },
+    },
+    windows: {
+      WINDOW_ID_NONE: -1,
+      onFocusChanged: event("focus"),
+    },
+    runtime: {
+      id: popup.id,
+      getURL: p => "chrome-extension://extension/" + p,
+      onMessage: event("message"),
+      onInstalled: event("installed"),
+      onStartup: event("startup"),
+    },
+    storage: { onChanged: event("storage") },
+  };
+
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../background.js"), "utf8"), {
+    chrome,
+    URL,
+    URLSearchParams,
+    OffscreenCanvas: MockOffscreenCanvas,
+    FileReader: MockFileReader,
+    fetch: async () => ({ blob: async () => ({}) }),
+    createImageBitmap: async () => ({ width: 1200, height: 800, close() {} }),
+    importScripts() {},
+    APP_BASE: "https://holdmymail.app",
+    isCheckableUrl: value => typeof value === "string" && value.startsWith("https://"),
+  });
+
+  const send = (message, sender) =>
+    new Promise(resolve => {
+      const handled = events.message(message, sender, value =>
+        resolve(value && typeof value === "object" ? { ...value } : value),
+      );
+      if (!handled) resolve(undefined);
+    });
+
+  // Non-popup sender is ignored
+  assert.equal(await send({ type: "CAPTURE_TAB_SCREENSHOT", tabId: 7, url }, page), undefined);
+  assert.equal(captureCalls.length, 0);
+
+  // Valid popup request captures and compresses the active tab
+  assert.deepEqual(
+    await send({ type: "CAPTURE_TAB_SCREENSHOT", tabId: 7, url }, popup),
+    { ok: true, screenshot: "data:image/jpeg;base64,/9j/test" },
+  );
+  assert.deepEqual(captureCalls, [{ windowId: 3, opts: { format: "jpeg", quality: 80 } }]);
+
+  // Loading tab before capture returns reason: "loading"
+  currentTab = { id: 7, windowId: 3, url, status: "loading", active: true };
+  assert.deepEqual(
+    await send({ type: "CAPTURE_TAB_SCREENSHOT", tabId: 7, url }, popup),
+    { ok: false, reason: "loading" },
+  );
+
+  // URL mismatch before capture returns reason: "url-mismatch"
+  currentTab = { id: 7, windowId: 3, url: "https://example.org/different", status: "complete", active: true };
+  assert.deepEqual(
+    await send({ type: "CAPTURE_TAB_SCREENSHOT", tabId: 7, url }, popup),
+    { ok: false, reason: "url-mismatch" },
+  );
+
+  // Inactive tab returns reason: "capture-failed"
+  currentTab = { id: 7, windowId: 3, url, status: "complete", active: false };
+  assert.deepEqual(
+    await send({ type: "CAPTURE_TAB_SCREENSHOT", tabId: 7, url }, popup),
+    { ok: false, reason: "capture-failed" },
+  );
+
+  // Navigation during capture returns reason: "url-mismatch"
+  currentTab = { id: 7, windowId: 3, url, status: "complete", active: true };
+  afterCaptureTab = { id: 7, windowId: 3, url: "https://example.org/other", status: "complete", active: true };
+  assert.deepEqual(
+    await send({ type: "CAPTURE_TAB_SCREENSHOT", tabId: 7, url }, popup),
+    { ok: false, reason: "url-mismatch" },
+  );
+
+  // Window change during capture returns reason: "capture-failed"
+  currentTab = { id: 7, windowId: 3, url, status: "complete", active: true };
+  afterCaptureTab = { id: 7, windowId: 99, url, status: "complete", active: true };
+  assert.deepEqual(
+    await send({ type: "CAPTURE_TAB_SCREENSHOT", tabId: 7, url }, popup),
+    { ok: false, reason: "capture-failed" },
+  );
+
+  // Tab activation race during capture returns reason: "capture-failed"
+  currentTab = { id: 7, windowId: 3, url, status: "complete", active: true };
+  afterCaptureTab = null;
+  onCaptureHook = () => events.activated({ tabId: 99 });
+  assert.deepEqual(
+    await send({ type: "CAPTURE_TAB_SCREENSHOT", tabId: 7, url }, popup),
+    { ok: false, reason: "capture-failed" },
+  );
+  onCaptureHook = null;
+
+  // Oversized screenshot after compression returns reason: "too-large"
+  currentTab = { id: 7, windowId: 3, url, status: "complete", active: true };
+  blobSize = 900_000;
+  assert.deepEqual(
+    await send({ type: "CAPTURE_TAB_SCREENSHOT", tabId: 7, url }, popup),
+    { ok: false, reason: "too-large" },
+  );
+});
+
+test("collectPageImages handles data-src fallback, size filtering, dedup, and single Default badge", () => {
+  const popupSource = fs.readFileSync(path.join(__dirname, "../popup.js"), "utf8");
+  const start = popupSource.indexOf("function collectPageImages()");
+  assert.notEqual(start, -1, "collectPageImages should exist in popup.js");
+  const end = popupSource.indexOf("\nlinkUrl.addEventListener(", start);
+  assert.notEqual(end, -1, "collectPageImages end marker should exist in popup.js");
+  const fnSource = popupSource.slice(start, end);
+
+  const ogImageMetas = [
+    { getAttribute: () => "https://cdn.example.org/og-first.jpg" },
+    { getAttribute: () => "https://cdn.example.org/og-winning.jpg" },
+  ];
+  const allMetas = [
+    ...ogImageMetas,
+    { getAttribute: () => "https://cdn.example.org/twitter-card.jpg" },
+  ];
+
+  function makeImg({ currentSrc = "", src = "", dataSrc, complete = true, naturalWidth = 0, naturalHeight = 0, rectWidth = 0, rectHeight = 0, alt = "", style = {} }) {
+    return {
+      currentSrc,
+      getAttribute: attr => (attr === "src" ? src : null),
+      dataset: dataSrc ? { src: dataSrc } : {},
+      complete,
+      naturalWidth,
+      naturalHeight,
+      getBoundingClientRect: () => ({ width: rectWidth, height: rectHeight }),
+      alt,
+      _style: { display: "block", visibility: "visible", opacity: "1", ...style },
+    };
+  }
+
+  const imgs = [
+    // data: placeholder src with valid data-src should fall back to data-src and use rect dimensions
+    makeImg({
+      currentSrc: "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+      src: "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+      dataSrc: "/lazy-hero.jpg",
+      naturalWidth: 1,
+      naturalHeight: 1,
+      rectWidth: 400,
+      rectHeight: 300,
+      alt: "Lazy hero",
+    }),
+    // Too small (area < 4096) -> filtered out
+    makeImg({
+      currentSrc: "https://cdn.example.org/tiny.png",
+      naturalWidth: 40,
+      naturalHeight: 40,
+    }),
+    // Narrow strip (min dimension < 32) -> filtered out
+    makeImg({
+      currentSrc: "https://cdn.example.org/strip.png",
+      naturalWidth: 500,
+      naturalHeight: 20,
+    }),
+    // Duplicate URL: keeps larger area and non-empty alt
+    makeImg({
+      currentSrc: "https://cdn.example.org/dup.jpg",
+      naturalWidth: 200,
+      naturalHeight: 200,
+      alt: "",
+    }),
+    makeImg({
+      currentSrc: "https://cdn.example.org/dup.jpg",
+      naturalWidth: 800,
+      naturalHeight: 600,
+      alt: "High-res duplicate",
+    }),
+    // Hidden element -> filtered out
+    makeImg({
+      currentSrc: "https://cdn.example.org/hidden.jpg",
+      naturalWidth: 600,
+      naturalHeight: 400,
+      style: { display: "none" },
+    }),
+  ];
+
+  const sandbox = {
+    URL,
+    location: { href: "https://example.org/post" },
+    document: {
+      baseURI: "https://example.org/post",
+      querySelectorAll(selector) {
+        if (selector === 'meta[property="og:image"], meta[name="og:image"]') return ogImageMetas;
+        if (selector.includes('meta[name="twitter:image"]')) return allMetas;
+        if (selector === "img") return imgs;
+        return [];
+      },
+    },
+    getComputedStyle: el => el._style,
+  };
+
+  const collectPageImages = vm.runInNewContext(`(${fnSource})`, sandbox);
+  const results = collectPageImages().map(item => ({ ...item }));
+
+  // Only the single winning og:image gets isDefault: true
+  const defaults = results.filter(item => item.isDefault);
+  assert.equal(defaults.length, 1);
+  assert.equal(defaults[0].url, "https://cdn.example.org/og-winning.jpg");
+  assert.equal(results[0].url, "https://cdn.example.org/og-winning.jpg");
+
+  // twitter:image and earlier og:image are included but not marked default
+  const twitter = results.find(item => item.url === "https://cdn.example.org/twitter-card.jpg");
+  assert.ok(twitter);
+  assert.equal(twitter.isDefault, false);
+  const firstOg = results.find(item => item.url === "https://cdn.example.org/og-first.jpg");
+  assert.ok(firstOg);
+  assert.equal(firstOg.isDefault, false);
+
+  // Lazy image fell back to data-src and used rect dimensions
+  const lazy = results.find(item => item.url === "https://example.org/lazy-hero.jpg");
+  assert.deepEqual(lazy, {
+    url: "https://example.org/lazy-hero.jpg",
+    alt: "Lazy hero",
+    width: 400,
+    height: 300,
+    isDefault: false,
+  });
+
+  // Duplicate URL deduplicated with max dimensions and preserved alt
+  const dups = results.filter(item => item.url === "https://cdn.example.org/dup.jpg");
+  assert.equal(dups.length, 1);
+  assert.deepEqual(dups[0], {
+    url: "https://cdn.example.org/dup.jpg",
+    alt: "High-res duplicate",
+    width: 800,
+    height: 600,
+    isDefault: false,
+  });
+
+  // Small, narrow, and hidden images are excluded
+  assert.equal(results.some(item => item.url.includes("tiny.png")), false);
+  assert.equal(results.some(item => item.url.includes("strip.png")), false);
+  assert.equal(results.some(item => item.url.includes("hidden.jpg")), false);
+});
