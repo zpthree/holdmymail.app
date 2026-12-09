@@ -692,6 +692,7 @@ export interface DigestDetail extends Digest {
     }[];
   }[];
   links: { url: string; title: string; source: string; date?: string; followed?: boolean; ogImage?: string }[];
+  documents?: { id: string; title: string; snippet: string; date?: string }[];
 }
 
 // Digest API
@@ -774,19 +775,155 @@ export interface SearchEmail extends Email {
   previewImage?: string;
 }
 
-export type SearchType = "all" | "links" | "emails" | "sources";
+export interface SavedDocument {
+  _id: string;
+  userId: string;
+  title: string;
+  body: string;
+  tagIds?: string[];
+  tags?: Tag[];
+  favorite?: boolean;
+  scheduledFor?: number;
+  deliveredInDigestAt?: number;
+  source: "mcp" | "web";
+  updatedAt: number;
+  _creationTime: number;
+}
+
+export interface SearchDocument extends Omit<SavedDocument, "body"> {
+  snippet?: string;
+}
+
+export type SearchType = "all" | "links" | "emails" | "sources" | "documents";
 
 export interface SearchResponse {
   query: string;
   links: Link[];
   emails: SearchEmail[];
   sources: Sender[];
+  documents: SearchDocument[];
   counts: {
     links: number;
     emails: number;
     sources: number;
+    documents: number;
   };
 }
+
+export interface SavedDocumentListItem {
+  _id: string;
+  userId: string;
+  title: string;
+  snippet: string;
+  tagIds?: string[];
+  tags?: Tag[];
+  favorite?: boolean;
+  scheduledFor?: number;
+  deliveredInDigestAt?: number;
+  source: "mcp" | "web";
+  updatedAt: number;
+  _creationTime: number;
+}
+
+export const documentApi = {
+  list: (token: string, fetch?: typeof globalThis.fetch) =>
+    api<SavedDocumentListItem[]>("/document", { token, fetch, cache: "no-store" }),
+
+  listPaginated: (
+    token: string,
+    limit = 25,
+    cursor?: string,
+    tags: string[] = [],
+    fetch?: typeof globalThis.fetch,
+  ) =>
+    api<PaginatedResponse<SavedDocumentListItem>>(
+      `/document?${paginatedQuery(limit, cursor, tags)}`,
+      { token, fetch, cache: "no-store" },
+    ),
+
+  listTags: (token: string, fetch?: typeof globalThis.fetch) =>
+    api<LinkTag[]>("/document/tags", { token, fetch, cache: "no-store" }),
+
+  get: (id: string, token: string, fetch?: typeof globalThis.fetch) =>
+    api<SavedDocument>(`/document/${encodeURIComponent(id)}`, { token, fetch, cache: "no-store" }),
+
+  create: (
+    data: { title: string; body: string; tags?: string[]; scheduledFor?: string | number | null },
+    token: string,
+  ) => api<SavedDocument>("/document", { method: "POST", body: data, token }),
+
+  update: (
+    id: string,
+    data: {
+      title?: string;
+      body?: string;
+      tags?: string[];
+      favorite?: boolean;
+      scheduledFor?: string | number | null;
+    },
+    token: string,
+  ) =>
+    api<SavedDocument>(`/document/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: data,
+      token,
+    }),
+
+  schedule: (ids: string[], scheduledFor: string | number | null, token: string) =>
+    api<{ updated: number; scheduledFor: number | null }>("/document/schedule", {
+      method: "POST",
+      body: { ids, scheduledFor },
+      token,
+    }),
+
+  createPrivateShare: (id: string, token: string) =>
+    api<{ key: string }>(`/document/${encodeURIComponent(id)}/share`, {
+      method: "POST",
+      token,
+      cache: "no-store",
+    }),
+
+  delete: (id: string, token: string) =>
+    api<{ success: boolean }>(`/document/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      token,
+    }),
+
+  bulkDelete: (ids: string[], token: string) =>
+    api<{ deleted: number }>("/document/bulk-delete", {
+      method: "POST",
+      body: { ids },
+      token,
+    }),
+};
+
+export interface ApiKey {
+  _id: string;
+  userId: string;
+  name: string;
+  keyPrefix: string;
+  scopes: string[];
+  lastUsedAt?: number;
+  _creationTime: number;
+}
+
+export const apiKeyApi = {
+  list: (token: string, fetch?: typeof globalThis.fetch) =>
+    api<ApiKey[]>("/api-keys", { token, fetch, cache: "no-store" }),
+
+  create: (name: string, token: string) =>
+    api<{ key: ApiKey; token: string }>("/api-keys", {
+      method: "POST",
+      body: { name },
+      token,
+    }),
+
+  revoke: (id: string, token: string) =>
+    api<{ success: boolean }>(`/api-keys/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      token,
+    }),
+};
 
 export const searchApi = {
   search: (

@@ -5,6 +5,7 @@
   import Avatar from "$lib/components/Avatar.svelte";
   import LinkComments from "$lib/components/LinkComments.svelte";
   import LinkMediaPreview from "$lib/components/LinkMediaPreview.svelte";
+  import LinkSourceUrl from "$lib/components/LinkSourceUrl.svelte";
   import SEO from "$lib/components/SEO.svelte";
   import ShareButton from "$lib/components/ShareButton.svelte";
   import TagHash from "$lib/components/TagHash.svelte";
@@ -30,13 +31,16 @@
   </header>
   <LinkDetailLayout>
     {#snippet actions()}
-      <ShareButton path={data.path} title={data.title} label="Share link" />
       <a class="btn btn-black" href={data.url} target="_blank" rel="noopener noreferrer" use:tooltip={`Open ${data.host}`}>
         <LinkActionLabel icon="arrow-top-right-on-square" label={`Open ${data.host}`} />
       </a>
+      <ShareButton path={data.path} title={data.title} label="Share link" />
     {/snippet}
     <div class="link-content">
-      <h1>{data.title}</h1>
+      <div class="link-header">
+        <h1>{data.title}</h1>
+        <LinkSourceUrl url={data.url} favicon={data.favicon} />
+      </div>
       <LinkMediaPreview
         url={data.url}
         title={data.title}
@@ -85,6 +89,8 @@
     font-weight: 600;
     font-size: var(--fs-xs);
   }
-  .link-content { display: grid; gap: 1rem; }
+  .link-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .link-header { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+  .link-header h1 { margin: 0; }
   nav { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
 </style>

@@ -10,6 +10,7 @@
   import Avatar from "$lib/components/Avatar.svelte";
   import SEO from "$lib/components/SEO.svelte";
   import SubscriptionBadge from "$lib/components/SubscriptionBadge.svelte";
+  import McpApiKeysPanel from "$lib/components/McpApiKeysPanel.svelte";
 
   let { data } = $props();
 
@@ -52,6 +53,7 @@
       { id: "email-address", label: "Email address", icon: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm0-4v6c0 4 6 2 6-2a10 10 0 1 0-5 8" },
       { id: "change-password", label: "Password", icon: "M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3" },
       { id: "subscription", label: "Subscription", icon: "M2 5h20v14H2z M2 10h20" },
+      { id: "mcp", label: "MCP & API keys", icon: "M15.75 5.25a3 3 0 0 1 3 3m3 0a6 6 0 0 1-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1 1 21.75 8.25Z" },
       { id: "danger-zone", label: "Delete account", icon: "M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" },
     ] },
   ];
@@ -672,6 +674,9 @@
               <a href="/billing" class="btn btn-white">View Plans</a>
             {/if}
           </div>
+        </section>
+        <section id="mcp" class="card">
+          <McpApiKeysPanel />
         </section>
         <section id="danger-zone" class="card danger-zone">
           <h2>Delete account</h2>

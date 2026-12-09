@@ -163,6 +163,71 @@ function buildLinksSection(links: DigestLink[], followed = false): string {
   `;
 }
 
+export interface DigestDocument {
+  _id: string;
+  title: string;
+  snippet: string;
+  createdAt: number;
+}
+
+function renderDocumentRow(doc: DigestDocument): string {
+  const docUrl = appUrl(`/documents/${encodeURIComponent(doc._id)}`);
+  const dateStr = formatDigestDateTime(doc.createdAt);
+  return `
+          <tr>
+            <td style="padding: 12px 0; border-bottom: 1px solid #f0f0f0;">
+              <a href="${escapeHtml(docUrl)}" style="color: #141414; text-decoration: none; font-size: 16px; font-weight: 600; line-height: 1.35;">${escapeHtml(doc.title)}</a>
+              ${doc.snippet ? `<p class="doc-snippet" style="margin: 6px 0 0; font-size: 14px; line-height: 1.45; color: #525252;">${escapeHtml(doc.snippet)}</p>` : ""}
+              ${dateStr ? `<p class="doc-date" style="margin: 6px 0 0; font-size: 12px; color: #737373;">${escapeHtml(dateStr)}</p>` : ""}
+            </td>
+          </tr>
+  `;
+}
+
+function buildDocumentsSection(docs: DigestDocument[]): string {
+  if (docs.length === 0) return "";
+  const docRows = docs.map((d) => renderDocumentRow(d)).join("");
+  return `
+          <!-- Divider before documents -->
+          <tr>
+            <td style="padding: 0 24px;">
+              <div style="border-top: 1px solid #e5e5e5; margin-bottom: 18px;"></div>
+            </td>
+          </tr>
+
+          <!-- Documents header -->
+          <tr>
+            <td style="padding: 0 24px 8px;">
+              <h2 style="margin: 0; font-size: 22px; font-weight: 700; color: #141414;">
+                Saved Notes
+              </h2>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding: 0 24px 18px;">
+              <p class="label" style="margin: 0; font-size: 14px; color: #737373;">
+                ${docs.length} note${docs.length === 1 ? "" : "s"} since your last digest
+              </p>
+            </td>
+          </tr>
+
+          <!-- Document list -->
+          <tr>
+            <td style="padding: 0 24px;">
+              <table width="100%" cellpadding="0" cellspacing="0" role="presentation">
+                ${docRows}
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:4px 24px 24px;">
+              ${emailButton("View all notes", appUrl("/documents"))}
+            </td>
+          </tr>
+  `;
+}
+
 function capitalizeFirst(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
@@ -173,7 +238,14 @@ export function formatDigestTitle(frequency?: string): string {
   return `Your ${freqLabel}Hold My Mail Digest`;
 }
 
-export function formatDigestSubject(emailCount: number, frequency?: string): string {
+export function formatDigestSubject(
+  emailCount: number,
+  frequency?: string,
+  noteCount = 0,
+): string {
+  if (emailCount === 0 && noteCount > 0) {
+    return `${formatDigestTitle(frequency)} – ${noteCount} note${noteCount === 1 ? "" : "s"} waiting`;
+  }
   return `${formatDigestTitle(frequency)} – ${emailCount} email${emailCount === 1 ? "" : "s"} waiting`;
 }
 
@@ -196,9 +268,10 @@ export function buildDigestSummaryHtml(options: {
   emailCount: number;
   savedLinkCount: number;
   followedLinkCount: number;
+  savedDocumentCount?: number;
   username: string;
 }): string {
-  const { date, frequency, digestId, emailCount, savedLinkCount, followedLinkCount, username } = options;
+  const { date, frequency, digestId, emailCount, savedLinkCount, followedLinkCount, savedDocumentCount = 0, username } = options;
   const title = "Hold My Mail Digest";
   const editionLabel =
     frequency && frequency !== "none"
@@ -262,7 +335,7 @@ export function buildDigestSummaryHtml(options: {
           <td style="border-top:1px solid #2b2b2b;padding-top:14px;">
             <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="width:100%;">
               <tr>
-                <td style="font:600 12px/1.4 'Courier New',Courier,monospace;letter-spacing:0.6px;text-transform:uppercase;color:#525252;">${linkCount} ${linkCount === 1 ? "Link" : "Links"}</td>
+                <td style="font:600 12px/1.4 'Courier New',Courier,monospace;letter-spacing:0.6px;text-transform:uppercase;color:#525252;">${linkCount} ${linkCount === 1 ? "Link" : "Links"}${savedDocumentCount ? ` &middot; ${savedDocumentCount} ${savedDocumentCount === 1 ? "Note" : "Notes"}` : ""}</td>
                 <td align="right">
                   <a href="${escapeHtml(digestUrl)}" style="color:#141414;font:700 12px/1.4 'Courier New',Courier,monospace;letter-spacing:0.8px;text-transform:uppercase;text-decoration:underline;">Read edition &rarr;</a>
                 </td>
@@ -284,18 +357,21 @@ export function buildDigestHtml(
   frequency?: string,
   links?: DigestLink[],
   followedLinks: DigestLink[] = [],
+  documents: DigestDocument[] = [],
 ): string {
   const { formattedDate, title } = digestHeading(date, frequency);
   const emailRows = buildEmailRows(emails);
   const linksSection = buildLinksSection(links ?? []);
+  const documentsSection = buildDocumentsSection(documents);
 
   const linkCount = (links?.length ?? 0) + followedLinks.length;
+  const docCount = documents.length;
 
   return emailLayout(title, `
     <tr><td style="padding:24px 24px 0;color:#141414;">
       <p style="margin:0 0 16px;font-size:14px;font-weight:600;">${escapeHtml(formattedDate)}</p>
       <h1 style="margin:0;font-size:28px;line-height:1.2;letter-spacing:-0.015em;">${escapeHtml(title)}</h1>
-      <p style="margin:10px 0 0;font-size:14px;">${emails.length} email${emails.length === 1 ? "" : "s"}${linkCount ? ` &middot; ${linkCount} link${linkCount === 1 ? "" : "s"}` : ""}</p>
+      <p style="margin:10px 0 0;font-size:14px;">${emails.length} email${emails.length === 1 ? "" : "s"}${linkCount ? ` &middot; ${linkCount} link${linkCount === 1 ? "" : "s"}` : ""}${docCount ? ` &middot; ${docCount} note${docCount === 1 ? "" : "s"}` : ""}</p>
     </td></tr>
     <tr><td style="padding:24px 24px 0;">
       <table width="100%" cellpadding="0" cellspacing="0" role="presentation">${emailRows}</table>
@@ -303,6 +379,7 @@ export function buildDigestHtml(
     <tr><td style="padding:4px 24px 24px;">
       ${emailButton("Read digest", appUrl(`/digests/${encodeURIComponent(digestId)}`))}
     </td></tr>
+    ${documentsSection}
     ${linksSection}
     ${buildLinksSection(followedLinks, true)}
     <tr><td style="border-top:1px solid #e5e5e5;padding:18px 24px;font-size:13px;line-height:1.5;color:#525252;">

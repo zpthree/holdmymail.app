@@ -9,11 +9,13 @@
     "refresh-favicons": "bun run src/jobs/refreshFavicons.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "hono": "^4.0.0",
     "linkedom": "^0.18.12",
     "mongodb": "6",
     "postmark": "^4.0.5",
-    "stripe": "^23.2.0"
+    "stripe": "^23.2.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bun": "latest"

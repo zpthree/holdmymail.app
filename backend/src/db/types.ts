@@ -112,6 +112,7 @@ export interface DigestDoc {
   summaryHtml?: string;
   userId: string;
   emailIds: string[];
+  scheduledDocumentIds?: string[];
   subject: string;
   htmlBody: string;
   sentAt: number;
@@ -144,5 +145,32 @@ export interface LinkCommentDoc {
   username: string;
   parentId?: string;
   body: string;
+  _creationTime: number;
+}
+
+export type ApiKeyScope = "mcp:write";
+
+export interface ApiKeyDoc {
+  userId: string;
+  name: string;
+  keyPrefix: string;
+  keyHash: string;
+  scopes: ApiKeyScope[];
+  lastUsedAt?: number;
+  revokedAt?: number;
+  _creationTime: number;
+}
+
+export interface DocumentDoc {
+  privateShareKey?: string;
+  userId: string;
+  title: string;
+  body: string;
+  tagIds?: string[];
+  favorite?: boolean;
+  scheduledFor?: number;
+  deliveredInDigestAt?: number;
+  source: "mcp" | "web";
+  updatedAt: number;
   _creationTime: number;
 }

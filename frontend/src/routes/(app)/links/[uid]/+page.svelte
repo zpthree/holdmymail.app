@@ -4,7 +4,8 @@
   import LinkActionLabel from "$lib/components/LinkActionLabel.svelte";
   import LinkDetailLayout from "$lib/components/LinkDetailLayout.svelte";
   import HeroIcon from "$lib/components/HeroIcon.svelte";
-  import { displayHostname, safeHttpUrl, safeScreenshotUrl } from "$lib/safeUrl";
+  import LinkSourceUrl from "$lib/components/LinkSourceUrl.svelte";
+  import { safeHttpUrl, safeScreenshotUrl } from "$lib/safeUrl";
   import DeleteLinksButton from "$lib/components/DeleteLinksButton.svelte";
   import LinkComments from "$lib/components/LinkComments.svelte";
   import LinkMediaPreview from "$lib/components/LinkMediaPreview.svelte";
@@ -210,27 +211,7 @@
       <header>
         <h1>{link.title || link.ogTitle || link.url}</h1>
         <div class="meta">
-          {#if safeHttpUrl(link.favicon)}
-            <img
-              src={safeHttpUrl(link.favicon) ?? undefined}
-              alt=""
-              class="favicon"
-              width="16"
-              height="16"
-              onerror={(e) => {
-                const target = e.currentTarget as HTMLImageElement;
-                target.style.display = "none";
-              }}
-            />
-          {/if}
-          <a
-            href={safeHttpUrl(link.url) ?? undefined}
-            target="_blank"
-            rel="noopener noreferrer"
-            class="url"
-          >
-            {link.ogSiteName || displayHostname(link.url)} <HeroIcon name="arrow-top-right-on-square" />
-          </a>
+          <LinkSourceUrl url={link.url} favicon={link.favicon} />
           <span class="date">{formatDate(link.publishedAt ?? link._creationTime)}</span>
         </div>
       </header>
@@ -313,27 +294,10 @@
   }
 
   .meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.6rem 0.9rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.35rem;
     font-size: var(--fs-sm);
-  }
-
-  .favicon {
-    border-radius: var(--br-sm);
-  }
-
-  .url {
-    color: var(--ink);
-    font-weight: 500;
-    text-decoration: none;
-
-    &:hover {
-      color: var(--accent);
-      text-decoration: underline;
-      text-underline-offset: 2px;
-    }
   }
 
 

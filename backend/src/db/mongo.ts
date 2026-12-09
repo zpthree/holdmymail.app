@@ -297,4 +297,15 @@ async function ensureIndexes(database: Db) {
     { key: { parentId: 1 } },
     { key: { userId: 1 } },
   ]);
+  await database.collection("apiKeys").createIndexes([
+    { key: { keyHash: 1 }, unique: true },
+    { key: { userId: 1, _id: -1 } },
+  ]);
+  await database.collection("documents").createIndexes([
+    { key: { userId: 1 } },
+    { key: { userId: 1, _id: -1 } },
+    { key: { userId: 1, _creationTime: -1 } },
+    { key: { userId: 1, tagIds: 1 } },
+    { key: { scheduledFor: 1, deliveredInDigestAt: 1 } },
+  ]);
 }

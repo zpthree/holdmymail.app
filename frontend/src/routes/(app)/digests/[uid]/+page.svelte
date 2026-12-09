@@ -338,7 +338,8 @@
             </div>
             <span class="edition-meta edition-counts">
               {digest.emailCount} {digest.emailCount === 1 ? "Email" : "Emails"}{#if digest.links.length}
-                · {digest.links.length} {digest.links.length === 1 ? "Link" : "Links"}{/if}
+                · {digest.links.length} {digest.links.length === 1 ? "Link" : "Links"}{/if}{#if digest.documents?.length}
+                · {digest.documents.length} {digest.documents.length === 1 ? "Note" : "Notes"}{/if}
             </span>
           </div>
 
@@ -647,8 +648,45 @@
           {/if}
         {/each}
 
-        {#if !digest.links.length && !digest.emailGroups.length}
-          <p class="empty-digest">This digest has no emails or links.</p>
+        {#if digest.documents?.length}
+          <section class="subsection links-section">
+            <div class="section-bar">
+              <h2 class="section-heading">Saved Notes</h2>
+              <span class="section-meta">
+                {digest.documents.length}
+                {digest.documents.length === 1 ? "note" : "notes"}
+              </span>
+            </div>
+
+            <ul class="story-grid links-grid">
+              {#each digest.documents as doc (doc.id)}
+                <li class="story-card link-card">
+                  <a class="story-link" href={`/documents/${encodeURIComponent(doc.id)}`}>
+                    <span class="byline-sender">Note</span>
+                    <strong class="story-headline">{doc.title}</strong>
+                    {#if doc.snippet}
+                      <p class="story-excerpt">{doc.snippet}</p>
+                    {/if}
+                    {#if doc.date}
+                      <small class="date">{doc.date}</small>
+                    {/if}
+                  </a>
+                </li>
+              {/each}
+              {#each gridFillers(digest.documents.length) as filler}
+                <li
+                  class="story-card story-filler"
+                  class:filler-2={filler.tablet}
+                  class:filler-3={filler.desktop}
+                  aria-hidden="true"
+                ></li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
+
+        {#if !digest.links.length && !digest.emailGroups.length && !digest.documents?.length}
+          <p class="empty-digest">This digest has no emails, links, or notes.</p>
         {/if}
       </article>
     {:else}

@@ -112,11 +112,21 @@ export function readDigestItems(html: string) {
   let group: (typeof emailGroups)[number] | undefined;
   let tag: string | null = null;
   const links: { url: string; title: string; source: string; date: string; followed: boolean; ogImage?: string }[] = [];
+  const documents: { id: string; title: string; snippet: string; date: string }[] = [];
 
-  let followed = false;
+  let section: "notes" | "links" | "followed" | null = null;
   for (const anchor of document.querySelectorAll("td.tag, td > h2, td > a[href]")) {
     if (anchor.localName === "h2") {
-      followed = anchor.textContent.trim() === "From feeds you follow";
+      const heading = anchor.textContent.trim();
+      if (heading === "Saved Notes" || heading === "Saved Documents") {
+        section = "notes";
+      } else if (heading === "From feeds you follow") {
+        section = "followed";
+      } else if (heading === "Saved Links") {
+        section = "links";
+      } else {
+        section = null;
+      }
       continue;
     }
     if (anchor.localName === "td") {
@@ -129,12 +139,30 @@ export function readDigestItems(html: string) {
     const previous = anchor.previousElementSibling;
     const next = anchor.nextElementSibling;
     const inboxPath = href.match(/\/inbox\/([\w-]+)$/);
+    const docPath = href.match(/\/documents\/([\w-]+)$/);
     if (previous?.localName === "p" && inboxPath) {
       if (!group) {
         group = { tag, emails: [] };
         emailGroups.push(group);
       }
       group.emails.push({ id: inboxPath[1], subject: title, sender: previous.textContent.trim(), date: next?.textContent.trim() || "" });
+    } else if (section === "notes" && docPath && !previous && !next?.matches("p.label")) {
+      let snippet = "";
+      let date = "";
+      const p1 = next?.localName === "p" ? next : null;
+      const p2 = p1?.nextElementSibling?.localName === "p" ? p1.nextElementSibling : null;
+      if (p1?.matches("p.doc-snippet")) {
+        snippet = p1.textContent.trim();
+        date = p2?.textContent.trim() || "";
+      } else if (p1?.matches("p.doc-date")) {
+        date = p1.textContent.trim();
+      } else if (p1 && p2) {
+        snippet = p1.textContent.trim();
+        date = p2.textContent.trim();
+      } else if (p1) {
+        snippet = p1.textContent.trim();
+      }
+      documents.push({ id: docPath[1], title: title || "Untitled note", snippet, date });
     } else if (next?.matches("p.label") && /^https?:\/\//i.test(href)) {
       try {
         const url = new URL(href);
@@ -145,11 +173,11 @@ export function readDigestItems(html: string) {
         const date = urlLabel?.nextElementSibling?.textContent.trim() || "";
         const image = anchor.getAttribute("data-og-image");
         const ogImage = image && /^https?:\/\//i.test(image) ? image : undefined;
-        links.push({ ogImage, url: url.href, title: title || href, source, date, followed });
+        links.push({ ogImage, url: url.href, title: title || href, source, date, followed: section === "followed" });
       } catch {
         // Ignore malformed URLs in archived content.
       }
     }
   }
-  return { emailGroups, links };
+  return { emailGroups, links, documents };
 }

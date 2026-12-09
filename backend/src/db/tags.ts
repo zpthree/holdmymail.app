@@ -41,10 +41,14 @@ export async function update(
   return serialize(await tags().findOne({ _id: oid }));
 }
 
-export async function remove(id: string) {
+export async function remove(id: string, userId?: string) {
   const oid = toId(id);
   if (!oid) return;
-  await tags().deleteOne({ _id: oid });
+  const docFilter = userId ? { userId, tagIds: id } : { tagIds: id };
+  await Promise.all([
+    tags().deleteOne({ _id: oid }),
+    col("documents").updateMany(docFilter, { $pull: { tagIds: id } as never }),
+  ]);
 }
 
 export async function resolveNames(

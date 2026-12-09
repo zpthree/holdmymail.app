@@ -58,3 +58,26 @@ export function displayHostname(url: string): string {
     return url;
   }
 }
+
+const PIN_HASH_DELIMITER = "|hml-pin=";
+const TEXT_FRAGMENT_DELIMITER = ":~:";
+
+/**
+ * Return a clean display URL with Hold My Mail pin markers (`|hml-pin=...`)
+ * and browser text-fragment directives (`:~:...`) stripped from the hash.
+ */
+export function displayUrl(url: string): string {
+  const trimmed = url.trim();
+  try {
+    const parsed = new URL(trimmed);
+    let hash = parsed.hash;
+    const pinIdx = hash.lastIndexOf(PIN_HASH_DELIMITER);
+    if (pinIdx >= 0) hash = hash.slice(0, pinIdx);
+    const fragmentIdx = hash.indexOf(TEXT_FRAGMENT_DELIMITER);
+    if (fragmentIdx >= 0) hash = hash.slice(0, fragmentIdx);
+    parsed.hash = hash === "#" ? "" : hash;
+    return parsed.toString();
+  } catch {
+    return trimmed;
+  }
+}

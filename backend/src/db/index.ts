@@ -7,3 +7,5 @@ export * as links from "./links";
 export * as comments from "./comments";
 export * as digests from "./digests";
 export * as search from "./search";
+export * as apiKeys from "./apiKeys";
+export * as documents from "./documents";

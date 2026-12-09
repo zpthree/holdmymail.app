@@ -65,6 +65,6 @@ tagRoutes.delete("/:id", async (c) => {
     return c.json({ error: "Tag not found" }, 404);
   }
 
-  await tags.remove(id);
+  await tags.remove(id, c.get("userId"));
   return c.json({ message: "Tag deleted" });
 });

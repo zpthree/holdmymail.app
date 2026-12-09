@@ -151,6 +151,7 @@ function mockCollections() {
       senders: allSenders,
       links: allLinks,
       emails: allEmails,
+      documents: [],
     },
     {
       tokens: { owner: ownerId },
@@ -198,7 +199,8 @@ describe("GET /search", () => {
       links: [],
       emails: [],
       sources: [],
-      counts: { links: 0, emails: 0, sources: 0 },
+      documents: [],
+      counts: { links: 0, emails: 0, sources: 0, documents: 0 },
     });
   });
 
@@ -211,7 +213,7 @@ describe("GET /search", () => {
     const body = await res.json();
 
     expect(body.query).toBe("design");
-    expect(body.counts).toEqual({ links: 1, emails: 1, sources: 1 });
+    expect(body.counts).toEqual({ links: 1, emails: 1, sources: 1, documents: 0 });
 
     expect(body.links).toHaveLength(1);
     expect(body.links[0]._id).toBe(linkOne._id.toHexString());

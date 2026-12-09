@@ -67,6 +67,7 @@ export const load: PageServerLoad = async ({ params, fetch, setHeaders }) => {
     path,
     url: destination.href,
     host: destination.hostname,
+    favicon: safeHttpUrl(link.favicon),
     title: link.title || link.ogTitle || destination.hostname,
     description:
       link.description ||

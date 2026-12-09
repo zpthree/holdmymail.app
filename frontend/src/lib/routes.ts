@@ -30,6 +30,7 @@ export function getNavLinks(options: {
     { href: "/digests", label: "Digests" },
     { href: "/sources", label: "Sources" },
     { href: "/links", label: "Links" },
+    { href: "/documents", label: "Notes" },
   ];
 
   if (options.includeSecondary) {

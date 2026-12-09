@@ -2,7 +2,12 @@ import type { Link, SearchEmail, SearchResponse, Sender } from "$lib/api";
 
 export function totalSearchCount(results: SearchResponse | null | undefined): number {
   if (!results) return 0;
-  return results.counts.links + results.counts.emails + results.counts.sources;
+  return (
+    results.counts.links +
+    results.counts.emails +
+    results.counts.sources +
+    (results.counts.documents ?? 0)
+  );
 }
 
 export function searchLinkTitle(link: Link): string {

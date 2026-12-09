@@ -1,6 +1,6 @@
 import { createMiddleware } from "hono/factory";
 import { isAdminUser } from "../admin";
-import { users } from "../db";
+import { apiKeys, users } from "../db";
 import type { Serialized } from "../db/mongo";
 import type { UserDoc } from "../db/types";
 
@@ -55,5 +55,29 @@ export const adminMiddleware = createMiddleware<AuthEnv>(async (c, next) => {
   if (!isAdminUser(user)) {
     return c.json({ error: "Forbidden" }, 403);
   }
+  await next();
+});
+
+export const mcpAuthMiddleware = createMiddleware<AuthEnv>(async (c, next) => {
+  const token = extractBearerToken(c.req.header("Authorization"));
+  if (!token) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+
+  const key = await apiKeys.findActiveByToken(token);
+  if (!key || !key.scopes.includes("mcp:write")) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+
+  const user = await users.getById(key.userId);
+  if (!user) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+
+  void apiKeys.touchLastUsed(key._id).catch(() => {});
+
+  c.set("userId", key.userId);
+  c.set("user", user);
+  c.set("authToken", token);
   await next();
 });

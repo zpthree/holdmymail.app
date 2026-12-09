@@ -1,20 +1,22 @@
 import type { Filter } from "mongodb";
 import { col, escapeRegex, serializeMany, type Serialized } from "./mongo";
 import { extractEmailPreviewImage } from "../emails/digestItems";
+import { stripMarkdownForSnippet } from "./documents";
 import { LINK_LIST_PROJECTION } from "./links";
 import * as tagsDb from "./tags";
 import * as sendersDb from "./senders";
 import { SENDER_LIST_PROJECTION } from "./senders";
-import type { EmailDoc, LinkDoc, SenderDoc } from "./types";
+import type { DocumentDoc, EmailDoc, LinkDoc, SenderDoc } from "./types";
 
 export { escapeRegex };
 
-export type SearchEntityType = "links" | "emails" | "sources";
+export type SearchEntityType = "links" | "emails" | "sources" | "documents";
 
 export const ALL_SEARCH_TYPES: readonly SearchEntityType[] = [
   "links",
   "emails",
   "sources",
+  "documents",
 ];
 
 const MAX_QUERY_LENGTH = 200;
@@ -23,6 +25,7 @@ const MAX_TOKENS = 8;
 const linksCol = () => col<LinkDoc>("links");
 const emailsCol = () => col<EmailDoc>("emails");
 const sendersCol = () => col<SenderDoc>("senders");
+const documentsCol = () => col<DocumentDoc>("documents");
 
 export function tokenizeQuery(raw: string): string[] {
   const trimmed = raw.trim().slice(0, MAX_QUERY_LENGTH);
@@ -78,14 +81,20 @@ export type SearchEmailDoc = Omit<Serialized<EmailDoc>, "htmlBody" | "textBody">
   previewImage?: string;
 };
 
+export type SearchDocumentDoc = Omit<Serialized<DocumentDoc>, "body"> & {
+  snippet?: string;
+};
+
 export interface SearchRawResults {
   links: Serialized<LinkDoc>[];
   emails: SearchEmailDoc[];
   sources: Serialized<SenderDoc>[];
+  documents: SearchDocumentDoc[];
   counts: {
     links: number;
     emails: number;
     sources: number;
+    documents: number;
   };
 }
 
@@ -100,7 +109,8 @@ export async function searchByUser(
       links: [],
       emails: [],
       sources: [],
-      counts: { links: 0, emails: 0, sources: 0 },
+      documents: [],
+      counts: { links: 0, emails: 0, sources: 0, documents: 0 },
     };
   }
 
@@ -220,20 +230,67 @@ export async function searchByUser(
     return { items: serializeMany(docs), count };
   };
 
-  const [linksResult, emailsResult, sourcesResult] = await Promise.all([
+  const searchDocuments = async (): Promise<{ items: SearchDocumentDoc[]; count: number }> => {
+    if (!requestedTypes.has("documents")) return { items: [], count: 0 };
+    const tokenClauses = regexes.map((rx, idx) => {
+      const or: Record<string, unknown>[] = [{ title: rx }, { body: rx }];
+      if (tokenTagIds[idx].length > 0) {
+        or.push({ tagIds: { $in: tokenTagIds[idx] } });
+      }
+      return { $or: or };
+    });
+
+    const filter = { userId, $and: tokenClauses } as Filter<DocumentDoc>;
+    const [docs, count] = await Promise.all([
+      documentsCol()
+        .find(filter)
+        .sort({ _id: -1 })
+        .limit(safeLimit)
+        .toArray(),
+      documentsCol().countDocuments(filter),
+    ]);
+
+    const items: SearchDocumentDoc[] = serializeMany(docs).map((doc) => {
+      const { body, privateShareKey: _key, ...rest } = doc;
+      // Extract a bounded window around the first matched token to avoid stripping full 500 KB bodies
+      const lower = body.toLowerCase();
+      let matchIdx = -1;
+      for (const token of tokens) {
+        const idx = lower.indexOf(token.toLowerCase());
+        if (idx !== -1 && (matchIdx === -1 || idx < matchIdx)) {
+          matchIdx = idx;
+        }
+      }
+      const start = matchIdx > 250 ? matchIdx - 250 : 0;
+      const windowText = body.slice(start, start + 1200);
+      const plainWindow = stripMarkdownForSnippet(windowText, 1200);
+      const snippet = buildEmailSnippet(plainWindow, tokens);
+      return {
+        ...rest,
+        ...(snippet ? { snippet } : {}),
+      };
+    });
+
+    return { items, count };
+  };
+
+  const [linksResult, emailsResult, sourcesResult, documentsResult] = await Promise.all([
     searchLinks(),
     searchEmails(),
     searchSources(),
+    searchDocuments(),
   ]);
 
   return {
     links: linksResult.items,
     emails: emailsResult.items,
     sources: sourcesResult.items,
+    documents: documentsResult.items,
     counts: {
       links: linksResult.count,
       emails: emailsResult.count,
       sources: sourcesResult.count,
+      documents: documentsResult.count,
     },
   };
 }

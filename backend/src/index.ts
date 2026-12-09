@@ -15,6 +15,9 @@ import { tagRoutes } from "./routes/tag";
 import { publicRoutes } from "./routes/public";
 import { billingRoutes } from "./routes/billing";
 import { searchRoutes } from "./routes/search";
+import { apiKeyRoutes } from "./routes/apiKey";
+import { documentRoutes } from "./routes/document";
+import { mcpRoutes } from "./routes/mcp";
 import { buildDigestSummaryHtml } from "./emails/digest";
 import { connectMongo } from "./db";
 import { deliverDueEmails, drainDigestQueue } from "./jobs/deliverDueEmails";
@@ -54,7 +57,7 @@ app.use(
       }
       return "";
     },
-    allowHeaders: ["Content-Type", "Authorization"],
+    allowHeaders: ["Content-Type", "Authorization", "Mcp-Protocol-Version", "Mcp-Session-Id"],
     allowMethods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   }),
 );
@@ -65,8 +68,11 @@ for (const path of ["login", "register", "forgot-password", "resend-verification
   app.use(`/auth/${path}`, limitCredentials);
 }
 app.use("/public/*", rateLimit(600));
+app.use("/document/shared/*", rateLimit(600));
 app.use("/mail/*", rateLimit(600));
 app.use("/billing/*", rateLimit(300));
+app.use("/mcp", rateLimit(300));
+app.use("/mcp/*", rateLimit(300));
 
 // Enforce request payload ceiling (5 MB accommodates inbound mail & base64 screenshots)
 app.use(
@@ -117,6 +123,9 @@ app.route("/tag", tagRoutes);
 app.route("/public", publicRoutes);
 app.route("/billing", billingRoutes);
 app.route("/search", searchRoutes);
+app.route("/api-keys", apiKeyRoutes);
+app.route("/document", documentRoutes);
+app.route("/mcp", mcpRoutes);
 
 await connectMongo();
 

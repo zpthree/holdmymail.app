@@ -3,7 +3,7 @@ import { api, ApiError, type Link } from "$lib/api";
 import { safeHttpUrl, safeScreenshotUrl } from "$lib/safeUrl";
 import type { PageServerLoad } from "./$types";
 
-type SharedLink = Pick<Link, "url" | "title" | "description" | "ogTitle" | "ogDescription" | "ogImage" | "screenshot">;
+type SharedLink = Pick<Link, "url" | "title" | "description" | "ogTitle" | "ogDescription" | "ogImage" | "favicon" | "screenshot">;
 
 export const load: PageServerLoad = async ({ params, fetch, url, setHeaders }) => {
   setHeaders({ "cache-control": "private, no-store" });
@@ -21,6 +21,7 @@ export const load: PageServerLoad = async ({ params, fetch, url, setHeaders }) =
     url: destination,
     title: link.title || link.ogTitle || new URL(destination).hostname,
     description: link.description || link.ogDescription,
+    favicon: safeHttpUrl(link.favicon),
     image: screenshot || safeHttpUrl(link.ogImage),
     screenshot: Boolean(screenshot),
     path: url.pathname,

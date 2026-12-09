@@ -1,11 +1,12 @@
 import { ObjectId } from "mongodb";
 import { sanitizeTimeZone } from "../config";
-import { emails, users, tags, links, digests } from "../db";
+import { emails, users, tags, links, digests, documents } from "../db";
 import type { DigestDoc, FollowedFeed } from "../db/types";
 import {
   buildDigestHtml,
   buildDigestSummaryHtml,
   formatDigestSubject,
+  type DigestDocument,
   type DigestLink,
 } from "../emails/digest";
 import { hydrateEmailsWithSourceAndTags } from "../emails/hydrate";
@@ -111,11 +112,14 @@ async function checkPostmarkSent(
 }
 
 async function sendPreparedDigest(
-  digest: Pick<DigestDoc, "emailIds" | "subject" | "summaryHtml" | "deliveryState"> & { _id: ObjectId },
+  digest: Pick<
+    DigestDoc,
+    "emailIds" | "scheduledDocumentIds" | "subject" | "summaryHtml" | "deliveryState" | "sentAt"
+  > & { _id: ObjectId },
   to: string,
   token: string,
 ) {
-  const { _id: id, emailIds, subject, summaryHtml } = digest;
+  const { _id: id, emailIds, scheduledDocumentIds, subject, summaryHtml, sentAt } = digest;
   if (digest.deliveryState !== "accepted") {
     if (!summaryHtml) throw new Error("Missing digest summary");
     const claimed = await digests.markSending(id);
@@ -146,6 +150,9 @@ async function sendPreparedDigest(
     }
   }
   await emails.markEmailsDelivered(emailIds);
+  if (scheduledDocumentIds?.length) {
+    await documents.markDeliveredInDigest(scheduledDocumentIds, sentAt);
+  }
   const finished = await digests.finishDelivery(id);
   if (!finished) {
     throw new Error(`Digest ${id.toHexString()} changed state before finishDelivery`);
@@ -164,8 +171,11 @@ async function reconcilePendingDigests(postmarkToken: string | undefined): Promi
     try {
       if (pending.deliveryState === "accepted") {
         await emails.markEmailsDelivered(pending.emailIds);
+        if (pending.scheduledDocumentIds?.length) {
+          await documents.markDeliveredInDigest(pending.scheduledDocumentIds, pending.sentAt);
+        }
         if (await digests.finishDelivery(pending._id)) {
-          finalizedEmails += pending.emailIds.length;
+          finalizedEmails += pending.emailIds.length + (pending.scheduledDocumentIds?.length ?? 0);
         }
         continue;
       }
@@ -182,8 +192,11 @@ async function reconcilePendingDigests(postmarkToken: string | undefined): Promi
             continue;
           }
           await emails.markEmailsDelivered(pending.emailIds);
+          if (pending.scheduledDocumentIds?.length) {
+            await documents.markDeliveredInDigest(pending.scheduledDocumentIds, pending.sentAt);
+          }
           if (await digests.finishDelivery(pending._id)) {
-            finalizedEmails += pending.emailIds.length;
+            finalizedEmails += pending.emailIds.length + (pending.scheduledDocumentIds?.length ?? 0);
           }
           continue;
         }
@@ -218,8 +231,13 @@ async function deliverDueEmailsInner(): Promise<{
   const postmarkToken = getPostmarkToken();
   const { deferredUsers, finalizedEmails } = await reconcilePendingDigests(postmarkToken);
 
-  const due = await emails.getDueEmails();
-  if (due.length === 0) return { due: finalizedEmails, delivered: finalizedEmails };
+  const [due, dueDocs] = await Promise.all([
+    emails.getDueEmails(),
+    documents.getDueScheduled(),
+  ]);
+  if (due.length === 0 && dueDocs.length === 0) {
+    return { due: finalizedEmails, delivered: finalizedEmails };
+  }
 
   const byUser = new Map<string, typeof due>();
   for (const email of due) {
@@ -227,7 +245,13 @@ async function deliverDueEmailsInner(): Promise<{
     if (!byUser.has(email.userId)) byUser.set(email.userId, []);
     byUser.get(email.userId)!.push(email);
   }
-  if (byUser.size === 0) return { due: due.length + finalizedEmails, delivered: finalizedEmails };
+  for (const doc of dueDocs) {
+    if (deferredUsers.has(doc.userId)) continue;
+    if (!byUser.has(doc.userId)) byUser.set(doc.userId, []);
+  }
+  if (byUser.size === 0) {
+    return { due: due.length + dueDocs.length + finalizedEmails, delivered: finalizedEmails };
+  }
 
   const requiredPostmarkToken = requirePostmarkToken();
 
@@ -285,29 +309,55 @@ async function deliverDueEmailsInner(): Promise<{
         sentAt,
       );
 
+      const recentDocs = await documents.listForDigest(userId, sinceTime, sentAt);
+      const digestDocs: DigestDocument[] = recentDocs.map((d) => ({
+        _id: d._id,
+        title: d.title,
+        snippet: documents.stripMarkdownForSnippet(d.body, 180),
+        createdAt: d._creationTime,
+      }));
+
+      if (userEmails.length === 0 && digestDocs.length === 0) {
+        continue;
+      }
+
       const freq = user.digestFrequency || "";
-      const subject = formatDigestSubject(userEmails.length, freq);
+      const subject = formatDigestSubject(userEmails.length, freq, digestDocs.length);
 
       const id = new ObjectId();
       const digestId = id.toHexString();
       const emailIds = userEmails.map(email => email._id);
-      const htmlBody = buildDigestHtml(digestEmails, new Date(sentAt), digestId, freq, digestLinks, followedLinks);
+      const htmlBody = buildDigestHtml(digestEmails, new Date(sentAt), digestId, freq, digestLinks, followedLinks, digestDocs);
 
       const safeTimeZone = sanitizeTimeZone(user.timezone);
 
       const summaryHtml = buildDigestSummaryHtml({
         date: new Date(sentAt), timeZone: safeTimeZone, frequency: freq, digestId,
         emailCount: digestEmails.length, savedLinkCount: digestLinks.length,
-        followedLinkCount: followedLinks.length, username: user.username,
+        followedLinkCount: followedLinks.length, savedDocumentCount: digestDocs.length,
+        username: user.username,
       });
-      const archive = { _id: id, userId, emailIds, subject, htmlBody, summaryHtml, sentAt, emailCount: emailIds.length };
+      const scheduledDocIds = recentDocs
+        .filter((d) => d.scheduledFor !== undefined)
+        .map((d) => d._id);
+      const archive = {
+        _id: id,
+        userId,
+        emailIds,
+        ...(scheduledDocIds.length > 0 ? { scheduledDocumentIds: scheduledDocIds } : {}),
+        subject,
+        htmlBody,
+        summaryHtml,
+        sentAt,
+        emailCount: emailIds.length,
+      };
       await digests.prepare(id, archive);
       await sendPreparedDigest(archive, to, requiredPostmarkToken);
-      totalDelivered += userEmails.length;
+      totalDelivered += userEmails.length + scheduledDocIds.length;
     } catch (err) {
       console.error(`[digest] Failed to deliver digest for user ${userId}:`, err);
     }
   }
 
-  return { due: due.length + finalizedEmails, delivered: totalDelivered };
+  return { due: due.length + dueDocs.length + finalizedEmails, delivered: totalDelivered };
 }

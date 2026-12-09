@@ -147,6 +147,36 @@ async function fetchOgMetadata(url: string): Promise<OgMetadata> {
   }
 }
 
+export async function createLinkForUser(
+  userId: string,
+  input: {
+    url: string;
+    title?: string;
+    description?: string;
+    tags?: string[];
+    hidden?: boolean;
+    screenshot?: string;
+  },
+) {
+  const safeUrl = input.url.trim();
+  const metadata = await fetchOgMetadata(safeUrl);
+  const tagIds = input.tags?.length ? await resolveTagNames(userId, input.tags) : undefined;
+
+  const link = await links.create({
+    userId,
+    url: safeUrl,
+    title: (input.title && input.title.trim()) || metadata.ogTitle,
+    description:
+      (input.description && input.description.trim()) || metadata.ogDescription,
+    tagIds,
+    ...metadata,
+    ...(input.hidden ? { hidden: true } : {}),
+    ...(input.screenshot ? { screenshot: input.screenshot } : {}),
+  });
+
+  return link ? await hydrateItem(link) : null;
+}
+
 // POST /link - Create a new link
 linkRoutes.on("POST", ["/", "/pinned", "/hidden"], async (c) => {
   const userId = c.get("userId");
@@ -161,7 +191,6 @@ linkRoutes.on("POST", ["/", "/pinned", "/hidden"], async (c) => {
   if (!parsedUrl) {
     return c.json({ error: "A valid http(s) URL is required" }, 400);
   }
-  const safeUrl = (url as string).trim();
 
   if (c.req.path.endsWith("/pinned") && !screenshot) return c.json({ error: "A pin screenshot is required" }, 400);
   if (screenshot !== undefined && (
@@ -176,22 +205,17 @@ linkRoutes.on("POST", ["/", "/pinned", "/hidden"], async (c) => {
     (hidden ?? (c.get("user").newLinksPublic === false));
 
   if (!validTagNames(rawTags)) return c.json({ error: "Invalid tags" }, 400);
-  const metadata = await fetchOgMetadata(safeUrl);
-  const tagIds = rawTags.length ? await resolveTagNames(userId, rawTags) : undefined;
 
-  const link = await links.create({
-    userId,
-    url: safeUrl,
-    title: (typeof title === "string" && title) || metadata.ogTitle,
-    description:
-      (typeof description === "string" && description) || metadata.ogDescription,
-    tagIds,
-    ...metadata,
-    ...(hideFromFeed ? { hidden: true } : {}),
-    ...(typeof screenshot === "string" && screenshot ? { screenshot } : {}),
+  const saved = await createLinkForUser(userId, {
+    url: url as string,
+    title: typeof title === "string" ? title : undefined,
+    description: typeof description === "string" ? description : undefined,
+    tags: rawTags,
+    hidden: hideFromFeed,
+    screenshot: typeof screenshot === "string" && screenshot ? screenshot : undefined,
   });
 
-  return c.json(link ? await hydrateItem(link) : null, 201);
+  return c.json(saved, 201);
 });
 
 // GET /link - List all links for the user

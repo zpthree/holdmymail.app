@@ -233,6 +233,18 @@
             <span class="tab-count">{results.counts.emails}</span>
           {/if}
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeType === "documents"}
+          class:active={activeType === "documents"}
+          onclick={() => setType("documents")}
+        >
+          Notes
+          {#if activeType === "all" || activeType === "documents"}
+            <span class="tab-count">{results.counts.documents ?? 0}</span>
+          {/if}
+        </button>
       </div>
 
       {#if searching}
@@ -250,7 +262,7 @@
     <div class="empty-state">
       <p>Search your Hold My Mail library</p>
       <p class="hint">
-        Find saved links, emails, and sources by title, subject, sender, domain, body text, or #tag.
+        Find saved links, emails, notes, and sources by title, subject, sender, domain, body text, or #tag.
       </p>
     </div>
   {:else if !searching && totalCount === 0}
@@ -474,6 +486,56 @@
                     />
                   </a>
                 {/if}
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+
+      {#if (activeType === "all" || activeType === "documents") && (results.documents?.length ?? 0) > 0}
+        <section class="result-section" aria-labelledby="notes-heading">
+          <div class="section-header">
+            <h2 id="notes-heading">
+              Notes <span class="section-count">{results.counts.documents ?? 0}</span>
+            </h2>
+            {#if activeType === "all" && (results.counts.documents ?? 0) > results.documents.length}
+              <button
+                type="button"
+                class="see-all-btn"
+                onclick={() => setType("documents")}
+              >
+                View all {results.counts.documents} →
+              </button>
+            {/if}
+          </div>
+
+          <ul class="result-list">
+            {#each results.documents as doc (doc._id)}
+              <li class="result-card">
+                <div class="card-body">
+                  <div class="card-top">
+                    <a href={`/documents/${encodeURIComponent(doc._id)}`} class="card-title">
+                      {doc.title}
+                    </a>
+                  </div>
+                  <p class="card-meta">
+                    <span>{doc.source.toUpperCase()}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{formatDate(doc._creationTime)}</span>
+                  </p>
+                  {#if doc.snippet}
+                    <p class="card-snippet">{doc.snippet}</p>
+                  {/if}
+                  {#if doc.tags && doc.tags.length > 0}
+                    <div class="tag-row">
+                      {#each doc.tags as tag (tag._id)}
+                        <a href={tagFilterHref("/documents", [tag.name])} class="tag">
+                          <TagHash /><span>{tagLabel(tag.name)}</span>
+                        </a>
+                      {/each}
+                    </div>
+                  {/if}
+                </div>
               </li>
             {/each}
           </ul>

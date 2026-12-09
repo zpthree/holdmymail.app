@@ -337,7 +337,7 @@ export async function getPrivateShare(id: string, key: string) {
   if (!_id) return null;
   return serialize(await links().findOne(
     { _id, privateShareKey: key },
-    { projection: { url: 1, title: 1, ogTitle: 1, description: 1, ogDescription: 1, ogImage: 1, screenshot: 1 } },
+    { projection: { url: 1, title: 1, ogTitle: 1, description: 1, ogDescription: 1, ogImage: 1, favicon: 1, screenshot: 1 } },
   ));
 }
 

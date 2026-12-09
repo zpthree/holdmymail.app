@@ -6,7 +6,7 @@ import {
   isValidTimeZone,
 } from "../config";
 import { isDuplicateKey } from "../db/mongo";
-import { users } from "../db";
+import { apiKeys, users } from "../db";
 import {
   adminMiddleware,
   authMiddleware,
@@ -482,6 +482,7 @@ authRoutes.post("/reset-password", async (c) => {
   }
   await users.deletePasswordResetTokensForUser(resetToken.userId);
   await users.deleteAllTokensForUser(resetToken.userId);
+  await apiKeys.revokeAllByUser(resetToken.userId);
 
   return c.json({ message: "Password has been reset successfully" });
 });

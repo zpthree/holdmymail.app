@@ -302,6 +302,8 @@ export async function remove(id: string): Promise<void> {
     col("tags").deleteMany({ userId }),
     col("digests").deleteMany({ userId }),
     col("links").deleteMany({ userId }),
+    col("documents").deleteMany({ userId }),
+    col("apiKeys").deleteMany({ userId }),
     col("linkComments").deleteMany(
       ownedLinkIds.length > 0
         ? { $or: [{ userId }, { linkId: { $in: ownedLinkIds } }] }

@@ -14,7 +14,7 @@ function parseTypes(rawTypes: string[] | undefined): SearchEntityType[] {
     for (const part of raw.split(",")) {
       const value = part.trim().toLowerCase();
       if (value === "all") return [...ALL_SEARCH_TYPES];
-      if (value === "links" || value === "emails" || value === "sources") {
+      if (value === "links" || value === "emails" || value === "sources" || value === "documents") {
         valid.add(value);
       }
     }
@@ -38,7 +38,8 @@ searchRoutes.get("/", async (c) => {
       links: [],
       emails: [],
       sources: [],
-      counts: { links: 0, emails: 0, sources: 0 },
+      documents: [],
+      counts: { links: 0, emails: 0, sources: 0, documents: 0 },
     });
   }
 
@@ -48,10 +49,11 @@ searchRoutes.get("/", async (c) => {
 
   const raw = await search.searchByUser(userId, query, { types, limit });
 
-  const [links, emails, sources] = await Promise.all([
+  const [links, emails, sources, documents] = await Promise.all([
     hydrateItems(raw.links),
     hydrateEmailsWithSourceAndTags(userId, raw.emails),
     hydrateItems(raw.sources),
+    hydrateItems(raw.documents),
   ]);
 
   return c.json({
@@ -59,6 +61,7 @@ searchRoutes.get("/", async (c) => {
     links,
     emails,
     sources,
+    documents,
     counts: raw.counts,
   });
 });

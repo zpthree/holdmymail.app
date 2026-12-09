@@ -36,7 +36,7 @@
   type FlatItem = {
     key: string;
     href: string;
-    kind: "source" | "link" | "email";
+    kind: "source" | "link" | "email" | "document";
   };
 
   const flatItems = $derived.by<FlatItem[]>(() => {
@@ -53,6 +53,13 @@
         key: `email:${e._id}`,
         href: `/inbox/${e._id}?${new URLSearchParams({ from: `/search?q=${query.trim()}` })}`,
         kind: "email",
+      });
+    }
+    for (const d of results.documents ?? []) {
+      items.push({
+        key: `document:${d._id}`,
+        href: `/documents/${encodeURIComponent(d._id)}`,
+        kind: "document",
       });
     }
     return items;
@@ -276,7 +283,7 @@
           <p class="palette-state">{error}</p>
         {:else if !query.trim()}
           <p class="palette-state">
-            Type to search across your saved links, emails, and sources.
+            Type to search across your saved links, emails, notes, and sources.
           </p>
         {:else if loading && !results}
           <p class="palette-state">Searching…</p>
@@ -409,6 +416,40 @@
                           />
                         </span>
                       {/if}
+                    </a>
+                  </li>
+                {/each}
+              </ul>
+            </div>
+          {/if}
+
+          {#if (results.documents?.length ?? 0) > 0}
+            <div class="palette-group">
+              <div class="group-label">
+                <span>Notes</span>
+                <span class="group-count">{results.counts.documents ?? 0}</span>
+              </div>
+              <ul>
+                {#each results.documents as doc (doc._id)}
+                  {@const idx = itemIndex(`document:${doc._id}`)}
+                  {@const href = `/documents/${encodeURIComponent(doc._id)}`}
+                  <li>
+                    <a
+                      {href}
+                      class="palette-item"
+                      class:highlighted={idx === activeIndex}
+                      onmouseenter={() => (activeIndex = idx)}
+                      onclick={(e) => {
+                        e.preventDefault();
+                        openResult(href);
+                      }}
+                    >
+                      <span class="item-text">
+                        <span class="item-title">{doc.title}</span>
+                        {#if doc.snippet}
+                          <span class="item-sub">{doc.snippet}</span>
+                        {/if}
+                      </span>
                     </a>
                   </li>
                 {/each}
