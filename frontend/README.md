@@ -382,10 +382,10 @@ The `<Header>` component is a fixed top bar with a pill-shaped nav:
 
 ```bash
 # Install dependencies
-npm install
+bun install
 
 # Start dev server
-npm run dev
+bun run dev
 ```
 
 The app runs at `http://localhost:5173` by default.

@@ -29,7 +29,7 @@ Open the popup to edit the URL, title, tags and description. The visibility cont
 3. Click **Load unpacked** and select this `chrome-extension/` folder
 4. Click the extension icon in the toolbar to use it
 
-To regenerate icons, run `npm ci` and then `node generate-icons.js`.
+To regenerate icons, run `bun install --frozen-lockfile` and then `node generate-icons.js`.
 
 ### Configuration
 

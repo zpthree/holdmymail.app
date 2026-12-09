@@ -1,16 +1,16 @@
-FROM node:22-alpine AS builder
+FROM oven/bun:1 AS builder
 
 WORKDIR /app
 
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile
 
 COPY . .
 
 ARG VITE_API_URL
 ENV VITE_API_URL=$VITE_API_URL
 
-RUN npm run build && npm prune --omit=dev
+RUN bun run build && rm -rf node_modules && bun install --frozen-lockfile --production --ignore-scripts
 
 FROM node:22-alpine
 

@@ -93,18 +93,18 @@ Other backend scripts:
 
 ```bash
 cd frontend
-npm install
-npm run dev
+bun install
+bun run dev
 ```
 
 The SvelteKit dev server starts on `http://localhost:5173`.
 
 Other frontend scripts:
 
-- `npm run dev`: Start the Vite dev server
-- `npm run build`: Build the production Node server (`@sveltejs/adapter-node`)
-- `npm run check`: Run `svelte-check` for TypeScript and Svelte errors
-- `npm run format`: Format everything with Prettier
+- `bun run dev`: Start the Vite dev server
+- `bun run build`: Build the production Node server (`@sveltejs/adapter-node`)
+- `bun run check`: Run `svelte-check` for TypeScript and Svelte errors
+- `bun run format`: Format everything with Prettier
 
 #### Chrome extension ("Hold My Link")
 
@@ -127,7 +127,7 @@ docker compose up -d --build
 cd backend && bun test
 
 # Frontend unit tests and type checking
-cd frontend && bun test && npm run check
+cd frontend && bun test && bun run check
 
 # Chrome extension tests
 cd chrome-extension && node --test
