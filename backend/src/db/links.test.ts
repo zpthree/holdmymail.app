@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import * as mongo from "./mongo";
 import * as linksDb from "./links";
 import type { LinkDoc } from "./types";
+import { applyProjection, matchesFilter } from "../test/mockMongo";
 
 type StoredLink = LinkDoc & { _id: ObjectId };
 
@@ -17,6 +18,23 @@ function createLinksMock(initial: StoredLink[] = []) {
         const _id = new ObjectId();
         store.push({ ...doc, _id });
         return { insertedId: _id };
+      },
+      find: (
+        filter: Record<string, unknown> = {},
+        opts?: { projection?: Record<string, 0 | 1> },
+      ) => {
+        let matched = store.filter((d) => matchesFilter(d as unknown as Record<string, unknown>, filter));
+        const cursor = {
+          sort() {
+            return cursor;
+          },
+          async toArray() {
+            return matched.map((d) =>
+              applyProjection(d as unknown as Record<string, unknown>, opts?.projection),
+            );
+          },
+        };
+        return cursor;
       },
       findOne: async (filter: { _id: ObjectId }) => {
         return store.find((d) => d._id.equals(filter._id)) ?? null;
@@ -101,6 +119,12 @@ function createLinksMock(initial: StoredLink[] = []) {
                 if (b._sortTime !== a._sortTime) return b._sortTime - a._sortTime;
                 return b._id.toHexString().localeCompare(a._id.toHexString());
               });
+            }
+            if ("$project" in stage) {
+              const projection = stage.$project as Record<string, 0 | 1>;
+              rows = rows.map((r) =>
+                applyProjection(r as unknown as Record<string, unknown>, projection) as typeof r,
+              );
             }
             if ("$limit" in stage) {
               rows = rows.slice(0, stage.$limit as number);
@@ -314,5 +338,83 @@ describe("links db publishedAt lifecycle", () => {
       "https://example.test/oldest",
     ]);
     expect(page2.isDone).toBe(true);
+  });
+
+  test("paginatedListByUser and listByUser include screenshot only when ogImage is absent", async () => {
+    const screenshot = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+    const withOgAndShot = new ObjectId();
+    const withShotOnly = new ObjectId();
+    const withInvalidShot = new ObjectId();
+    createLinksMock([
+      {
+        _id: withOgAndShot,
+        userId: "u1",
+        url: "https://example.test/has-og",
+        ogImage: "https://example.test/og.jpg",
+        screenshot,
+        _creationTime: 3_000,
+      },
+      {
+        _id: withShotOnly,
+        userId: "u1",
+        url: "https://example.test/shot-only",
+        screenshot,
+        _creationTime: 2_000,
+      },
+      {
+        _id: withInvalidShot,
+        userId: "u1",
+        url: "https://example.test/bad-shot",
+        screenshot: "data:image/png;base64,notjpeg",
+        _creationTime: 1_000,
+      },
+    ]);
+
+    const paged = await linksDb.paginatedListByUser("u1", 10, null);
+    expect(paged.page.map((l) => [l.url, l.ogImage, l.screenshot])).toEqual([
+      ["https://example.test/has-og", "https://example.test/og.jpg", undefined],
+      ["https://example.test/shot-only", undefined, screenshot],
+      ["https://example.test/bad-shot", undefined, undefined],
+    ]);
+
+    const all = await linksDb.listByUser("u1");
+    expect(all.map((l) => [l.url, l.ogImage, l.screenshot])).toEqual([
+      ["https://example.test/has-og", "https://example.test/og.jpg", undefined],
+      ["https://example.test/shot-only", undefined, screenshot],
+      ["https://example.test/bad-shot", undefined, undefined],
+    ]);
+  });
+
+  test("getPreviewImages prefers ogImage and falls back to screenshot", async () => {
+    const screenshot = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+    createLinksMock([
+      {
+        _id: new ObjectId(),
+        userId: "u1",
+        url: "https://example.test/with-og",
+        ogImage: "https://example.test/og.jpg",
+        screenshot,
+        _creationTime: 2_000,
+      },
+      {
+        _id: new ObjectId(),
+        userId: "u1",
+        url: "https://example.test/with-shot",
+        screenshot,
+        _creationTime: 1_000,
+      },
+    ]);
+
+    const previews = await linksDb.getPreviewImages(
+      "u1",
+      ["https://example.test/with-og", "https://example.test/with-shot"],
+      false,
+    );
+    expect(previews.get("https://example.test/with-og")).toEqual({
+      ogImage: "https://example.test/og.jpg",
+    });
+    expect(previews.get("https://example.test/with-shot")).toEqual({
+      screenshot,
+    });
   });
 });

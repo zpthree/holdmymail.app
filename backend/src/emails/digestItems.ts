@@ -111,7 +111,7 @@ export function readDigestItems(html: string) {
   const emailGroups: { tag: string | null; emails: EmailItem[] }[] = [];
   let group: (typeof emailGroups)[number] | undefined;
   let tag: string | null = null;
-  const links: { url: string; title: string; source: string; date: string; followed: boolean; ogImage?: string }[] = [];
+  const links: { url: string; title: string; source: string; date: string; followed: boolean; ogImage?: string; screenshot?: string }[] = [];
   const documents: { id: string; title: string; snippet: string; date: string }[] = [];
 
   let section: "notes" | "links" | "followed" | null = null;

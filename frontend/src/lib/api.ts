@@ -452,7 +452,7 @@ export interface Link {
 export type LinkTag = Pick<Tag, "_id" | "name" | "color">;
 
 /** Link as returned by the public feed (no owner fields) */
-export type PublicLink = Omit<Link, "userId" | "hidden" | "favorite" | "screenshot" | "tags"> & {
+export type PublicLink = Omit<Link, "userId" | "hidden" | "favorite" | "tags"> & {
   tags: LinkTag[];
 };
 
@@ -691,7 +691,7 @@ export interface DigestDetail extends Digest {
       excerpt?: string;
     }[];
   }[];
-  links: { url: string; title: string; source: string; date?: string; followed?: boolean; ogImage?: string }[];
+  links: { url: string; title: string; source: string; date?: string; followed?: boolean; ogImage?: string; screenshot?: string }[];
   documents?: { id: string; title: string; snippet: string; date?: string }[];
 }
 

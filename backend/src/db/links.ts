@@ -3,7 +3,45 @@ import { col, serialize, serializeMany, stripUndefined, toId, toIds } from "./mo
 import type { LinkCommentDoc, LinkDoc } from "./types";
 
 export const LINK_LIST_PROJECTION = { screenshot: 0, privateShareKey: 0 } as const;
+const HTTP_URL_RE = /^https?:\/\//i;
+const JPEG_SCREENSHOT_RE = /^data:image\/jpeg;base64,/;
 const links = () => col<LinkDoc>("links");
+
+export async function attachFallbackScreenshots<
+  T extends { _id: string; ogImage?: string; screenshot?: string },
+>(items: T[]): Promise<T[]> {
+  const missingIds = items
+    .filter((item) => !item.ogImage || !HTTP_URL_RE.test(item.ogImage.trim()))
+    .map((item) => toId(item._id))
+    .filter((id): id is ObjectId => id !== null);
+  if (missingIds.length === 0) return items;
+
+  const docs = await links()
+    .find(
+      {
+        _id: { $in: missingIds },
+        screenshot: { $regex: JPEG_SCREENSHOT_RE },
+      },
+      { projection: { screenshot: 1 } },
+    )
+    .toArray();
+  if (docs.length === 0) return items;
+
+  const screenshots = new Map(
+    docs
+      .filter(
+        (doc): doc is WithId<LinkDoc> & { screenshot: string } =>
+          typeof doc.screenshot === "string" && JPEG_SCREENSHOT_RE.test(doc.screenshot),
+      )
+      .map((doc) => [doc._id.toHexString(), doc.screenshot]),
+  );
+  if (screenshots.size === 0) return items;
+
+  return items.map((item) => {
+    const screenshot = screenshots.get(item._id);
+    return screenshot ? { ...item, screenshot } : item;
+  });
+}
 
 export function linkDate(link: Pick<LinkDoc, "publishedAt" | "_creationTime">): number {
   return link.publishedAt ?? link._creationTime;
@@ -146,10 +184,28 @@ export async function getPreviewImages(userId: string, urls: string[], publicOnl
   const docs = await links().find({
     userId,
     url: { $in: [...new Set(urls.flatMap(getUrlMatchCandidates))] },
-    ogImage: { $regex: /^https?:\/\//i },
+    $or: [
+      { ogImage: { $regex: HTTP_URL_RE } },
+      { screenshot: { $regex: JPEG_SCREENSHOT_RE } },
+    ],
     ...buildFilter({ publicOnly }),
-  }, { projection: { url: 1, ogImage: 1 } }).toArray();
-  return new Map(docs.map(doc => [normalizeUrl(doc.url), doc.ogImage]));
+  }, { projection: { url: 1, ogImage: 1, screenshot: 1 } }).toArray();
+
+  const map = new Map<string, { ogImage?: string; screenshot?: string }>();
+  for (const doc of docs) {
+    const key = normalizeUrl(doc.url);
+    const ogImage = doc.ogImage && HTTP_URL_RE.test(doc.ogImage) ? doc.ogImage : undefined;
+    const screenshot =
+      !ogImage && typeof doc.screenshot === "string" && JPEG_SCREENSHOT_RE.test(doc.screenshot)
+        ? doc.screenshot
+        : undefined;
+    if (!ogImage && !screenshot) continue;
+    const existing = map.get(key);
+    if (!existing || (!existing.ogImage && ogImage)) {
+      map.set(key, ogImage ? { ogImage } : { screenshot });
+    }
+  }
+  return map;
 }
 
 export async function listUrlsByUser(userId: string): Promise<string[]> {
@@ -204,7 +260,7 @@ export async function create(args: Omit<LinkDoc, "_creationTime">) {
 
 export async function listByUser(userId: string) {
   const docs = await links().find({ userId }, { projection: LINK_LIST_PROJECTION }).sort({ _id: -1 }).toArray();
-  return serializeMany(docs).sort(compareLinksByDateDesc);
+  return attachFallbackScreenshots(serializeMany(docs).sort(compareLinksByDateDesc));
 }
 
 export interface LinkListFilter {
@@ -273,7 +329,7 @@ export async function paginatedListByUser(
   const docs = await links().aggregate<WithId<LinkDoc>>(pipeline).toArray();
   const hasMore = docs.length > safeLimit;
   const pageDocs = hasMore ? docs.slice(0, safeLimit) : docs;
-  const page = serializeMany(pageDocs);
+  const page = await attachFallbackScreenshots(serializeMany(pageDocs));
   const last = page.length ? page[page.length - 1] : null;
   const continueCursor = last ? `${linkDate(last)}_${last._id}` : "";
 

@@ -1,4 +1,4 @@
-import { safeHttpUrl } from "./safeUrl";
+import { safeHttpUrl, safeScreenshotUrl } from "./safeUrl";
 
 function parseYoutubeVideo(raw: string) {
   const href = safeHttpUrl(raw);
@@ -22,9 +22,17 @@ function parseYoutubeVideo(raw: string) {
   return { id, url };
 }
 
-export function linkCardImageUrl(link: { url: string; ogImage?: string | null }): string | null {
+export function linkCardImageUrl(link: {
+  url: string;
+  ogImage?: string | null;
+  screenshot?: string | null;
+}): string | null {
   const video = parseYoutubeVideo(link.url);
-  return video ? `https://i.ytimg.com/vi/${video.id}/hqdefault.jpg` : safeHttpUrl(link.ogImage);
+  return (
+    (video ? `https://i.ytimg.com/vi/${video.id}/hqdefault.jpg` : null) ??
+    safeHttpUrl(link.ogImage) ??
+    safeScreenshotUrl(link.screenshot)
+  );
 }
 
 export function youtubeEmbedUrl(raw: string): string | null {

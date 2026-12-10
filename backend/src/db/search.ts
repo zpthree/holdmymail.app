@@ -2,7 +2,7 @@ import type { Filter } from "mongodb";
 import { col, escapeRegex, serializeMany, type Serialized } from "./mongo";
 import { extractEmailPreviewImage } from "../emails/digestItems";
 import { stripMarkdownForSnippet } from "./documents";
-import { LINK_LIST_PROJECTION } from "./links";
+import { attachFallbackScreenshots, LINK_LIST_PROJECTION } from "./links";
 import * as tagsDb from "./tags";
 import * as sendersDb from "./senders";
 import { SENDER_LIST_PROJECTION } from "./senders";
@@ -168,7 +168,7 @@ export async function searchByUser(
         .toArray(),
       linksCol().countDocuments(filter),
     ]);
-    return { items: serializeMany(docs), count };
+    return { items: await attachFallbackScreenshots(serializeMany(docs)), count };
   };
 
   const searchEmails = async (): Promise<{ items: SearchEmailDoc[]; count: number }> => {

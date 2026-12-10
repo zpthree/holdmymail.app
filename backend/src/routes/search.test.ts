@@ -310,4 +310,52 @@ describe("GET /search", () => {
     expect(body.counts.emails).toBe(0);
     expect(body.counts.sources).toBe(0);
   });
+
+  test("returns fallback JPEG screenshot for links without ogImage and omits it when ogImage is present", async () => {
+    const validShot = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+    createMockMongo(
+      {
+        users: [{ ...owner }],
+        tags: [],
+        links: [
+          {
+            _id: new ObjectId(),
+            userId: ownerId,
+            url: "https://shot-only.example/article",
+            title: "Screenshot Fallback Article",
+            screenshot: validShot,
+            _creationTime: 400,
+          },
+          {
+            _id: new ObjectId(),
+            userId: ownerId,
+            url: "https://has-og.example/article",
+            title: "Featured Image Fallback Article",
+            ogImage: "https://has-og.example/featured.jpg",
+            screenshot: validShot,
+            _creationTime: 500,
+          },
+        ],
+        emails: [],
+        senders: [],
+        documents: [],
+      },
+      { tokens: { owner: ownerId } },
+    );
+
+    const res = await app.request("/search?q=Fallback&type=links", {
+      headers: { Authorization: "Bearer owner" },
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+
+    expect(body.links).toHaveLength(2);
+    type SearchLinkItem = { url: string; ogImage?: string; screenshot?: string };
+    const byUrl = new Map<string, SearchLinkItem>(
+      (body.links as SearchLinkItem[]).map((l) => [l.url, l]),
+    );
+    expect(byUrl.get("https://shot-only.example/article")?.screenshot).toBe(validShot);
+    expect(byUrl.get("https://has-og.example/article")?.ogImage).toBe("https://has-og.example/featured.jpg");
+    expect(byUrl.get("https://has-og.example/article")?.screenshot).toBeUndefined();
+  });
 });

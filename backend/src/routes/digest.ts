@@ -57,7 +57,11 @@ digestRoutes.get("/:id", async (c) => {
         ownerId = owner._id;
       }
       const images = await links.getPreviewImages(ownerId, group.map(link => link.url), Boolean(feed));
-      for (const link of group) link.ogImage = images.get(links.normalizeUrl(link.url));
+      for (const link of group) {
+        const preview = images.get(links.normalizeUrl(link.url));
+        if (preview?.ogImage) link.ogImage = preview.ogImage;
+        else if (preview?.screenshot) link.screenshot = preview.screenshot;
+      }
     }
     const meta = await emails.getDigestMeta(digest.emailIds, userId);
     const { resolve: resolveSender } = await resolveSendersForEmails(userId, [
