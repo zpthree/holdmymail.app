@@ -40,16 +40,16 @@ digestRoutes.get("/:id", async (c) => {
   if (c.req.query("view") === "grouped-items") {
     const { htmlBody, ...summary } = digest;
     const items = readDigestItems(htmlBody || "");
-    // Older archives stored link titles and URLs without their preview images.
-    const missingByFeed = new Map<string, typeof items.links>();
+    // Attach saved screenshots (which take precedence over OG/featured images)
+    // and backfill OG images for older archives stored without them.
+    const linksByFeed = new Map<string, typeof items.links>();
     for (const link of items.links) {
-      if (link.ogImage) continue;
       const feed = link.followed ? link.source.replace(/^Shared by /, "") : "";
-      const group = missingByFeed.get(feed);
+      const group = linksByFeed.get(feed);
       if (group) group.push(link);
-      else missingByFeed.set(feed, [link]);
+      else linksByFeed.set(feed, [link]);
     }
-    for (const [feed, group] of missingByFeed) {
+    for (const [feed, group] of linksByFeed) {
       let ownerId = userId;
       if (feed) {
         const owner = await users.getByUsername(feed);
@@ -59,8 +59,8 @@ digestRoutes.get("/:id", async (c) => {
       const images = await links.getPreviewImages(ownerId, group.map(link => link.url), Boolean(feed));
       for (const link of group) {
         const preview = images.get(links.normalizeUrl(link.url));
-        if (preview?.ogImage) link.ogImage = preview.ogImage;
-        else if (preview?.screenshot) link.screenshot = preview.screenshot;
+        if (preview?.screenshot) link.screenshot = preview.screenshot;
+        if (!link.ogImage && preview?.ogImage) link.ogImage = preview.ogImage;
       }
     }
     const meta = await emails.getDigestMeta(digest.emailIds, userId);

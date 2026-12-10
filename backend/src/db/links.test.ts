@@ -340,7 +340,7 @@ describe("links db publishedAt lifecycle", () => {
     expect(page2.isDone).toBe(true);
   });
 
-  test("paginatedListByUser and listByUser include screenshot only when ogImage is absent", async () => {
+  test("paginatedListByUser and listByUser include valid JPEG screenshots whether or not ogImage is present", async () => {
     const screenshot = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
     const withOgAndShot = new ObjectId();
     const withShotOnly = new ObjectId();
@@ -372,20 +372,20 @@ describe("links db publishedAt lifecycle", () => {
 
     const paged = await linksDb.paginatedListByUser("u1", 10, null);
     expect(paged.page.map((l) => [l.url, l.ogImage, l.screenshot])).toEqual([
-      ["https://example.test/has-og", "https://example.test/og.jpg", undefined],
+      ["https://example.test/has-og", "https://example.test/og.jpg", screenshot],
       ["https://example.test/shot-only", undefined, screenshot],
       ["https://example.test/bad-shot", undefined, undefined],
     ]);
 
     const all = await linksDb.listByUser("u1");
     expect(all.map((l) => [l.url, l.ogImage, l.screenshot])).toEqual([
-      ["https://example.test/has-og", "https://example.test/og.jpg", undefined],
+      ["https://example.test/has-og", "https://example.test/og.jpg", screenshot],
       ["https://example.test/shot-only", undefined, screenshot],
       ["https://example.test/bad-shot", undefined, undefined],
     ]);
   });
 
-  test("getPreviewImages prefers ogImage and falls back to screenshot", async () => {
+  test("getPreviewImages returns screenshot alongside ogImage when present", async () => {
     const screenshot = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
     createLinksMock([
       {
@@ -412,6 +412,7 @@ describe("links db publishedAt lifecycle", () => {
     );
     expect(previews.get("https://example.test/with-og")).toEqual({
       ogImage: "https://example.test/og.jpg",
+      screenshot,
     });
     expect(previews.get("https://example.test/with-shot")).toEqual({
       screenshot,

@@ -21,7 +21,7 @@ it("saved video links resolve to a player and keep their start time", () => {
 });
 
 it("prefers the video's thumbnail even when a timestamp and preview image are present", () => {
-  expect(linkCardImageUrl({ url: `https://youtu.be/${id}?t=2m3s`, ogImage, screenshot })).toBe(thumbnail);
+  expect(linkCardImageUrl({ url: `https://youtu.be/${id}?t=2m3s`, ogImage })).toBe(thumbnail);
 });
 
 it("only recognized video URLs produce a player", () => {
@@ -35,10 +35,12 @@ it("only recognized video URLs produce a player", () => {
   }
 });
 
-it("falls back to the screenshot when there is no valid OG or featured image", () => {
+it("prefers the screenshot over OG image, featured image, or YouTube thumbnail", () => {
   const url = "https://example.org/article";
-  expect(linkCardImageUrl({ url, ogImage, screenshot })).toBe(ogImage);
+  expect(linkCardImageUrl({ url, ogImage, screenshot })).toBe(screenshot);
   expect(linkCardImageUrl({ url, screenshot })).toBe(screenshot);
+  expect(linkCardImageUrl({ url: `https://youtu.be/${id}?t=2m3s`, ogImage, screenshot })).toBe(screenshot);
   expect(linkCardImageUrl({ url, ogImage: "javascript:void(0)", screenshot })).toBe(screenshot);
+  expect(linkCardImageUrl({ url, ogImage, screenshot: "data:image/png;base64,abc" })).toBe(ogImage);
   expect(linkCardImageUrl({ url, screenshot: "data:image/png;base64,abc" })).toBe(null);
 });

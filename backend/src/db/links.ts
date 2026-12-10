@@ -7,19 +7,18 @@ const HTTP_URL_RE = /^https?:\/\//i;
 const JPEG_SCREENSHOT_RE = /^data:image\/jpeg;base64,/;
 const links = () => col<LinkDoc>("links");
 
-export async function attachFallbackScreenshots<
-  T extends { _id: string; ogImage?: string; screenshot?: string },
+export async function attachScreenshots<
+  T extends { _id: string; screenshot?: string },
 >(items: T[]): Promise<T[]> {
-  const missingIds = items
-    .filter((item) => !item.ogImage || !HTTP_URL_RE.test(item.ogImage.trim()))
+  const ids = items
     .map((item) => toId(item._id))
     .filter((id): id is ObjectId => id !== null);
-  if (missingIds.length === 0) return items;
+  if (ids.length === 0) return items;
 
   const docs = await links()
     .find(
       {
-        _id: { $in: missingIds },
+        _id: { $in: ids },
         screenshot: { $regex: JPEG_SCREENSHOT_RE },
       },
       { projection: { screenshot: 1 } },
@@ -194,15 +193,15 @@ export async function getPreviewImages(userId: string, urls: string[], publicOnl
   const map = new Map<string, { ogImage?: string; screenshot?: string }>();
   for (const doc of docs) {
     const key = normalizeUrl(doc.url);
-    const ogImage = doc.ogImage && HTTP_URL_RE.test(doc.ogImage) ? doc.ogImage : undefined;
     const screenshot =
-      !ogImage && typeof doc.screenshot === "string" && JPEG_SCREENSHOT_RE.test(doc.screenshot)
+      typeof doc.screenshot === "string" && JPEG_SCREENSHOT_RE.test(doc.screenshot)
         ? doc.screenshot
         : undefined;
-    if (!ogImage && !screenshot) continue;
+    const ogImage = doc.ogImage && HTTP_URL_RE.test(doc.ogImage) ? doc.ogImage : undefined;
+    if (!screenshot && !ogImage) continue;
     const existing = map.get(key);
-    if (!existing || (!existing.ogImage && ogImage)) {
-      map.set(key, ogImage ? { ogImage } : { screenshot });
+    if (!existing || (!existing.screenshot && screenshot)) {
+      map.set(key, { ...(ogImage ? { ogImage } : {}), ...(screenshot ? { screenshot } : {}) });
     }
   }
   return map;
@@ -260,7 +259,7 @@ export async function create(args: Omit<LinkDoc, "_creationTime">) {
 
 export async function listByUser(userId: string) {
   const docs = await links().find({ userId }, { projection: LINK_LIST_PROJECTION }).sort({ _id: -1 }).toArray();
-  return attachFallbackScreenshots(serializeMany(docs).sort(compareLinksByDateDesc));
+  return attachScreenshots(serializeMany(docs).sort(compareLinksByDateDesc));
 }
 
 export interface LinkListFilter {
@@ -329,7 +328,7 @@ export async function paginatedListByUser(
   const docs = await links().aggregate<WithId<LinkDoc>>(pipeline).toArray();
   const hasMore = docs.length > safeLimit;
   const pageDocs = hasMore ? docs.slice(0, safeLimit) : docs;
-  const page = await attachFallbackScreenshots(serializeMany(pageDocs));
+  const page = await attachScreenshots(serializeMany(pageDocs));
   const last = page.length ? page[page.length - 1] : null;
   const continueCursor = last ? `${linkDate(last)}_${last._id}` : "";
 

@@ -27,12 +27,12 @@ export function linkCardImageUrl(link: {
   ogImage?: string | null;
   screenshot?: string | null;
 }): string | null {
+  const screenshot = safeScreenshotUrl(link.screenshot);
+  if (screenshot) return screenshot;
   const video = parseYoutubeVideo(link.url);
-  return (
-    (video ? `https://i.ytimg.com/vi/${video.id}/hqdefault.jpg` : null) ??
-    safeHttpUrl(link.ogImage) ??
-    safeScreenshotUrl(link.screenshot)
-  );
+  return video
+    ? `https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`
+    : safeHttpUrl(link.ogImage);
 }
 
 export function youtubeEmbedUrl(raw: string): string | null {

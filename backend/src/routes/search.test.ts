@@ -311,7 +311,7 @@ describe("GET /search", () => {
     expect(body.counts.sources).toBe(0);
   });
 
-  test("returns fallback JPEG screenshot for links without ogImage and omits it when ogImage is present", async () => {
+  test("returns JPEG screenshot for links with or without ogImage", async () => {
     const validShot = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
     createMockMongo(
       {
@@ -356,6 +356,6 @@ describe("GET /search", () => {
     );
     expect(byUrl.get("https://shot-only.example/article")?.screenshot).toBe(validShot);
     expect(byUrl.get("https://has-og.example/article")?.ogImage).toBe("https://has-og.example/featured.jpg");
-    expect(byUrl.get("https://has-og.example/article")?.screenshot).toBeUndefined();
+    expect(byUrl.get("https://has-og.example/article")?.screenshot).toBe(validShot);
   });
 });
