@@ -135,6 +135,7 @@ export interface LinkDoc {
   favicon?: string;
   hidden?: boolean;
   favorite?: boolean;
+  affiliate?: boolean;
   publishedAt?: number;
   _creationTime: number;
 }

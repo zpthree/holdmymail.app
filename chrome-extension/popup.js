@@ -10,6 +10,7 @@ const saveForm = document.getElementById("save-form");
 const saveBtn = document.getElementById("save-btn");
 const statusBanner = document.getElementById("status-banner");
 const linkUrl = document.getElementById("link-url");
+const linkAffiliate = document.getElementById("link-affiliate");
 const linkTitle = document.getElementById("link-title");
 const linkDescription = document.getElementById("link-description");
 const linkTags = document.getElementById("link-tags");
@@ -416,6 +417,7 @@ pinBtn.addEventListener("click", async () => {
       description: linkDescription.value,
       tags: linkTags.value,
       hidden: hideFromFeed,
+      affiliate: linkAffiliate.checked,
       ogImage: selectedOgImage,
     }]);
     if (!frame?.result) {
@@ -591,6 +593,7 @@ async function prefillFromActiveTab() {
         linkTitle.value = draft.title;
         linkDescription.value = draft.description;
         linkTags.value = draft.tags;
+        linkAffiliate.checked = Boolean(draft.affiliate);
         if (typeof draft.hidden === "boolean") setFeedHidden(draft.hidden);
         if (typeof draft.ogImage === "string" && isCheckableUrl(draft.ogImage)) {
           selectedOgImage = draft.ogImage;
@@ -657,6 +660,7 @@ saveForm.addEventListener("submit", async (e) => {
   saveBtn.disabled = true;
   saveBtn.textContent = "Saving…";
   feedVisibility.disabled = true;
+  linkAffiliate.disabled = true;
   pinBtn.disabled = true;
   screenshotBtn.disabled = true;
   imagePickerToggle.disabled = true;
@@ -684,6 +688,7 @@ saveForm.addEventListener("submit", async (e) => {
       body: {
         url,
         hidden: hideFromFeed,
+        affiliate: linkAffiliate.checked || undefined,
         screenshot: pinScreenshot || undefined,
         ogImage: selectedOgImage || undefined,
         title: linkTitle.value.trim() || undefined,
@@ -715,6 +720,7 @@ saveForm.addEventListener("submit", async (e) => {
     }
   } finally {
     feedVisibility.disabled = false;
+    linkAffiliate.disabled = false;
     pinBtn.disabled = false;
     screenshotBtn.disabled = false;
     imagePickerToggle.disabled = false;

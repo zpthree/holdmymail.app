@@ -444,6 +444,7 @@ export interface Link {
   favicon?: string;
   hidden?: boolean;
   favorite?: boolean;
+  affiliate?: boolean;
   publishedAt?: number;
   _creationTime: number;
 }
@@ -505,6 +506,7 @@ export const linkApi = {
       title?: string;
       description?: string;
       tags?: string[];
+      affiliate?: boolean;
     },
     token: string,
   ) => api<Link>("/link", { method: "POST", body: data, token }),
@@ -518,6 +520,7 @@ export const linkApi = {
       tags?: string[];
       hidden?: boolean;
       favorite?: boolean;
+      affiliate?: boolean;
     },
     token: string,
   ) => api<Link>(`/link/${encodeURIComponent(id)}`, { method: "PUT", body: data, token }),

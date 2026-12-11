@@ -75,6 +75,7 @@ export const load: PageServerLoad = async ({ params, fetch, setHeaders }) => {
       `A link from ${destination.hostname}, shared by ${displayName}.`,
     image,
     screenshot: safeScreenshotUrl(link.screenshot) ?? undefined,
+    affiliate: Boolean(link.affiliate),
     tags: link.tags,
     comments,
   };

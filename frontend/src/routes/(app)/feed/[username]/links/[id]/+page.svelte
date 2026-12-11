@@ -39,7 +39,7 @@
     <div class="link-content">
       <div class="link-header">
         <h1>{data.title}</h1>
-        <LinkSourceUrl url={data.url} favicon={data.favicon} />
+        <LinkSourceUrl url={data.url} favicon={data.favicon} affiliate={data.affiliate} />
       </div>
       <LinkMediaPreview
         url={data.url}

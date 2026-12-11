@@ -37,8 +37,12 @@ function createMcpServerForUser(
         .boolean()
         .optional()
         .describe("Whether to hide from the public feed (defaults to true)"),
+      affiliate: z
+        .boolean()
+        .optional()
+        .describe("Whether this is an affiliate link"),
     },
-    async ({ url, title, description, tags, hidden }) => {
+    async ({ url, title, description, tags, hidden, affiliate }) => {
       if (!parseHttpUrl(url)) {
         return {
           isError: true,
@@ -58,6 +62,7 @@ function createMcpServerForUser(
         description,
         tags: tags ?? [],
         hidden: hidden ?? true,
+        affiliate,
       });
 
       if (!saved) {

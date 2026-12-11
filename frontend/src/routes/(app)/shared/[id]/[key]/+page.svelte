@@ -20,7 +20,7 @@
     {/snippet}
     <header>
       <h1>{data.title}</h1>
-      <LinkSourceUrl url={data.url} favicon={data.favicon} />
+      <LinkSourceUrl url={data.url} favicon={data.favicon} affiliate={data.affiliate} />
     </header>
     <LinkMediaPreview url={data.url} title={data.title} alt={data.screenshot ? "Screenshot of the saved page" : ""} image={data.image} screenshot={data.screenshot} />
     {#if data.description}<p>{data.description}</p>{/if}

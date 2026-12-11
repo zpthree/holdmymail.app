@@ -155,6 +155,7 @@ export async function createLinkForUser(
     description?: string;
     tags?: string[];
     hidden?: boolean;
+    affiliate?: boolean;
     screenshot?: string;
     ogImage?: string;
   },
@@ -173,6 +174,7 @@ export async function createLinkForUser(
     ...metadata,
     ...(input.ogImage ? { ogImage: input.ogImage } : {}),
     ...(input.hidden ? { hidden: true } : {}),
+    ...(input.affiliate ? { affiliate: true } : {}),
     ...(input.screenshot ? { screenshot: input.screenshot } : {}),
   });
 
@@ -186,7 +188,7 @@ linkRoutes.on("POST", ["/", "/pinned", "/hidden"], async (c) => {
   if (!body || typeof body !== "object") {
     return c.json({ error: "Invalid request body" }, 400);
   }
-  const { url, title, description, screenshot, ogImage, hidden, tags: rawTags = [] } =
+  const { url, title, description, screenshot, ogImage, hidden, affiliate, tags: rawTags = [] } =
     body as Record<string, unknown>;
 
   const parsedUrl = parseHttpUrl(url);
@@ -221,6 +223,9 @@ linkRoutes.on("POST", ["/", "/pinned", "/hidden"], async (c) => {
   if (hidden !== undefined && typeof hidden !== "boolean")
     return c.json({ error: "hidden must be a boolean" }, 400);
 
+  if (affiliate !== undefined && typeof affiliate !== "boolean")
+    return c.json({ error: "affiliate must be a boolean" }, 400);
+
   const hideFromFeed = c.req.path.endsWith("/hidden") ||
     (hidden ?? (c.get("user").newLinksPublic === false));
 
@@ -232,6 +237,7 @@ linkRoutes.on("POST", ["/", "/pinned", "/hidden"], async (c) => {
     description: typeof description === "string" ? description : undefined,
     tags: rawTags,
     hidden: hideFromFeed,
+    affiliate: affiliate === true,
     screenshot: typeof screenshot === "string" && screenshot ? screenshot : undefined,
     ogImage: validatedOgImage,
   });
@@ -374,6 +380,10 @@ linkRoutes.put("/:id", async (c) => {
     return c.json({ error: "favorite must be a boolean" }, 400);
   }
 
+  if (body.affiliate !== undefined && typeof body.affiliate !== "boolean") {
+    return c.json({ error: "affiliate must be a boolean" }, 400);
+  }
+
   // Resolve tag names to IDs if provided
   if (body.tags !== undefined && !validTagNames(body.tags)) return c.json({ error: "Invalid tags" }, 400);
   const tagIds = body.tags ? await resolveTagNames(userId, body.tags) : undefined;
@@ -385,6 +395,7 @@ linkRoutes.put("/:id", async (c) => {
       typeof body.description === "string" ? body.description : undefined,
     tagIds,
     favorite: body.favorite,
+    affiliate: body.affiliate,
     hidden: typeof body.hidden === "boolean" ? body.hidden : undefined,
   });
 

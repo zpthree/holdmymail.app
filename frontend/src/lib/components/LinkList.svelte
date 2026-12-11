@@ -185,7 +185,7 @@
         {/if}
       </div>
 
-      {#if (detailUrl && safeUrl) || onFavorite || onSetHidden || link.hidden}
+      {#if (detailUrl && safeUrl) || onFavorite || onSetHidden || link.hidden || link.affiliate}
         <div class="card-footer">
           <div class="card-footer-links">
             {#if detailUrl && safeUrl}
@@ -197,6 +197,11 @@
               >
                 Visit <HeroIcon name="arrow-top-right-on-square" />
               </a>
+            {/if}
+            {#if link.affiliate}
+              <span class="affiliate-badge" title="This is an affiliate link"
+                >Affiliate</span
+              >
             {/if}
             {#if link.hidden}
               <span class="hidden-badge" title="Hidden from your public feed"
@@ -488,7 +493,8 @@
     gap: 0.4rem;
   }
 
-  .hidden-badge {
+  .hidden-badge,
+  .affiliate-badge {
     border: 1px solid var(--border-hairline);
     border-radius: var(--br-full);
     background: var(--surface-subtle);

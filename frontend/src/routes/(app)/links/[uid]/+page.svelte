@@ -27,6 +27,7 @@
   let deleting = $state(false);
   let editingUrlFor = $state<string | null>(null);
   let urlDraft = $state("");
+  let affiliateDraft = $state(false);
   let urlError = $state("");
   let savingUrl = $state(false);
   let editingTagsFor = $state<string | null>(null);
@@ -64,6 +65,7 @@
     }
     editingTagsFor = null;
     urlDraft = current.url;
+    affiliateDraft = Boolean(current.affiliate);
     urlError = "";
     editingUrlFor = current._id;
     await tick();
@@ -82,7 +84,7 @@
       urlError = "A valid http(s) URL is required.";
       return;
     }
-    if (trimmed === link.url) {
+    if (trimmed === link.url && affiliateDraft === Boolean(link.affiliate)) {
       closeUrlEditor();
       return;
     }
@@ -90,7 +92,11 @@
     savingUrl = true;
     urlError = "";
     try {
-      const updated = await linkApi.update(id, { url: trimmed }, token);
+      const updated = await linkApi.update(
+        id,
+        { url: trimmed, affiliate: affiliateDraft },
+        token,
+      );
       if (link?._id === id) link = updated;
       editingUrlFor = null;
       savingUrl = false;
@@ -254,6 +260,10 @@
             <form class="popover-editor url-editor" novalidate onsubmit={saveUrl}>
               <label for="link-url">URL</label>
               <input id="link-url" type="url" required bind:this={urlInput} bind:value={urlDraft} disabled={savingUrl} />
+              <label class="checkbox-field">
+                <input type="checkbox" bind:checked={affiliateDraft} disabled={savingUrl} />
+                <span>Affiliate link</span>
+              </label>
               <div class="actions">
                 <button class="btn btn-white" disabled={savingUrl || updatingVisibility || savingTags || savingFavorite}>
                   {savingUrl ? "Saving…" : "Save URL"}
@@ -299,7 +309,7 @@
       <header>
         <h1>{link.title || link.ogTitle || link.url}</h1>
         <div class="meta">
-          <LinkSourceUrl url={link.url} favicon={link.favicon} />
+          <LinkSourceUrl url={link.url} favicon={link.favicon} affiliate={link.affiliate} />
           <span class="date">{formatDate(link.publishedAt ?? link._creationTime)}</span>
         </div>
       </header>
@@ -416,9 +426,27 @@
     width: min(24rem, 100%);
   }
 
-  .popover-editor input,
+  .popover-editor input:not([type="checkbox"]),
   .popover-editor textarea {
     width: 100%;
+  }
+
+  .checkbox-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    justify-self: start;
+    cursor: pointer;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+  }
+
+  .checkbox-field input[type="checkbox"] {
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    cursor: pointer;
+    accent-color: var(--accent-fill);
   }
 
   .popover-editor textarea {

@@ -5,9 +5,11 @@
   let {
     url,
     favicon = null,
+    affiliate = false,
   }: {
     url: string;
     favicon?: string | null;
+    affiliate?: boolean;
   } = $props();
 
   let safeUrl = $derived(safeHttpUrl(url));
@@ -33,6 +35,9 @@
       <span class="url-text">{label}</span>
       <HeroIcon name="arrow-top-right-on-square" />
     </a>
+    {#if affiliate}
+      <span class="affiliate-note" title="This is an affiliate link">Affiliate link</span>
+    {/if}
   </div>
 {/if}
 
@@ -80,5 +85,17 @@
     text-decoration-color: var(--accent);
     text-underline-offset: 3px;
     text-decoration-thickness: 1.5px;
+  }
+
+  .affiliate-note {
+    flex-shrink: 0;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--br-full);
+    background: var(--surface-subtle);
+    padding: 0.05rem 0.5rem;
+    color: var(--ink-subtle);
+    font-weight: 600;
+    font-size: 0.72rem;
+    white-space: nowrap;
   }
 </style>

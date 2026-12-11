@@ -223,3 +223,67 @@ test("PUT /link/:id updates URL when valid and rejects invalid URLs", async () =
   const invalidBody = await invalidRes.json();
   expect(invalidBody.error).toContain("URL");
 });
+
+test("POST /link and PUT /link/:id persist and validate affiliate flag", async () => {
+  const collections = setupMock();
+  mockOgHtml("<html><head><title>Promo</title></head></html>");
+
+  const badCreate = await app.request("/link", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer owner",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ url: "https://example.test/deal", affiliate: "yes" }),
+  });
+  expect(badCreate.status).toBe(400);
+
+  const createRes = await app.request("/link", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer owner",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ url: "https://example.test/deal", affiliate: true }),
+  });
+  expect(createRes.status).toBe(201);
+  const created = await createRes.json();
+  expect(created.affiliate).toBe(true);
+
+  const shareRes = await app.request(`/link/${created._id}/share`, {
+    method: "POST",
+    headers: { Authorization: "Bearer owner" },
+  });
+  expect(shareRes.status).toBe(200);
+  const { key } = await shareRes.json();
+
+  const sharedLinkRes = await app.request(`/link/shared/${created._id}/${key}`);
+  expect(sharedLinkRes.status).toBe(200);
+  const sharedLink = await sharedLinkRes.json();
+  expect(sharedLink.affiliate).toBe(true);
+
+  const badUpdate = await app.request(`/link/${created._id}`, {
+    method: "PUT",
+    headers: {
+      Authorization: "Bearer owner",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ affiliate: 1 }),
+  });
+  expect(badUpdate.status).toBe(400);
+
+  const clearRes = await app.request(`/link/${created._id}`, {
+    method: "PUT",
+    headers: {
+      Authorization: "Bearer owner",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ affiliate: false }),
+  });
+  expect(clearRes.status).toBe(200);
+  const cleared = await clearRes.json();
+  expect(cleared.affiliate).toBe(false);
+
+  const stored = await collections.links.findOne({ _id: new ObjectId(created._id) });
+  expect(stored?.affiliate).toBe(false);
+});
